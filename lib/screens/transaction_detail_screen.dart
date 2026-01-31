@@ -11,7 +11,9 @@ class TransactionDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isIncome = transaction.type == TransactionType.income || transaction.type == TransactionType.credit;
+    final isIncome =
+        transaction.type == TransactionType.income ||
+        transaction.type == TransactionType.credit;
     final color = isIncome ? AppTheme.incomeGreen : AppTheme.expenseRed;
 
     return Theme(
@@ -33,7 +35,9 @@ class TransactionDetailScreen extends StatelessWidget {
               // Header Card
               Card(
                 elevation: 2,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 child: Padding(
                   padding: const EdgeInsets.all(24.0),
                   child: Column(
@@ -42,25 +46,34 @@ class TransactionDetailScreen extends StatelessWidget {
                         radius: 30,
                         backgroundColor: color.withOpacity(0.1),
                         child: Icon(
-                           isIncome ? Icons.arrow_downward : Icons.arrow_upward,
-                           color: color,
-                           size: 32,
+                          isIncome ? Icons.arrow_downward : Icons.arrow_upward,
+                          color: color,
+                          size: 32,
                         ),
                       ),
                       const SizedBox(height: 16),
                       Text(
                         transaction.merchantName,
-                        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                        style: const TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                        ),
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 8),
                       Text(
                         '${isIncome ? '+' : '-'} ₹${transaction.amount.toStringAsFixed(2)}',
-                        style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: color),
+                        style: TextStyle(
+                          fontSize: 32,
+                          fontWeight: FontWeight.bold,
+                          color: color,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        DateFormat('MMMM d, yyyy • h:mm a').format(transaction.date),
+                        DateFormat(
+                          'MMMM d, yyyy • h:mm a',
+                        ).format(transaction.date),
                         style: const TextStyle(color: Colors.grey),
                       ),
                     ],
@@ -68,21 +81,41 @@ class TransactionDetailScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 24),
-              
+
               // Extracted Info
               _buildSectionHeader('Extracted Information'),
               Card(
                 child: Column(
                   children: [
-                     _buildInfoRow(Icons.category, 'Category', transaction.category),
-                     if (transaction.bankName != null) _buildInfoRow(Icons.account_balance, 'Bank', transaction.bankName!),
-                     if (transaction.accountNumber != null) _buildInfoRow(Icons.credit_card, 'Account', transaction.accountNumber!),
-                     _buildInfoRow(Icons.info, 'Type', transaction.type == TransactionType.income ? 'Income' : 'Expense'),
+                    _buildInfoRow(
+                      Icons.category,
+                      'Category',
+                      transaction.category,
+                    ),
+                    if (transaction.bankName != null)
+                      _buildInfoRow(
+                        Icons.account_balance,
+                        'Bank',
+                        transaction.bankName!,
+                      ),
+                    if (transaction.accountNumber != null)
+                      _buildInfoRow(
+                        Icons.credit_card,
+                        'Account',
+                        transaction.accountNumber!,
+                      ),
+                    _buildInfoRow(
+                      Icons.info,
+                      'Type',
+                      transaction.type == TransactionType.income
+                          ? 'Income'
+                          : 'Expense',
+                    ),
                   ],
                 ),
               ),
-               const SizedBox(height: 24),
-  
+              const SizedBox(height: 24),
+
               // Original SMS
               _buildSectionHeader('Original SMS'),
               Card(
@@ -92,7 +125,11 @@ class TransactionDetailScreen extends StatelessWidget {
                   padding: const EdgeInsets.all(16.0),
                   child: Text(
                     transaction.smsBody ?? 'No SMS content available',
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 13, color: Colors.black87),
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 13,
+                      color: Colors.black87,
+                    ),
                   ),
                 ),
               ),
@@ -102,13 +139,20 @@ class TransactionDetailScreen extends StatelessWidget {
       ),
     );
   }
-  
+
   Widget _buildSectionHeader(String title) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8.0, left: 4.0),
       child: Align(
         alignment: Alignment.centerLeft,
-        child: Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87)),
+        child: Text(
+          title,
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: Colors.black87,
+          ),
+        ),
       ),
     );
   }

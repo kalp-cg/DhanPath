@@ -37,14 +37,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _loadAppLockState() async {
     final enabled = await _secureStorage.isAppLockEnabled();
     final biometricEnabled = await _secureStorage.isBiometricEnabled();
-    
+
     // Check if biometric is available on device
     bool bioAvailable = false;
     try {
       final localAuth = LocalAuthentication();
-      bioAvailable = await localAuth.canCheckBiometrics || await localAuth.isDeviceSupported();
+      bioAvailable =
+          await localAuth.canCheckBiometrics ||
+          await localAuth.isDeviceSupported();
     } catch (_) {}
-    
+
     if (mounted) {
       setState(() {
         _appLockEnabled = enabled;
@@ -64,7 +66,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           builder: (_) => const AppLockScreen(isSettingUp: true),
         ),
       );
-      
+
       if (result == true) {
         // PIN was set successfully
         await _secureStorage.setAppLockEnabled(true);
@@ -83,16 +85,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
           builder: (_) => const AppLockScreen(isSettingUp: false),
         ),
       );
-      
+
       if (verified == true) {
         // Disable app lock
         await _secureStorage.setAppLockEnabled(false);
         await _secureStorage.deletePin();
         setState(() => _appLockEnabled = false);
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('App Lock disabled')),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('App Lock disabled')));
         }
       }
     }
@@ -102,7 +104,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    
+
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
@@ -114,7 +116,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         children: [
           const SizedBox(height: 8),
           _buildSection('Account Management'),
-           _buildTile(
+          _buildTile(
             context,
             icon: Icons.auto_fix_high,
             title: 'Automation Rules',
@@ -124,7 +126,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               MaterialPageRoute(builder: (_) => const RulesScreen()),
             ),
           ),
-           _buildTile(
+          _buildTile(
             context,
             icon: Icons.sms_failed_outlined,
             title: 'Unrecognized SMS',
@@ -134,7 +136,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               MaterialPageRoute(builder: (_) => const UnrecognizedSmsScreen()),
             ),
           ),
-           _buildTile(
+          _buildTile(
             context,
             icon: Icons.category_outlined,
             title: 'Categories',
@@ -154,7 +156,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               MaterialPageRoute(builder: (_) => const ManageAccountsScreen()),
             ),
           ),
-          
+
           const SizedBox(height: 16),
           _buildSection('Data'),
           _buildTile(
@@ -179,9 +181,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 await BackupService().createBackup();
               } catch (e) {
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Backup failed: $e')),
-                  );
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text('Backup failed: $e')));
                 }
               }
             },
@@ -193,18 +195,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: 'Restore from a backup file',
             onTap: () async {
               try {
-                 bool success = await BackupService().restoreBackup();
-                 if (success && mounted) {
-                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Restore successful! Restarting app recommended.')),
+                bool success = await BackupService().restoreBackup();
+                if (success && mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Restore successful! Restarting app recommended.',
+                      ),
+                    ),
                   );
-                  Provider.of<TransactionProvider>(context, listen: false).loadTransactions();
-                 }
+                  Provider.of<TransactionProvider>(
+                    context,
+                    listen: false,
+                  ).loadTransactions();
+                }
               } catch (e) {
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Restore failed: $e')),
-                  );
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text('Restore failed: $e')));
                 }
               }
             },
@@ -238,14 +247,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ],
                 ),
               );
-              
+
               if (confirmed == true && mounted) {
                 try {
                   // Clear all transactions
-                  await Provider.of<TransactionProvider>(context, listen: false).clearAllTransactions();
+                  await Provider.of<TransactionProvider>(
+                    context,
+                    listen: false,
+                  ).clearAllTransactions();
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('All transactions cleared! Go to Scan Inbox to re-import.')),
+                      const SnackBar(
+                        content: Text(
+                          'All transactions cleared! Go to Scan Inbox to re-import.',
+                        ),
+                      ),
                     );
                   }
                 } catch (e) {
@@ -298,22 +314,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
             context,
             icon: Icons.lock_outline,
             title: 'App Lock',
-            subtitle: _appLockEnabled 
-              ? 'PIN enabled - Tap to disable' 
-              : 'PIN or fingerprint security',
+            subtitle: _appLockEnabled
+                ? 'PIN enabled - Tap to disable'
+                : 'PIN or fingerprint security',
             trailing: _isLoadingLock
-              ? const SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Switch(
-                  value: _appLockEnabled,
-                  activeColor: const Color(0xFF1976D2),
-                  onChanged: _handleAppLockToggle,
-                ),
+                ? const SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Switch(
+                    value: _appLockEnabled,
+                    activeColor: const Color(0xFF1976D2),
+                    onChanged: _handleAppLockToggle,
+                  ),
           ),
-          
+
           // Biometric toggle (only show if app lock is enabled and biometric available)
           if (_appLockEnabled && _biometricAvailable)
             _buildTile(
@@ -329,7 +345,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   setState(() => _biometricEnabled = val);
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(val ? 'Fingerprint unlock enabled' : 'Fingerprint unlock disabled')),
+                      SnackBar(
+                        content: Text(
+                          val
+                              ? 'Fingerprint unlock enabled'
+                              : 'Fingerprint unlock disabled',
+                        ),
+                      ),
                     );
                   }
                 },
@@ -386,7 +408,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final isDark = theme.brightness == Brightness.dark;
     final titleColor = textColor ?? theme.textTheme.bodyLarge?.color;
     final iconColor = textColor ?? const Color(0xFF1976D2);
-    
+
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       decoration: BoxDecoration(
@@ -398,14 +420,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
         leading: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: (textColor ?? const Color(0xFF1976D2)).withOpacity(isDark ? 0.2 : 0.1),
+            color: (textColor ?? const Color(0xFF1976D2)).withOpacity(
+              isDark ? 0.2 : 0.1,
+            ),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Icon(icon, color: iconColor, size: 20),
         ),
-        title: Text(title, style: TextStyle(fontWeight: FontWeight.w500, color: titleColor)),
-        subtitle: subtitle != null ? Text(subtitle, style: TextStyle(fontSize: 12, color: theme.textTheme.bodySmall?.color)) : null,
-        trailing: trailing ?? (onTap != null ? Icon(Icons.chevron_right, color: theme.textTheme.bodySmall?.color) : null),
+        title: Text(
+          title,
+          style: TextStyle(fontWeight: FontWeight.w500, color: titleColor),
+        ),
+        subtitle: subtitle != null
+            ? Text(
+                subtitle,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: theme.textTheme.bodySmall?.color,
+                ),
+              )
+            : null,
+        trailing:
+            trailing ??
+            (onTap != null
+                ? Icon(
+                    Icons.chevron_right,
+                    color: theme.textTheme.bodySmall?.color,
+                  )
+                : null),
         onTap: onTap,
       ),
     );

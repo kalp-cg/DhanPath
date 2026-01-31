@@ -5,12 +5,21 @@ import 'database_helper.dart';
 
 class RuleCondition {
   final String field; // 'merchant', 'body', 'amount', 'sender'
-  final String operator; // 'contains', 'equals', 'startsWith', 'endsWith', 'gt', 'lt'
+  final String
+  operator; // 'contains', 'equals', 'startsWith', 'endsWith', 'gt', 'lt'
   final String value;
 
-  RuleCondition({required this.field, required this.operator, required this.value});
+  RuleCondition({
+    required this.field,
+    required this.operator,
+    required this.value,
+  });
 
-  Map<String, dynamic> toJson() => {'field': field, 'operator': operator, 'value': value};
+  Map<String, dynamic> toJson() => {
+    'field': field,
+    'operator': operator,
+    'value': value,
+  };
   factory RuleCondition.fromJson(Map<String, dynamic> json) => RuleCondition(
     field: json['field'],
     operator: json['operator'],
@@ -19,16 +28,15 @@ class RuleCondition {
 }
 
 class RuleAction {
-  final String type; // 'set_category', 'mark_as_investment', 'set_description', 'mark_as_transfer'
+  final String
+  type; // 'set_category', 'mark_as_investment', 'set_description', 'mark_as_transfer'
   final String value;
 
   RuleAction({required this.type, required this.value});
 
   Map<String, dynamic> toJson() => {'type': type, 'value': value};
-  factory RuleAction.fromJson(Map<String, dynamic> json) => RuleAction(
-    type: json['type'],
-    value: json['value'],
-  );
+  factory RuleAction.fromJson(Map<String, dynamic> json) =>
+      RuleAction(type: json['type'], value: json['value']);
 }
 
 class Rule {
@@ -97,7 +105,7 @@ class RuleService {
   Future<int> updateRule(Rule rule) async {
     final db = await _dbContext.database;
     return await db.update(
-      'rules', 
+      'rules',
       rule.toMap(),
       where: 'id = ?',
       whereArgs: [rule.id],
@@ -113,7 +121,7 @@ class RuleService {
   Future<Transaction> applyRules(Transaction transaction) async {
     final rules = await getRules();
     var modifiedTx = transaction;
-    
+
     // Create a mutable copy-like structure since Transaction might be immutable
     // Assuming Transaction has copyWith or we create a new one.
     // Let's assume we modify fields. Since Transaction fields are final, we need to create a new one.
@@ -121,9 +129,9 @@ class RuleService {
     String category = transaction.category;
     String description = transaction.description ?? '';
     TransactionType type = transaction.type;
-    // We can't easily change field names without a copyWith. 
+    // We can't easily change field names without a copyWith.
     // I'll assume Transaction has a copyWith method or I'll implement one/manual copy.
-    
+
     for (var rule in rules) {
       if (!rule.enabled) continue;
 
@@ -138,7 +146,7 @@ class RuleService {
 
       if (matches) {
         print('✅ Rule matched: ${rule.name}');
-        
+
         for (var action in rule.actions) {
           switch (action.type) {
             case 'set_category':
@@ -152,13 +160,13 @@ class RuleService {
               description = action.value;
               break;
             case 'mark_as_transfer':
-              type = TransactionType.transfer; 
+              type = TransactionType.transfer;
               break;
           }
         }
       }
     }
-    
+
     // Return new transaction with updates
     // Assuming Transaction constructor
     return Transaction(
@@ -168,7 +176,9 @@ class RuleService {
       category: category,
       type: type,
       date: transaction.date,
-      description: description.isNotEmpty ? description : transaction.description,
+      description: description.isNotEmpty
+          ? description
+          : transaction.description,
       smsBody: transaction.smsBody,
       bankName: transaction.bankName,
       accountNumber: transaction.accountNumber,
@@ -179,22 +189,35 @@ class RuleService {
   bool _checkCondition(RuleCondition condition, Transaction tx) {
     String fieldValue = '';
     switch (condition.field) {
-      case 'merchant': fieldValue = tx.merchantName; break;
-      case 'body': fieldValue = tx.smsBody ?? ''; break;
-      case 'amount': fieldValue = tx.amount.toString(); break;
-      case 'bank': fieldValue = tx.bankName ?? ''; break;
-      default: return false;
+      case 'merchant':
+        fieldValue = tx.merchantName;
+        break;
+      case 'body':
+        fieldValue = tx.smsBody ?? '';
+        break;
+      case 'amount':
+        fieldValue = tx.amount.toString();
+        break;
+      case 'bank':
+        fieldValue = tx.bankName ?? '';
+        break;
+      default:
+        return false;
     }
 
     final val = condition.value.toLowerCase();
     final field = fieldValue.toLowerCase();
 
     switch (condition.operator) {
-      case 'contains': return field.contains(val);
-      case 'equals': return field == val;
-      case 'startsWith': return field.startsWith(val);
-      case 'endsWith': return field.endsWith(val);
-      case 'gt': 
+      case 'contains':
+        return field.contains(val);
+      case 'equals':
+        return field == val;
+      case 'startsWith':
+        return field.startsWith(val);
+      case 'endsWith':
+        return field.endsWith(val);
+      case 'gt':
         final numF = double.tryParse(fieldValue) ?? 0;
         final numV = double.tryParse(condition.value) ?? 0;
         return numF > numV;
@@ -202,7 +225,8 @@ class RuleService {
         final numF = double.tryParse(fieldValue) ?? 0;
         final numV = double.tryParse(condition.value) ?? 0;
         return numF < numV;
-      default: return false;
+      default:
+        return false;
     }
   }
 }

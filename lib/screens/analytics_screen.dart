@@ -16,7 +16,14 @@ class AnalyticsScreen extends StatefulWidget {
 
 enum TimePeriod { thisMonth, lastMonth, allTime, custom }
 
-enum TransactionTypeFilter { all, income, expense, credit, transfer, investment }
+enum TransactionTypeFilter {
+  all,
+  income,
+  expense,
+  credit,
+  transfer,
+  investment,
+}
 
 class _AnalyticsScreenState extends State<AnalyticsScreen> {
   TimePeriod _selectedPeriod = TimePeriod.thisMonth;
@@ -29,7 +36,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   ) {
     // Apply transaction type filter first
     final filtered = _applyTypeFilter(transactions);
-    
+
     final Map<String, double> categoryTotals = {};
     double totalSpending = 0;
 
@@ -61,15 +68,25 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   List<Transaction> _applyTypeFilter(List<Transaction> transactions) {
     switch (_transactionTypeFilter) {
       case TransactionTypeFilter.income:
-        return transactions.where((t) => t.type == TransactionType.income).toList();
+        return transactions
+            .where((t) => t.type == TransactionType.income)
+            .toList();
       case TransactionTypeFilter.expense:
-        return transactions.where((t) => t.type == TransactionType.expense).toList();
+        return transactions
+            .where((t) => t.type == TransactionType.expense)
+            .toList();
       case TransactionTypeFilter.credit:
-        return transactions.where((t) => t.type == TransactionType.credit).toList();
+        return transactions
+            .where((t) => t.type == TransactionType.credit)
+            .toList();
       case TransactionTypeFilter.transfer:
-        return transactions.where((t) => t.type == TransactionType.transfer).toList();
+        return transactions
+            .where((t) => t.type == TransactionType.transfer)
+            .toList();
       case TransactionTypeFilter.investment:
-        return transactions.where((t) => t.type == TransactionType.investment).toList();
+        return transactions
+            .where((t) => t.type == TransactionType.investment)
+            .toList();
       case TransactionTypeFilter.all:
       default:
         return transactions;
@@ -136,9 +153,15 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       case TimePeriod.custom:
         if (_customDateRange != null) {
           return transactions
-              .where((t) =>
-                  t.date.isAfter(_customDateRange!.start.subtract(const Duration(days: 1))) &&
-                  t.date.isBefore(_customDateRange!.end.add(const Duration(days: 1))))
+              .where(
+                (t) =>
+                    t.date.isAfter(
+                      _customDateRange!.start.subtract(const Duration(days: 1)),
+                    ) &&
+                    t.date.isBefore(
+                      _customDateRange!.end.add(const Duration(days: 1)),
+                    ),
+              )
               .toList();
         }
         return transactions;
@@ -219,13 +242,29 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                         scrollDirection: Axis.horizontal,
                         child: Row(
                           children: [
-                            _buildFilterChip('This Month', TimePeriod.thisMonth, accentColor),
+                            _buildFilterChip(
+                              'This Month',
+                              TimePeriod.thisMonth,
+                              accentColor,
+                            ),
                             const SizedBox(width: 12),
-                            _buildFilterChip('Last Month', TimePeriod.lastMonth, accentColor),
+                            _buildFilterChip(
+                              'Last Month',
+                              TimePeriod.lastMonth,
+                              accentColor,
+                            ),
                             const SizedBox(width: 12),
-                            _buildFilterChip('All Time', TimePeriod.allTime, accentColor),
+                            _buildFilterChip(
+                              'All Time',
+                              TimePeriod.allTime,
+                              accentColor,
+                            ),
                             const SizedBox(width: 12),
-                            _buildCustomDateChip(accentColor, textPrimary, textSecondary),
+                            _buildCustomDateChip(
+                              accentColor,
+                              textPrimary,
+                              textSecondary,
+                            ),
                           ],
                         ),
                       ),
@@ -256,9 +295,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                             ),
                             const Spacer(),
                             Icon(
-                              _showAdvancedFilters 
-                                  ? Icons.keyboard_arrow_up 
-                                  : Icons.keyboard_arrow_down, 
+                              _showAdvancedFilters
+                                  ? Icons.keyboard_arrow_up
+                                  : Icons.keyboard_arrow_down,
                               color: textSecondary,
                             ),
                           ],
@@ -272,15 +311,35 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                           scrollDirection: Axis.horizontal,
                           child: Row(
                             children: [
-                              _buildTypeFilterChip('All', TransactionTypeFilter.all, accentColor),
+                              _buildTypeFilterChip(
+                                'All',
+                                TransactionTypeFilter.all,
+                                accentColor,
+                              ),
                               const SizedBox(width: 8),
-                              _buildTypeFilterChip('Income', TransactionTypeFilter.income, Colors.green),
+                              _buildTypeFilterChip(
+                                'Income',
+                                TransactionTypeFilter.income,
+                                Colors.green,
+                              ),
                               const SizedBox(width: 8),
-                              _buildTypeFilterChip('Expense', TransactionTypeFilter.expense, Colors.red),
+                              _buildTypeFilterChip(
+                                'Expense',
+                                TransactionTypeFilter.expense,
+                                Colors.red,
+                              ),
                               const SizedBox(width: 8),
-                              _buildTypeFilterChip('Credit', TransactionTypeFilter.credit, Colors.blue),
+                              _buildTypeFilterChip(
+                                'Credit',
+                                TransactionTypeFilter.credit,
+                                Colors.blue,
+                              ),
                               const SizedBox(width: 8),
-                              _buildTypeFilterChip('Transfer', TransactionTypeFilter.transfer, Colors.orange),
+                              _buildTypeFilterChip(
+                                'Transfer',
+                                TransactionTypeFilter.transfer,
+                                Colors.orange,
+                              ),
                             ],
                           ),
                         ),
@@ -678,11 +737,15 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   }
 
   /// Custom date range picker chip
-  Widget _buildCustomDateChip(Color? activeColor, Color? textPrimary, Color? textSecondary) {
+  Widget _buildCustomDateChip(
+    Color? activeColor,
+    Color? textPrimary,
+    Color? textSecondary,
+  ) {
     final isSelected = _selectedPeriod == TimePeriod.custom;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    
+
     String label = 'Custom';
     if (_customDateRange != null && isSelected) {
       final start = _customDateRange!.start;
@@ -696,12 +759,14 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           context: context,
           firstDate: DateTime(2020),
           lastDate: DateTime.now(),
-          initialDateRange: _customDateRange ?? DateTimeRange(
-            start: DateTime.now().subtract(const Duration(days: 30)),
-            end: DateTime.now(),
-          ),
+          initialDateRange:
+              _customDateRange ??
+              DateTimeRange(
+                start: DateTime.now().subtract(const Duration(days: 30)),
+                end: DateTime.now(),
+              ),
         );
-        
+
         if (picked != null) {
           setState(() {
             _customDateRange = picked;
@@ -752,7 +817,11 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   }
 
   /// Transaction type filter chip
-  Widget _buildTypeFilterChip(String label, TransactionTypeFilter type, Color activeColor) {
+  Widget _buildTypeFilterChip(
+    String label,
+    TransactionTypeFilter type,
+    Color activeColor,
+  ) {
     final isSelected = _transactionTypeFilter == type;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;

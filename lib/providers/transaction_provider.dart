@@ -9,7 +9,8 @@ class TransactionProvider extends ChangeNotifier {
   bool _isLoading = false;
   String _searchQuery = '';
 
-  List<Transaction> get transactions => _filteredTransactions.isEmpty ? _transactions : _filteredTransactions;
+  List<Transaction> get transactions =>
+      _filteredTransactions.isEmpty ? _transactions : _filteredTransactions;
   bool get isLoading => _isLoading;
   String get searchQuery => _searchQuery;
 
@@ -26,15 +27,16 @@ class TransactionProvider extends ChangeNotifier {
       .where((t) => t.type == TransactionType.credit)
       .fold(0.0, (sum, t) => sum + t.amount);
 
-  List<Transaction> get recurringTransactions => _getEffectiveTransactions().where((t) {
-    final body = (t.smsBody ?? '').toLowerCase();
-    final merchant = t.merchantName.toLowerCase();
-    return t.isRecurring ||
-        merchant.contains('autopay') ||
-        body.contains('mandate') ||
-        body.contains('auto-debit') ||
-        body.contains('subscription');
-  }).toList();
+  List<Transaction> get recurringTransactions =>
+      _getEffectiveTransactions().where((t) {
+        final body = (t.smsBody ?? '').toLowerCase();
+        final merchant = t.merchantName.toLowerCase();
+        return t.isRecurring ||
+            merchant.contains('autopay') ||
+            body.contains('mandate') ||
+            body.contains('auto-debit') ||
+            body.contains('subscription');
+      }).toList();
 
   double get totalRecurring =>
       recurringTransactions.fold(0.0, (sum, t) => sum + t.amount);
@@ -45,7 +47,7 @@ class TransactionProvider extends ChangeNotifier {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final tomorrow = today.add(const Duration(days: 1));
-    
+
     return _getEffectiveTransactions().where((t) {
       return t.date.isAfter(today) && t.date.isBefore(tomorrow);
     }).toList();
@@ -55,7 +57,7 @@ class TransactionProvider extends ChangeNotifier {
     final now = DateTime.now();
     final monthStart = DateTime(now.year, now.month, 1);
     final monthEnd = DateTime(now.year, now.month + 1, 0, 23, 59, 59);
-    
+
     return _getEffectiveTransactions().where((t) {
       return t.date.isAfter(monthStart) && t.date.isBefore(monthEnd);
     }).toList();
@@ -63,7 +65,9 @@ class TransactionProvider extends ChangeNotifier {
 
   // Get effective transactions (excluding deleted ones)
   List<Transaction> _getEffectiveTransactions() {
-    final sourceTransactions = _filteredTransactions.isEmpty ? _transactions : _filteredTransactions;
+    final sourceTransactions = _filteredTransactions.isEmpty
+        ? _transactions
+        : _filteredTransactions;
     return sourceTransactions.where((t) => !t.isDeleted).toList();
   }
 
@@ -75,7 +79,9 @@ class TransactionProvider extends ChangeNotifier {
       _transactions = await DatabaseHelper.instance.readAllTransactions();
       debugPrint('Loaded ${_transactions.length} transactions');
       for (var t in _transactions.take(5)) {
-        debugPrint('Transaction: ${t.merchantName} - ₹${t.amount} - ${t.bankName} - ${t.category}');
+        debugPrint(
+          'Transaction: ${t.merchantName} - ₹${t.amount} - ${t.bankName} - ${t.category}',
+        );
       }
     } catch (e) {
       debugPrint('Error loading transactions: $e');
@@ -146,7 +152,8 @@ class TransactionProvider extends ChangeNotifier {
       for (var sms in smsMessages) {
         final sender = sms['sender'] ?? '';
         final body = sms['body'] ?? '';
-        final timestamp = sms['timestamp'] ?? DateTime.now().millisecondsSinceEpoch;
+        final timestamp =
+            sms['timestamp'] ?? DateTime.now().millisecondsSinceEpoch;
 
         final result = parser.parse(sender, body, timestamp);
         if (result.transaction != null) {
@@ -193,12 +200,23 @@ class TransactionProvider extends ChangeNotifier {
     } else {
       _filteredTransactions = _transactions.where((transaction) {
         final query = _searchQuery.toLowerCase();
-        final matchesMerchant = transaction.merchantName.toLowerCase().contains(query);
-        final matchesCategory = transaction.category.toLowerCase().contains(query);
-        final matchesBank = (transaction.bankName ?? '').toLowerCase().contains(query);
-        final matchesDescription = (transaction.description ?? '').toLowerCase().contains(query);
-        
-        return matchesMerchant || matchesCategory || matchesBank || matchesDescription;
+        final matchesMerchant = transaction.merchantName.toLowerCase().contains(
+          query,
+        );
+        final matchesCategory = transaction.category.toLowerCase().contains(
+          query,
+        );
+        final matchesBank = (transaction.bankName ?? '').toLowerCase().contains(
+          query,
+        );
+        final matchesDescription = (transaction.description ?? '')
+            .toLowerCase()
+            .contains(query);
+
+        return matchesMerchant ||
+            matchesCategory ||
+            matchesBank ||
+            matchesDescription;
       }).toList();
     }
 

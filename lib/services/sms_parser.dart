@@ -14,18 +14,105 @@ class ParseResult {
 class SmsParser {
   // Enhanced keywords for transaction type detection
   // NOTE: 'credit' is removed because it matches 'credit card' which is usually a DEBIT
-  static const _creditKeywords = ['credited', 'deposited', 'received', 'refund', 'cashback', 'added', 'unblocked', 'released', 'lien removed', 'revoked'];
-  static const _debitKeywords = ['debited', 'spent', 'purchased', 'paid', 'sent', 'withdrawn', 'transfer', 'debit', 'payment', 'blocked', 'lien marked', 'asba'];
+  static const _creditKeywords = [
+    'credited',
+    'deposited',
+    'received',
+    'refund',
+    'cashback',
+    'added',
+    'unblocked',
+    'released',
+    'lien removed',
+    'revoked',
+  ];
+  static const _debitKeywords = [
+    'debited',
+    'spent',
+    'purchased',
+    'paid',
+    'sent',
+    'withdrawn',
+    'transfer',
+    'debit',
+    'payment',
+    'blocked',
+    'lien marked',
+    'asba',
+  ];
 
   // Category keywords for smart categorization
   static const Map<String, List<String>> _categoryKeywords = {
-    'Food & Dining': ['swiggy', 'zomato', 'restaurant', 'cafe', 'food', 'dominos', 'pizza', 'mcdonald', 'kfc', 'burger'],
-    'Transportation': ['uber', 'ola', 'rapido', 'metro', 'petrol', 'fuel', 'parking', 'fastag', 'toll'],
-    'Shopping': ['amazon', 'flipkart', 'myntra', 'ajio', 'mall', 'store', 'shop', 'retail'],
-    'Entertainment': ['netflix', 'prime', 'hotstar', 'spotify', 'youtube', 'movie', 'cinema', 'bookmyshow'],
-    'Utilities': ['electricity', 'water', 'gas', 'internet', 'broadband', 'mobile', 'recharge', 'bill'],
-    'Healthcare': ['hospital', 'pharmacy', 'medical', 'doctor', 'clinic', 'apollo', 'medicine'],
-    'Education': ['school', 'college', 'university', 'course', 'tuition', 'book'],
+    'Food & Dining': [
+      'swiggy',
+      'zomato',
+      'restaurant',
+      'cafe',
+      'food',
+      'dominos',
+      'pizza',
+      'mcdonald',
+      'kfc',
+      'burger',
+    ],
+    'Transportation': [
+      'uber',
+      'ola',
+      'rapido',
+      'metro',
+      'petrol',
+      'fuel',
+      'parking',
+      'fastag',
+      'toll',
+    ],
+    'Shopping': [
+      'amazon',
+      'flipkart',
+      'myntra',
+      'ajio',
+      'mall',
+      'store',
+      'shop',
+      'retail',
+    ],
+    'Entertainment': [
+      'netflix',
+      'prime',
+      'hotstar',
+      'spotify',
+      'youtube',
+      'movie',
+      'cinema',
+      'bookmyshow',
+    ],
+    'Utilities': [
+      'electricity',
+      'water',
+      'gas',
+      'internet',
+      'broadband',
+      'mobile',
+      'recharge',
+      'bill',
+    ],
+    'Healthcare': [
+      'hospital',
+      'pharmacy',
+      'medical',
+      'doctor',
+      'clinic',
+      'apollo',
+      'medicine',
+    ],
+    'Education': [
+      'school',
+      'college',
+      'university',
+      'course',
+      'tuition',
+      'book',
+    ],
     'Fitness': ['gym', 'cultfit', 'yoga', 'sports', 'fitness'],
     'Banking': ['atm', 'bank', 'transfer', 'upi', 'imps', 'neft', 'rtgs'],
     'IPO': ['ipo', 'asba', 'lien', 'blocked', 'allotment'],
@@ -52,11 +139,18 @@ class SmsParser {
 
   ParseResult parse(String sender, String body, int timestamp) {
     // First try the enhanced bank parser system
-    final parsedTransaction = BankParserFactory.parseTransaction(body, sender, timestamp);
+    final parsedTransaction = BankParserFactory.parseTransaction(
+      body,
+      sender,
+      timestamp,
+    );
     if (parsedTransaction != null) {
       final transaction = parsedTransaction.toTransaction();
       // Apply smart categorization
-      final category = _categorizeTransaction(transaction.merchantName, body.toLowerCase());
+      final category = _categorizeTransaction(
+        transaction.merchantName,
+        body.toLowerCase(),
+      );
       // Return new transaction with updated category
       final updatedTransaction = Transaction(
         id: transaction.id,
@@ -90,37 +184,51 @@ class SmsParser {
   ParseResult _fallbackParse(String sender, String body, int timestamp) {
     // 1. Check if it is a transactional message
     final lowerBody = body.toLowerCase();
-    
+
     // Check for investment/mandate SMS (should be holdings, not transactions)
     if (_isInvestmentSMS(lowerBody)) {
       _parseInvestmentSMS(sender, body, timestamp);
       return ParseResult(isIgnored: true, failureReason: 'Investment');
     }
-    
+
     // Ignore OTPs, promotional messages, and non-transaction SMS
-    if (lowerBody.contains('otp') || 
-        lowerBody.contains('verification code') || 
+    if (lowerBody.contains('otp') ||
+        lowerBody.contains('verification code') ||
         lowerBody.contains('offer') ||
         lowerBody.contains('click here') ||
         lowerBody.contains('download app')) {
       return ParseResult(isIgnored: true, failureReason: 'Spam/OTP');
     }
 
-    bool isCredit = _creditKeywords.any((keyword) => lowerBody.contains(keyword));
+    bool isCredit = _creditKeywords.any(
+      (keyword) => lowerBody.contains(keyword),
+    );
     bool isDebit = _debitKeywords.any((keyword) => lowerBody.contains(keyword));
 
     if (!isCredit && !isDebit) {
-       return ParseResult(isIgnored: true, failureReason: 'No debit/credit keywords');
+      return ParseResult(
+        isIgnored: true,
+        failureReason: 'No debit/credit keywords',
+      );
     }
 
     // 2. Extract Amount with improved patterns
     double? amount;
-    
+
     // Try multiple amount patterns
     final amountPatterns = [
-      RegExp(r'(?:rs\.?|inr|₹)\s*([0-9,]+(?:\.[0-9]{1,2})?)', caseSensitive: false),
-      RegExp(r'([0-9,]+(?:\.[0-9]{1,2})?)\s*(?:rs\.?|inr|₹)', caseSensitive: false),
-      RegExp(r'(?:amount|amt|sum)(?:\s+of)?\s+(?:rs\.?|inr|₹)?\s*([0-9,]+(?:\.[0-9]{1,2})?)', caseSensitive: false),
+      RegExp(
+        r'(?:rs\.?|inr|₹)\s*([0-9,]+(?:\.[0-9]{1,2})?)',
+        caseSensitive: false,
+      ),
+      RegExp(
+        r'([0-9,]+(?:\.[0-9]{1,2})?)\s*(?:rs\.?|inr|₹)',
+        caseSensitive: false,
+      ),
+      RegExp(
+        r'(?:amount|amt|sum)(?:\s+of)?\s+(?:rs\.?|inr|₹)?\s*([0-9,]+(?:\.[0-9]{1,2})?)',
+        caseSensitive: false,
+      ),
     ];
 
     for (var pattern in amountPatterns) {
@@ -133,7 +241,10 @@ class SmsParser {
     }
 
     if (amount == null || amount == 0) {
-      return ParseResult(isIgnored: false, failureReason: 'Could not extract amount');
+      return ParseResult(
+        isIgnored: false,
+        failureReason: 'Could not extract amount',
+      );
     }
 
     // 3. Extract Merchant with improved logic
@@ -149,29 +260,36 @@ class SmsParser {
     String category = _categorizeTransaction(merchant, lowerBody);
 
     // 7. Determine Type (handle special cases)
-    TransactionType type = _determineTransactionType(isCredit, isDebit, lowerBody);
-    
+    TransactionType type = _determineTransactionType(
+      isCredit,
+      isDebit,
+      lowerBody,
+    );
+
     // Create transaction
     final transaction = Transaction(
-        amount: amount,
-        merchantName: merchant,
-        category: category,
-        type: type,
-        date: DateTime.fromMillisecondsSinceEpoch(timestamp),
-        smsBody: body,
-        bankName: bankName,
-        accountNumber: accountLast4,
-        isRecurring: _detectRecurring(lowerBody),
+      amount: amount,
+      merchantName: merchant,
+      category: category,
+      type: type,
+      date: DateTime.fromMillisecondsSinceEpoch(timestamp),
+      smsBody: body,
+      bankName: bankName,
+      accountNumber: accountLast4,
+      isRecurring: _detectRecurring(lowerBody),
     );
-    
+
     return ParseResult(transaction: transaction);
   }
 
   String _extractMerchant(String body, String lowerBody) {
     String merchant = "Unknown";
-    
+
     // IPO Blocked Pattern: "blocked for [NAME]" or "lien marked for [NAME]"
-    final ipoPattern = RegExp(r'(?:blocked|lien marked|lien|asba)\s+(?:for|against)\s+([A-Za-z0-9\s&\.\-]{3,40})(?:\s+application|ipo|\.|$)', caseSensitive: false);
+    final ipoPattern = RegExp(
+      r'(?:blocked|lien marked|lien|asba)\s+(?:for|against)\s+([A-Za-z0-9\s&\.\-]{3,40})(?:\s+application|ipo|\.|$)',
+      caseSensitive: false,
+    );
     var match = ipoPattern.firstMatch(body);
     if (match != null) {
       merchant = match.group(1)!.trim();
@@ -180,9 +298,12 @@ class SmsParser {
 
     // UPI-Specific Patterns (PhonePe, GPay, BHIM)
     // ... existing patterns ...
-    
+
     // Pattern 1: PhonePe format - "paid to MERCHANT" or "sent to MERCHANT"
-    final phonepePattern = RegExp(r'(?:paid|sent)\s+to\s+([A-Za-z0-9\s@\.\-]{3,40})(?:\s+via|\s+using|\s+on|\.)', caseSensitive: false);
+    final phonepePattern = RegExp(
+      r'(?:paid|sent)\s+to\s+([A-Za-z0-9\s@\.\-]{3,40})(?:\s+via|\s+using|\s+on|\.)',
+      caseSensitive: false,
+    );
     match = phonepePattern.firstMatch(body);
     if (match != null) {
       merchant = match.group(1)!.trim();
@@ -193,7 +314,10 @@ class SmsParser {
     }
 
     // Pattern 2: GPay format - "You paid MERCHANT" or "Payment to MERCHANT"
-    final gpayPattern = RegExp(r'(?:you paid|payment to|paid to)\s+([A-Za-z0-9\s@\.\-]{3,40})(?:\s+via|\s+using|\s+on|\.)', caseSensitive: false);
+    final gpayPattern = RegExp(
+      r'(?:you paid|payment to|paid to)\s+([A-Za-z0-9\s@\.\-]{3,40})(?:\s+via|\s+using|\s+on|\.)',
+      caseSensitive: false,
+    );
     match = gpayPattern.firstMatch(body);
     if (match != null) {
       merchant = match.group(1)!.trim();
@@ -204,7 +328,10 @@ class SmsParser {
     }
 
     // Pattern 3: BHIM format - "Transfer to MERCHANT" or "UPI transfer to MERCHANT"
-    final bhimPattern = RegExp(r'(?:transfer|upi)\s+to\s+([A-Za-z0-9\s@\.\-]{3,40})(?:\s+via|\s+using|\s+on|\.)', caseSensitive: false);
+    final bhimPattern = RegExp(
+      r'(?:transfer|upi)\s+to\s+([A-Za-z0-9\s@\.\-]{3,40})(?:\s+via|\s+using|\s+on|\.)',
+      caseSensitive: false,
+    );
     match = bhimPattern.firstMatch(body);
     if (match != null) {
       merchant = match.group(1)!.trim();
@@ -215,16 +342,22 @@ class SmsParser {
     }
 
     // Pattern 4: VPA/UPI ID patterns - "merchant@paytm" or "merchant@ybl"
-    final upiIdPattern = RegExp(r'(?:to|vpa:?|id:?)\s*([a-z0-9\-\.]{3,30})@(?:paytm|ybl|okaxis|okhdfcbank|okicici|oksbi)', caseSensitive: false);
+    final upiIdPattern = RegExp(
+      r'(?:to|vpa:?|id:?)\s*([a-z0-9\-\.]{3,30})@(?:paytm|ybl|okaxis|okhdfcbank|okicici|oksbi)',
+      caseSensitive: false,
+    );
     match = upiIdPattern.firstMatch(body);
     if (match != null) {
       merchant = match.group(1)!;
       return _cleanMerchantName(merchant);
     }
-    
+
     // Pattern 5: UPI Reference Pattern (Common in Bank SMS)
     // "UPI-PIN ... to MERCHANT (UPI Ref ...)" or "UPI/1234/MERCHANT/..."
-    final upiRefPattern = RegExp(r'UPI/(?:[0-9]+)/([A-Za-z0-9\s\.]+)/(?:[A-Za-z0-9]+)', caseSensitive: false);
+    final upiRefPattern = RegExp(
+      r'UPI/(?:[0-9]+)/([A-Za-z0-9\s\.]+)/(?:[A-Za-z0-9]+)',
+      caseSensitive: false,
+    );
     match = upiRefPattern.firstMatch(body);
     if (match != null) {
       merchant = match.group(1)!.trim();
@@ -233,15 +366,21 @@ class SmsParser {
 
     // Pattern 6: "Info: UPI/MERCHANT/..." or "Ref: ... sent to MERCHANT"
     // Handle "sent to X via UPI" generic case
-    final sentToUpiPattern = RegExp(r'(?:sent|paid|transfer)\s+(?:Rs\.?|INR|₹)?\s*[\d,.]+\s+to\s+([A-Za-z0-9\s\.]+?)\s+(?:via|using)?\s*UPI', caseSensitive: false);
+    final sentToUpiPattern = RegExp(
+      r'(?:sent|paid|transfer)\s+(?:Rs\.?|INR|₹)?\s*[\d,.]+\s+to\s+([A-Za-z0-9\s\.]+?)\s+(?:via|using)?\s*UPI',
+      caseSensitive: false,
+    );
     match = sentToUpiPattern.firstMatch(body);
     if (match != null) {
       merchant = match.group(1)!.trim();
       return _cleanMerchantName(merchant);
     }
-    
+
     // Pattern 5: "at MERCHANT" or "to MERCHANT" (general)
-    final atPattern = RegExp(r'\b(?:at|to)\s+([A-Z][A-Za-z0-9\s&\-]{2,30})', caseSensitive: true);
+    final atPattern = RegExp(
+      r'\b(?:at|to)\s+([A-Z][A-Za-z0-9\s&\-]{2,30})',
+      caseSensitive: true,
+    );
     match = atPattern.firstMatch(body);
     if (match != null) {
       merchant = match.group(1)!.trim();
@@ -249,7 +388,10 @@ class SmsParser {
     }
 
     // Pattern 6: "on MERCHANT" (for card transactions)
-    final onPattern = RegExp(r'\bon\s+([A-Z][A-Za-z0-9\s&\-]{2,30})', caseSensitive: true);
+    final onPattern = RegExp(
+      r'\bon\s+([A-Z][A-Za-z0-9\s&\-]{2,30})',
+      caseSensitive: true,
+    );
     match = onPattern.firstMatch(body);
     if (match != null) {
       merchant = match.group(1)!.trim();
@@ -257,7 +399,9 @@ class SmsParser {
     }
 
     // Pattern 7: Look for capitalized words after transaction keywords
-    final merchantPattern = RegExp(r'(?:debited|credited|paid|sent|received)(?:\s+(?:from|to|at|on))?\s+([A-Z][A-Za-z0-9\s&\-]{2,30})');
+    final merchantPattern = RegExp(
+      r'(?:debited|credited|paid|sent|received)(?:\s+(?:from|to|at|on))?\s+([A-Z][A-Za-z0-9\s&\-]{2,30})',
+    );
     match = merchantPattern.firstMatch(body);
     if (match != null) {
       merchant = match.group(1)!.trim();
@@ -279,16 +423,22 @@ class SmsParser {
   String _cleanMerchantName(String merchant) {
     // Remove common suffixes and clean up
     merchant = merchant
-        .replaceAll(RegExp(r'\s+(?:on|at|via|using|through|from)\s+.*', caseSensitive: false), '')
+        .replaceAll(
+          RegExp(
+            r'\s+(?:on|at|via|using|through|from)\s+.*',
+            caseSensitive: false,
+          ),
+          '',
+        )
         .replaceAll(RegExp(r'\s+A/C\s+.*', caseSensitive: false), '')
         .replaceAll(RegExp(r'\s+XX\d+', caseSensitive: false), '')
         .replaceAll(RegExp(r'[^\w\s&\-]'), '')
         .trim();
-    
+
     if (merchant.length > 30) {
       merchant = merchant.substring(0, 30);
     }
-    
+
     return merchant.isEmpty ? "Unknown Merchant" : merchant;
   }
 
@@ -299,7 +449,7 @@ class SmsParser {
         return entry.value;
       }
     }
-    
+
     // Return sender if no match
     return sender;
   }
@@ -319,21 +469,26 @@ class SmsParser {
         return match.group(1);
       }
     }
-    
+
     return null;
   }
 
   String _categorizeTransaction(String merchant, String lowerBody) {
     // Check for IPO specific
-    if (lowerBody.contains('ipo') || lowerBody.contains('asba') || lowerBody.contains('blocked') || lowerBody.contains('lien')) {
-      if (lowerBody.contains('unblocked') || lowerBody.contains('revoked') || lowerBody.contains('removed')) {
+    if (lowerBody.contains('ipo') ||
+        lowerBody.contains('asba') ||
+        lowerBody.contains('blocked') ||
+        lowerBody.contains('lien')) {
+      if (lowerBody.contains('unblocked') ||
+          lowerBody.contains('revoked') ||
+          lowerBody.contains('removed')) {
         return 'IPO Refund';
       }
       return 'IPO Application';
     }
 
     final merchantLower = merchant.toLowerCase();
-    
+
     // Check merchant name and body against category keywords
     for (var entry in _categoryKeywords.entries) {
       for (var keyword in entry.value) {
@@ -342,18 +497,26 @@ class SmsParser {
         }
       }
     }
-    
+
     return 'Uncategorized';
   }
 
-  TransactionType _determineTransactionType(bool isCredit, bool isDebit, String lowerBody) {
+  TransactionType _determineTransactionType(
+    bool isCredit,
+    bool isDebit,
+    String lowerBody,
+  ) {
     // IPO Unblock = Income (Refund)
-    if (lowerBody.contains('unblocked') || lowerBody.contains('revoked') || lowerBody.contains('lien removed')) {
+    if (lowerBody.contains('unblocked') ||
+        lowerBody.contains('revoked') ||
+        lowerBody.contains('lien removed')) {
       return TransactionType.income;
     }
-    
+
     // IPO Block = Expense
-    if (lowerBody.contains('blocked') || lowerBody.contains('lien marked') || lowerBody.contains('asba')) {
+    if (lowerBody.contains('blocked') ||
+        lowerBody.contains('lien marked') ||
+        lowerBody.contains('asba')) {
       return TransactionType.expense;
     }
 
@@ -361,22 +524,22 @@ class SmsParser {
     if (lowerBody.contains('refund') || lowerBody.contains('cashback')) {
       return TransactionType.credit;
     }
-    
+
     // IMPORTANT: If BOTH credit and debit keywords found, DEBIT takes priority
     // This handles cases like "credit card debited" correctly
     if (isDebit && isCredit) {
       return TransactionType.expense;
     }
-    
+
     // Special case: Transfers
     if (lowerBody.contains('transfer') || lowerBody.contains('upi')) {
       return isCredit ? TransactionType.income : TransactionType.expense;
     }
-    
+
     // Default logic - debit first, then credit
     if (isDebit) return TransactionType.expense;
     if (isCredit) return TransactionType.income;
-    
+
     // Fallback to expense if unclear
     return TransactionType.expense;
   }
@@ -384,36 +547,46 @@ class SmsParser {
   // Investment SMS detection - UPDATED
   bool _isInvestmentSMS(String lowerBody) {
     // Exclude IPO Blocks/Unblocks - we want them as Transactions now!
-    if ((lowerBody.contains('blocked') || lowerBody.contains('lien') || lowerBody.contains('asba')) && lowerBody.contains('ipo')) {
+    if ((lowerBody.contains('blocked') ||
+            lowerBody.contains('lien') ||
+            lowerBody.contains('asba')) &&
+        lowerBody.contains('ipo')) {
       return false; // Handle in main parse() as transaction
     }
 
     // Check for allotment/credited shares - this IS an investment entry
-    if (lowerBody.contains('allotted') || lowerBody.contains('shares credited')) {
-      return true; 
+    if (lowerBody.contains('allotted') ||
+        lowerBody.contains('shares credited')) {
+      return true;
     }
-    
+
     // Check for mandate/SIP/investment keywords (but not if it's a revocation)
     return lowerBody.contains('mandate') ||
-           lowerBody.contains('sip') ||
-           lowerBody.contains('mutual fund') ||
-           lowerBody.contains('units allotted') ||
-           lowerBody.contains('shares allotted') ||
-           lowerBody.contains('stock purchase') ||
-           lowerBody.contains('funds unblocked') ||
-           (lowerBody.contains('upi') && lowerBody.contains('mandate'));
+        lowerBody.contains('sip') ||
+        lowerBody.contains('mutual fund') ||
+        lowerBody.contains('units allotted') ||
+        lowerBody.contains('shares allotted') ||
+        lowerBody.contains('stock purchase') ||
+        lowerBody.contains('funds unblocked') ||
+        (lowerBody.contains('upi') && lowerBody.contains('mandate'));
   }
 
   void _parseInvestmentSMS(String sender, String body, int timestamp) async {
     final lowerBody = body.toLowerCase();
-    
+
     // Extract investment details - inline amount extraction
     double? amount;
-    
+
     // Extract amount using same patterns as main parser
     final amountPatterns = [
-      RegExp(r'(?:rs\.?|inr|₹)\s*(\d+(?:,\d+)*(?:\.\d{1,2})?)', caseSensitive: false),
-      RegExp(r'(\d+(?:,\d+)*(?:\.\d{1,2})?)\s*(?:rs\.?|inr|₹)', caseSensitive: false),
+      RegExp(
+        r'(?:rs\.?|inr|₹)\s*(\d+(?:,\d+)*(?:\.\d{1,2})?)',
+        caseSensitive: false,
+      ),
+      RegExp(
+        r'(\d+(?:,\d+)*(?:\.\d{1,2})?)\s*(?:rs\.?|inr|₹)',
+        caseSensitive: false,
+      ),
     ];
 
     for (var pattern in amountPatterns) {
@@ -424,50 +597,70 @@ class SmsParser {
         if (amount != null && amount > 0) break;
       }
     }
-    
+
     // For share allotment, amount might be "XX shares" not currency.
-    // If currency not found, maybe default to 0 for tracking? 
+    // If currency not found, maybe default to 0 for tracking?
     // Or if it says "debited for allotment", we trap amount.
     if (amount == null) amount = 0.0;
 
     // Extract company/fund name with multiple patterns
     String name = 'Unknown Investment';
-    
+
     // Pattern 1: "towards COMPANY NAME for/from"
-    var match = RegExp(r'(?:to|towards)\s+([A-Za-z\s&.]+?)\s+(?:for|from|via)', caseSensitive: false).firstMatch(body);
+    var match = RegExp(
+      r'(?:to|towards)\s+([A-Za-z\s&.]+?)\s+(?:for|from|via)',
+      caseSensitive: false,
+    ).firstMatch(body);
     if (match != null) {
       name = match.group(1)!.trim();
     } else {
-       // Pattern for Allotment: "shares of COMPANY credited" or "COMPANY shares allotted"
-       match = RegExp(r'shares\s+of\s+([A-Za-z\s&.]+?)\s+(?:credited|allotted)', caseSensitive: false).firstMatch(body);
-       if (match != null) {
-         name = match.group(1)!.trim();
-       } else {
-         match = RegExp(r'([A-Za-z\s&.]+?)\s+(?:shares|units)\s+(?:credited|allotted)', caseSensitive: false).firstMatch(body);
-         if (match != null) {
-           name = match.group(1)!.trim();
-         }
-       }
-    }
-    
-    // Fallback patterns...
-    if (name == 'Unknown Investment') {
-      // ... existing patterns ...
-      // Pattern 2: "User: Paid Rs XX to MERCHANT"
-      match = RegExp(r'Paid\s+(?:Rs\.?|INR|₹)\s*[\d,.]+\s+to\s+([A-Za-z\s&.]+?)(?:\s+on|\.|$)', caseSensitive: false).firstMatch(body);
+      // Pattern for Allotment: "shares of COMPANY credited" or "COMPANY shares allotted"
+      match = RegExp(
+        r'shares\s+of\s+([A-Za-z\s&.]+?)\s+(?:credited|allotted)',
+        caseSensitive: false,
+      ).firstMatch(body);
       if (match != null) {
         name = match.group(1)!.trim();
       } else {
-        // Pattern 3: "Debited using ... to MERCHANT"
-        match = RegExp(r'to\s+([A-Za-z\s&.]+?)\s+(?:on|Ref|Balance)', caseSensitive: false).firstMatch(body);
+        match = RegExp(
+          r'([A-Za-z\s&.]+?)\s+(?:shares|units)\s+(?:credited|allotted)',
+          caseSensitive: false,
+        ).firstMatch(body);
         if (match != null) {
           name = match.group(1)!.trim();
         }
       }
     }
-    
+
+    // Fallback patterns...
+    if (name == 'Unknown Investment') {
+      // ... existing patterns ...
+      // Pattern 2: "User: Paid Rs XX to MERCHANT"
+      match = RegExp(
+        r'Paid\s+(?:Rs\.?|INR|₹)\s*[\d,.]+\s+to\s+([A-Za-z\s&.]+?)(?:\s+on|\.|$)',
+        caseSensitive: false,
+      ).firstMatch(body);
+      if (match != null) {
+        name = match.group(1)!.trim();
+      } else {
+        // Pattern 3: "Debited using ... to MERCHANT"
+        match = RegExp(
+          r'to\s+([A-Za-z\s&.]+?)\s+(?:on|Ref|Balance)',
+          caseSensitive: false,
+        ).firstMatch(body);
+        if (match != null) {
+          name = match.group(1)!.trim();
+        }
+      }
+    }
+
     // Cleanup name
-    name = name.replaceAll(RegExp(r'(?:Ref|Bal|Avl|Xs|Xxx).*', caseSensitive: false), '').trim();
+    name = name
+        .replaceAll(
+          RegExp(r'(?:Ref|Bal|Avl|Xs|Xxx).*', caseSensitive: false),
+          '',
+        )
+        .trim();
     if (name.isEmpty) name = 'Unknown Investment';
 
     if (kDebugMode) print('📈 Extracted investment: $name - ₹$amount');
@@ -482,26 +675,30 @@ class SmsParser {
     }
 
     // Check if this is a mandate (subscription) or investment (holding)
-    final isMandate = lowerBody.contains('mandate') || 
-                      lowerBody.contains('upi autopay') ||
-                      lowerBody.contains('recurring payment');
+    final isMandate =
+        lowerBody.contains('mandate') ||
+        lowerBody.contains('upi autopay') ||
+        lowerBody.contains('recurring payment');
 
     // Check if this is a REVOCATION (cancellation) message
-    final isRevocation = lowerBody.contains('revoked') || 
-                         lowerBody.contains('cancelled') ||
-                         lowerBody.contains('successfully revoked');
+    final isRevocation =
+        lowerBody.contains('revoked') ||
+        lowerBody.contains('cancelled') ||
+        lowerBody.contains('successfully revoked');
 
     if (isMandate) {
-       // ... existing subscription logic ...
-       if (isRevocation) {
+      // ... existing subscription logic ...
+      if (isRevocation) {
         try {
-          final subscriptions = await DatabaseHelper.instance.readActiveSubscriptions();
+          final subscriptions = await DatabaseHelper.instance
+              .readActiveSubscriptions();
           for (var sub in subscriptions) {
             final subName = sub['merchant_name'].toString().toLowerCase();
             final searchName = name.toLowerCase();
             if (subName.contains(searchName) || searchName.contains(subName)) {
               await DatabaseHelper.instance.deleteSubscription(sub['id']);
-              if (kDebugMode) print('✅ Revoked subscription: ${sub['merchant_name']}');
+              if (kDebugMode)
+                print('✅ Revoked subscription: ${sub['merchant_name']}');
               break;
             }
           }
@@ -518,8 +715,12 @@ class SmsParser {
           'umn': null,
           'category': 'Subscription',
           'sms_body': body,
-          'created_at': DateTime.fromMillisecondsSinceEpoch(timestamp).toIso8601String(),
-          'updated_at': DateTime.fromMillisecondsSinceEpoch(timestamp).toIso8601String(),
+          'created_at': DateTime.fromMillisecondsSinceEpoch(
+            timestamp,
+          ).toIso8601String(),
+          'updated_at': DateTime.fromMillisecondsSinceEpoch(
+            timestamp,
+          ).toIso8601String(),
         };
 
         try {
@@ -533,8 +734,9 @@ class SmsParser {
       // Create Transaction entry for investments (Stocks / Mutual Funds)
       // Map to Expense but category 'Investment'
       String type = 'Stock';
-      if (lowerBody.contains('mutual fund') || lowerBody.contains('folio')) type = 'Mutual Fund';
-      
+      if (lowerBody.contains('mutual fund') || lowerBody.contains('folio'))
+        type = 'Mutual Fund';
+
       final transaction = Transaction(
         amount: amount,
         merchantName: name, // Investment Name
@@ -543,14 +745,15 @@ class SmsParser {
         date: DateTime.fromMillisecondsSinceEpoch(timestamp),
         smsBody: body,
         bankName: bankName,
-        isRecurring: false, // Unless SIP? 
+        isRecurring: false, // Unless SIP?
         // If SIP, it might have been caught by 'isMandate' above?
         // Logic above handles mandate creation. Here is "Purchase/Allotment".
       );
 
       try {
         await DatabaseHelper.instance.create(transaction);
-        if (kDebugMode) print('✅ Created investment transaction: $name - ₹$amount');
+        if (kDebugMode)
+          print('✅ Created investment transaction: $name - ₹$amount');
       } catch (e) {
         // Ignore duplicate errors
       }
@@ -558,10 +761,10 @@ class SmsParser {
   }
 
   bool _detectRecurring(String lowerBody) {
-    return lowerBody.contains('auto-debit') || 
-           lowerBody.contains('recurring') || 
-           lowerBody.contains('subscription') ||
-           lowerBody.contains('si ') || // Standing Instruction
-           lowerBody.contains('standing instruction');
+    return lowerBody.contains('auto-debit') ||
+        lowerBody.contains('recurring') ||
+        lowerBody.contains('subscription') ||
+        lowerBody.contains('si ') || // Standing Instruction
+        lowerBody.contains('standing instruction');
   }
 }

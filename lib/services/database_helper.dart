@@ -27,7 +27,7 @@ class DatabaseHelper {
     final path = join(dbPath, filePath);
 
     return await openDatabase(
-      path, 
+      path,
       version: 13, // Final bump to fix schema for all scenarios
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
@@ -36,7 +36,11 @@ class DatabaseHelper {
 
   Future<int> insertUnrecognizedSms(Map<String, dynamic> row) async {
     final db = await instance.database;
-    return await db.insert('unrecognized_sms', row, conflictAlgorithm: ConflictAlgorithm.ignore);
+    return await db.insert(
+      'unrecognized_sms',
+      row,
+      conflictAlgorithm: ConflictAlgorithm.ignore,
+    );
   }
 
   Future _createDB(Database db, int version) async {
@@ -67,8 +71,12 @@ class DatabaseHelper {
     ''');
 
     // Index for faster queries
-    await db.execute('CREATE INDEX idx_transactions_date ON transactions(date)');
-    await db.execute('CREATE INDEX idx_transactions_hash ON transactions(transaction_hash)');
+    await db.execute(
+      'CREATE INDEX idx_transactions_date ON transactions(date)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_transactions_hash ON transactions(transaction_hash)',
+    );
 
     // Holdings table removed for parity with Kotlin app
 
@@ -176,7 +184,7 @@ class DatabaseHelper {
       await db.execute('DROP TABLE IF EXISTS transactions');
       await _createDB(db, newVersion);
     }
-    
+
     if (oldVersion < 3) {
       // Add holdings and balances tables
       await db.execute('''
@@ -240,13 +248,13 @@ class DatabaseHelper {
         is_deleted INTEGER DEFAULT 0
       )
       ''');
-      
+
       // Copy data, removing duplicates
       await db.execute('''
       INSERT OR IGNORE INTO transactions 
       SELECT * FROM transactions_old
       ''');
-      
+
       await db.execute('DROP TABLE transactions_old');
 
       // Add unique constraint to holdings
@@ -265,12 +273,12 @@ class DatabaseHelper {
         is_active INTEGER DEFAULT 1
       )
       ''');
-      
+
       await db.execute('''
       INSERT OR IGNORE INTO holdings 
       SELECT * FROM holdings_old
       ''');
-      
+
       await db.execute('DROP TABLE holdings_old');
     }
 
@@ -306,8 +314,12 @@ class DatabaseHelper {
         updated_at TEXT NOT NULL
       )
       ''');
-      await db.execute('CREATE INDEX IF NOT EXISTS idx_budgets_month ON budgets(month)');
-      await db.execute('CREATE INDEX IF NOT EXISTS idx_budgets_category ON budgets(category)');
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_budgets_month ON budgets(month)',
+      );
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_budgets_category ON budgets(category)',
+      );
 
       // Add custom_categories table
       await db.execute('''
@@ -362,8 +374,10 @@ class DatabaseHelper {
 
     if (oldVersion < 9) {
       // Recreate unrecognized_sms to match SmsService schema
-      await db.execute('ALTER TABLE unrecognized_sms RENAME TO unrecognized_sms_v8');
-      
+      await db.execute(
+        'ALTER TABLE unrecognized_sms RENAME TO unrecognized_sms_v8',
+      );
+
       await db.execute('''
       CREATE TABLE unrecognized_sms (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -386,7 +400,7 @@ class DatabaseHelper {
       } catch (e) {
         print('Migration v9 data copy error: $e');
       }
-      
+
       await db.execute('DROP TABLE unrecognized_sms_v8');
     }
 
@@ -397,45 +411,55 @@ class DatabaseHelper {
       } catch (e) {
         print('Column reference may already exist: $e');
       }
-      
+
       try {
         await db.execute('ALTER TABLE transactions ADD COLUMN balance REAL');
       } catch (e) {
         print('Column balance may already exist: $e');
       }
-      
+
       try {
-        await db.execute('ALTER TABLE transactions ADD COLUMN credit_limit REAL');
+        await db.execute(
+          'ALTER TABLE transactions ADD COLUMN credit_limit REAL',
+        );
       } catch (e) {
         print('Column credit_limit may already exist: $e');
       }
-      
+
       try {
-        await db.execute('ALTER TABLE transactions ADD COLUMN is_from_card INTEGER DEFAULT 0');
+        await db.execute(
+          'ALTER TABLE transactions ADD COLUMN is_from_card INTEGER DEFAULT 0',
+        );
       } catch (e) {
         print('Column is_from_card may already exist: $e');
       }
-      
+
       try {
-        await db.execute('ALTER TABLE transactions ADD COLUMN currency TEXT DEFAULT \'INR\'');
+        await db.execute(
+          'ALTER TABLE transactions ADD COLUMN currency TEXT DEFAULT \'INR\'',
+        );
       } catch (e) {
         print('Column currency may already exist: $e');
       }
-      
+
       try {
-        await db.execute('ALTER TABLE transactions ADD COLUMN from_account TEXT');
+        await db.execute(
+          'ALTER TABLE transactions ADD COLUMN from_account TEXT',
+        );
       } catch (e) {
         print('Column from_account may already exist: $e');
       }
-      
+
       try {
         await db.execute('ALTER TABLE transactions ADD COLUMN to_account TEXT');
       } catch (e) {
         print('Column to_account may already exist: $e');
       }
-      
+
       try {
-        await db.execute('ALTER TABLE transactions ADD COLUMN transaction_hash TEXT');
+        await db.execute(
+          'ALTER TABLE transactions ADD COLUMN transaction_hash TEXT',
+        );
       } catch (e) {
         print('Column transaction_hash may already exist: $e');
       }
@@ -469,24 +493,28 @@ class DatabaseHelper {
 
       // Also check for unrecognized_sms columns (received_at, reason, is_processed) which might be missing
       final unrecognizedColsToAdd = [
-         'reason TEXT',
-         'received_at TEXT DEFAULT \'2024-01-01T00:00:00Z\'', // Add default to avoid null issues on existing rows
-         'is_processed INTEGER DEFAULT 0',
+        'reason TEXT',
+        'received_at TEXT DEFAULT \'2024-01-01T00:00:00Z\'', // Add default to avoid null issues on existing rows
+        'is_processed INTEGER DEFAULT 0',
       ];
 
       for (var colDef in unrecognizedColsToAdd) {
         try {
-           final colName = colDef.split(' ')[0];
-           await db.execute('ALTER TABLE unrecognized_sms ADD COLUMN $colDef');
-           print('Successfully added missing column to unrecognized_sms: $colName');
+          final colName = colDef.split(' ')[0];
+          await db.execute('ALTER TABLE unrecognized_sms ADD COLUMN $colDef');
+          print(
+            'Successfully added missing column to unrecognized_sms: $colName',
+          );
         } catch (e) {
-           // Ignore if exists
+          // Ignore if exists
         }
       }
 
       // Force UNIQUE constraint via index for deduplication
       try {
-        await db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_unique_hash ON transactions(transaction_hash)');
+        await db.execute(
+          'CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_unique_hash ON transactions(transaction_hash)',
+        );
         print('Created unique index on transaction_hash');
       } catch (e) {
         print('Error creating unique index: $e');
@@ -497,7 +525,11 @@ class DatabaseHelper {
   Future<int> create(Transaction transaction) async {
     final db = await instance.database;
     // Replace allows updating existing transactions with better parsed data
-    return await db.insert('transactions', transaction.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+    return await db.insert(
+      'transactions',
+      transaction.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 
   Future<List<Transaction>> readAllTransactions() async {
@@ -510,14 +542,8 @@ class DatabaseHelper {
 
   Future<int> delete(int id) async {
     final db = await instance.database;
-    return await db.delete(
-      'transactions',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    return await db.delete('transactions', where: 'id = ?', whereArgs: [id]);
   }
-
-
 
   Future<int> createBalance(Map<String, dynamic> balance) async {
     final db = await instance.database;
@@ -537,7 +563,9 @@ class DatabaseHelper {
     ''');
   }
 
-  Future<Map<String, dynamic>?> getLatestBalanceForAccount(String accountNumber) async {
+  Future<Map<String, dynamic>?> getLatestBalanceForAccount(
+    String accountNumber,
+  ) async {
     final db = await instance.database;
     final result = await db.query(
       'account_balances',
@@ -557,20 +585,36 @@ class DatabaseHelper {
 
   Future<List<Map<String, dynamic>>> readAllAccounts() async {
     final db = await instance.database;
-    return await db.query('accounts', where: 'is_active = 1', orderBy: 'bank_name ASC');
+    return await db.query(
+      'accounts',
+      where: 'is_active = 1',
+      orderBy: 'bank_name ASC',
+    );
   }
 
   Future<int> updateAccount(int id, Map<String, dynamic> account) async {
     final db = await instance.database;
-    return await db.update('accounts', account, where: 'id = ?', whereArgs: [id]);
+    return await db.update(
+      'accounts',
+      account,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   Future<int> deleteAccount(int id) async {
     final db = await instance.database;
-    return await db.update('accounts', {'is_active': 0}, where: 'id = ?', whereArgs: [id]);
+    return await db.update(
+      'accounts',
+      {'is_active': 0},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
-  Future<List<Map<String, dynamic>>> getTransactionsByAccount(String accountNumber) async {
+  Future<List<Map<String, dynamic>>> getTransactionsByAccount(
+    String accountNumber,
+  ) async {
     final db = await instance.database;
     return await db.query(
       'transactions',
@@ -583,27 +627,51 @@ class DatabaseHelper {
   // Subscription methods
   Future<int> createSubscription(Map<String, dynamic> subscription) async {
     final db = await instance.database;
-    return await db.insert('subscriptions', subscription, conflictAlgorithm: ConflictAlgorithm.replace);
+    return await db.insert(
+      'subscriptions',
+      subscription,
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 
   Future<List<Map<String, dynamic>>> readActiveSubscriptions() async {
     final db = await instance.database;
-    final results = await db.query('subscriptions', where: 'state = ?', whereArgs: ['ACTIVE'], orderBy: 'merchant_name ASC');
+    final results = await db.query(
+      'subscriptions',
+      where: 'state = ?',
+      whereArgs: ['ACTIVE'],
+      orderBy: 'merchant_name ASC',
+    );
     print('📊 Database query returned ${results.length} active subscriptions');
     for (var sub in results) {
-      print('  - ${sub['merchant_name']}: ₹${sub['amount']} (state: ${sub['state']})');
+      print(
+        '  - ${sub['merchant_name']}: ₹${sub['amount']} (state: ${sub['state']})',
+      );
     }
     return results;
   }
 
-  Future<int> updateSubscription(int id, Map<String, dynamic> subscription) async {
+  Future<int> updateSubscription(
+    int id,
+    Map<String, dynamic> subscription,
+  ) async {
     final db = await instance.database;
-    return await db.update('subscriptions', subscription, where: 'id = ?', whereArgs: [id]);
+    return await db.update(
+      'subscriptions',
+      subscription,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   Future<int> deleteSubscription(int id) async {
     final db = await instance.database;
-    return await db.update('subscriptions', {'state': 'HIDDEN'}, where: 'id = ?', whereArgs: [id]);
+    return await db.update(
+      'subscriptions',
+      {'state': 'HIDDEN'},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   // Additional methods for enhanced functionality
@@ -639,7 +707,11 @@ class DatabaseHelper {
 
   Future<int> deleteUnrecognizedSMS(int id) async {
     final db = await instance.database;
-    return await db.delete('unrecognized_sms', where: 'id = ?', whereArgs: [id]);
+    return await db.delete(
+      'unrecognized_sms',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   Future<List<Map<String, dynamic>>> getBudgetsForMonth(String month) async {
@@ -651,14 +723,14 @@ class DatabaseHelper {
     final db = await instance.database;
     final month = budget['month'];
     final category = budget['category'];
-    
+
     // Check if budget exists
     final existing = await db.query(
       'budgets',
       where: 'month = ? AND category = ?',
       whereArgs: [month, category],
     );
-    
+
     if (existing.isNotEmpty) {
       return await db.update(
         'budgets',

@@ -5,11 +5,7 @@ class SubscriptionCard extends StatelessWidget {
   final SubscriptionModel subscription;
   final VoidCallback? onTap;
 
-  const SubscriptionCard({
-    super.key,
-    required this.subscription,
-    this.onTap,
-  });
+  const SubscriptionCard({super.key, required this.subscription, this.onTap});
 
   Color _getBrandColor(String name) {
     final lowerName = name.toLowerCase();
@@ -18,7 +14,8 @@ class SubscriptionCard extends StatelessWidget {
     if (lowerName.contains('spotify')) return const Color(0xFF1DB954);
     if (lowerName.contains('google')) return const Color(0xFF4285F4);
     if (lowerName.contains('cultfit')) return const Color(0xFFE91E63);
-    if (lowerName.contains('icici') || lowerName.contains('bank')) return const Color(0xFFFF6B35);
+    if (lowerName.contains('icici') || lowerName.contains('bank'))
+      return const Color(0xFFFF6B35);
     return const Color(0xFF9E9E9E);
   }
 
@@ -44,9 +41,7 @@ class SubscriptionCard extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       elevation: 1,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
@@ -62,14 +57,10 @@ class SubscriptionCard extends StatelessWidget {
                   color: brandColor,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Icon(
-                  brandIcon,
-                  color: Colors.white,
-                  size: 24,
-                ),
+                child: Icon(brandIcon, color: Colors.white, size: 24),
               ),
               const SizedBox(width: 12),
-              
+
               // Subscription Details
               Expanded(
                 child: Column(
@@ -114,7 +105,7 @@ class SubscriptionCard extends StatelessWidget {
                   ],
                 ),
               ),
-              
+
               // Amount
               Text(
                 '₹${subscription.amount.toStringAsFixed(0)}',

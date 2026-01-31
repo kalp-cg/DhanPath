@@ -34,7 +34,10 @@ class _ExportDialogState extends State<ExportDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Date Range', style: TextStyle(fontWeight: FontWeight.bold)),
+          const Text(
+            'Date Range',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
           const SizedBox(height: 8),
           InkWell(
             onTap: () async {
@@ -57,10 +60,10 @@ class _ExportDialogState extends State<ExportDialog> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                   Text(
-                    _selectedRange == null 
-                      ? 'Select Range' 
-                      : '${DateFormat('dd MMM').format(_selectedRange!.start)} - ${DateFormat('dd MMM').format(_selectedRange!.end)}',
+                  Text(
+                    _selectedRange == null
+                        ? 'Select Range'
+                        : '${DateFormat('dd MMM').format(_selectedRange!.start)} - ${DateFormat('dd MMM').format(_selectedRange!.end)}',
                   ),
                   const Icon(Icons.calendar_today, size: 16),
                 ],
@@ -101,9 +104,16 @@ class _ExportDialogState extends State<ExportDialog> {
             backgroundColor: AppTheme.primaryColor,
             foregroundColor: Colors.white,
           ),
-          child: _isLoading 
-            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-            : const Text('Export'),
+          child: _isLoading
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    color: Colors.white,
+                    strokeWidth: 2,
+                  ),
+                )
+              : const Text('Export'),
         ),
       ],
     );

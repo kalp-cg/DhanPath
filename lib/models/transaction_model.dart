@@ -1,10 +1,10 @@
-enum TransactionType { 
-  income, 
-  expense, 
-  credit, 
-  transfer, 
+enum TransactionType {
+  income,
+  expense,
+  credit,
+  transfer,
   investment,
-  balance_update 
+  balance_update,
 }
 
 class Transaction {
@@ -84,7 +84,7 @@ class Transaction {
       merchantName: map['merchant_name'],
       category: map['category'],
       type: TransactionType.values.firstWhere(
-            (e) => e.name == map['type'],
+        (e) => e.name == map['type'],
         orElse: () => TransactionType.expense,
       ),
       date: DateTime.parse(map['date']),

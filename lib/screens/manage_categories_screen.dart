@@ -9,10 +9,11 @@ class ManageCategoriesScreen extends StatefulWidget {
   State<ManageCategoriesScreen> createState() => _ManageCategoriesScreenState();
 }
 
-class _ManageCategoriesScreenState extends State<ManageCategoriesScreen> with SingleTickerProviderStateMixin {
+class _ManageCategoriesScreenState extends State<ManageCategoriesScreen>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
   final CategoryService _categoryService = CategoryService();
-  
+
   List<CategoryModel> _expenseCategories = [];
   List<CategoryModel> _incomeCategories = [];
   bool _isLoading = true;
@@ -28,7 +29,7 @@ class _ManageCategoriesScreenState extends State<ManageCategoriesScreen> with Si
     setState(() => _isLoading = true);
     final expenses = await _categoryService.getCategories('expense');
     final income = await _categoryService.getCategories('income');
-    
+
     if (mounted) {
       setState(() {
         _expenseCategories = expenses;
@@ -57,15 +58,15 @@ class _ManageCategoriesScreenState extends State<ManageCategoriesScreen> with Si
           ],
         ),
       ),
-      body: _isLoading 
-        ? const Center(child: CircularProgressIndicator())
-        : TabBarView(
-            controller: _tabController,
-            children: [
-              _buildCategoryList(_expenseCategories),
-              _buildCategoryList(_incomeCategories),
-            ],
-          ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : TabBarView(
+              controller: _tabController,
+              children: [
+                _buildCategoryList(_expenseCategories),
+                _buildCategoryList(_incomeCategories),
+              ],
+            ),
       floatingActionButton: FloatingActionButton(
         onPressed: _showAddCategoryDialog,
         backgroundColor: AppTheme.primaryColor,
@@ -87,22 +88,29 @@ class _ManageCategoriesScreenState extends State<ManageCategoriesScreen> with Si
         return Card(
           margin: const EdgeInsets.only(bottom: 12),
           elevation: 2,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
           child: ListTile(
             leading: CircleAvatar(
-              backgroundColor: Color(int.parse(category.color)).withOpacity(0.2),
+              backgroundColor: Color(
+                int.parse(category.color),
+              ).withOpacity(0.2),
               child: Icon(
                 _getIconData(category.icon),
                 color: Color(int.parse(category.color)),
               ),
             ),
-            title: Text(category.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-            trailing: category.isDefault 
-              ? const Icon(Icons.lock_outline, size: 16, color: Colors.grey)
-              : IconButton(
-                  icon: const Icon(Icons.delete_outline, color: Colors.red),
-                  onPressed: () => _deleteCategory(category),
-                ),
+            title: Text(
+              category.name,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            trailing: category.isDefault
+                ? const Icon(Icons.lock_outline, size: 16, color: Colors.grey)
+                : IconButton(
+                    icon: const Icon(Icons.delete_outline, color: Colors.red),
+                    onPressed: () => _deleteCategory(category),
+                  ),
           ),
         );
       },
@@ -121,15 +129,21 @@ class _ManageCategoriesScreenState extends State<ManageCategoriesScreen> with Si
 
   Future<void> _deleteCategory(CategoryModel category) async {
     if (category.id == null) return;
-    
+
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete Category?'),
         content: Text('Are you sure you want to delete "${category.name}"?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete', style: TextStyle(color: Colors.red))),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+          ),
         ],
       ),
     );
@@ -143,19 +157,32 @@ class _ManageCategoriesScreenState extends State<ManageCategoriesScreen> with Si
   IconData _getIconData(String name) {
     // Basic mapping, improve with a robust map
     switch (name) {
-      case 'fastfood': return Icons.fastfood;
-      case 'directions_bus': return Icons.directions_bus;
-      case 'shopping_bag': return Icons.shopping_bag;
-      case 'movie': return Icons.movie;
-      case 'receipt': return Icons.receipt;
-      case 'medical_services': return Icons.medical_services;
-      case 'attach_money': return Icons.attach_money;
-      case 'trending_up': return Icons.trending_up;
-      case 'home': return Icons.home;
-      case 'school': return Icons.school;
-      case 'fitness_center': return Icons.fitness_center;
-      case 'pets': return Icons.pets;
-      default: return Icons.category;
+      case 'fastfood':
+        return Icons.fastfood;
+      case 'directions_bus':
+        return Icons.directions_bus;
+      case 'shopping_bag':
+        return Icons.shopping_bag;
+      case 'movie':
+        return Icons.movie;
+      case 'receipt':
+        return Icons.receipt;
+      case 'medical_services':
+        return Icons.medical_services;
+      case 'attach_money':
+        return Icons.attach_money;
+      case 'trending_up':
+        return Icons.trending_up;
+      case 'home':
+        return Icons.home;
+      case 'school':
+        return Icons.school;
+      case 'fitness_center':
+        return Icons.fitness_center;
+      case 'pets':
+        return Icons.pets;
+      default:
+        return Icons.category;
     }
   }
 }
@@ -180,16 +207,36 @@ class _AddCategoryDialogState extends State<AddCategoryDialog> {
   String _selectedIcon = 'category';
   Color _selectedColor = Colors.blue;
   String _type = 'expense';
-  
+
   final List<String> _icons = [
-    'fastfood', 'directions_bus', 'shopping_bag', 'movie', 'receipt',
-    'medical_services', 'home', 'school', 'fitness_center', 'pets',
-    'flight', 'restaurant', 'sports_esports', 'child_care', 'build'
+    'fastfood',
+    'directions_bus',
+    'shopping_bag',
+    'movie',
+    'receipt',
+    'medical_services',
+    'home',
+    'school',
+    'fitness_center',
+    'pets',
+    'flight',
+    'restaurant',
+    'sports_esports',
+    'child_care',
+    'build',
   ];
 
   final List<Color> _colors = [
-    Colors.red, Colors.blue, Colors.green, Colors.orange, Colors.purple,
-    Colors.teal, Colors.pink, Colors.brown, Colors.indigo, Colors.amber 
+    Colors.red,
+    Colors.blue,
+    Colors.green,
+    Colors.orange,
+    Colors.purple,
+    Colors.teal,
+    Colors.pink,
+    Colors.brown,
+    Colors.indigo,
+    Colors.amber,
   ];
 
   @override
@@ -214,7 +261,8 @@ class _AddCategoryDialogState extends State<AddCategoryDialog> {
                   labelText: 'Name',
                   border: OutlineInputBorder(),
                 ),
-                validator: (val) => val == null || val.isEmpty ? 'Required' : null,
+                validator: (val) =>
+                    val == null || val.isEmpty ? 'Required' : null,
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
@@ -232,48 +280,82 @@ class _AddCategoryDialogState extends State<AddCategoryDialog> {
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: _icons.map((icon) => InkWell(
-                  onTap: () => setState(() => _selectedIcon = icon),
-                  child: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: _selectedIcon == icon ? _selectedColor.withOpacity(0.2) : Colors.grey[100],
-                      shape: BoxShape.circle,
-                      border: _selectedIcon == icon ? Border.all(color: _selectedColor, width: 2) : null,
-                    ),
-                    child: Icon(_getIconData(icon), color: _selectedIcon == icon ? _selectedColor : Colors.grey),
-                  ),
-                )).toList(),
+                children: _icons
+                    .map(
+                      (icon) => InkWell(
+                        onTap: () => setState(() => _selectedIcon = icon),
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: _selectedIcon == icon
+                                ? _selectedColor.withOpacity(0.2)
+                                : Colors.grey[100],
+                            shape: BoxShape.circle,
+                            border: _selectedIcon == icon
+                                ? Border.all(color: _selectedColor, width: 2)
+                                : null,
+                          ),
+                          child: Icon(
+                            _getIconData(icon),
+                            color: _selectedIcon == icon
+                                ? _selectedColor
+                                : Colors.grey,
+                          ),
+                        ),
+                      ),
+                    )
+                    .toList(),
               ),
               const SizedBox(height: 16),
-              const Text('Color', style: TextStyle(fontWeight: FontWeight.bold)),
+              const Text(
+                'Color',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: _colors.map((color) => InkWell(
-                  onTap: () => setState(() => _selectedColor = color),
-                  child: Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
-                      border: _selectedColor == color ? Border.all(color: Colors.black, width: 2) : null,
-                    ),
-                    child: _selectedColor == color ? const Icon(Icons.check, color: Colors.white, size: 16) : null,
-                  ),
-                )).toList(),
+                children: _colors
+                    .map(
+                      (color) => InkWell(
+                        onTap: () => setState(() => _selectedColor = color),
+                        child: Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: color,
+                            shape: BoxShape.circle,
+                            border: _selectedColor == color
+                                ? Border.all(color: Colors.black, width: 2)
+                                : null,
+                          ),
+                          child: _selectedColor == color
+                              ? const Icon(
+                                  Icons.check,
+                                  color: Colors.white,
+                                  size: 16,
+                                )
+                              : null,
+                        ),
+                      ),
+                    )
+                    .toList(),
               ),
             ],
           ),
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
         ElevatedButton(
           onPressed: _saveCategory,
-          style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryColor, foregroundColor: Colors.white),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppTheme.primaryColor,
+            foregroundColor: Colors.white,
+          ),
           child: const Text('Save'),
         ),
       ],
@@ -285,7 +367,8 @@ class _AddCategoryDialogState extends State<AddCategoryDialog> {
       final category = CategoryModel(
         name: _nameController.text,
         icon: _selectedIcon,
-        color: '0xFF${_selectedColor.value.toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}',
+        color:
+            '0xFF${_selectedColor.value.toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}',
         type: _type,
       );
 
@@ -296,26 +379,44 @@ class _AddCategoryDialogState extends State<AddCategoryDialog> {
   }
 
   IconData _getIconData(String name) {
-     // Duplicate helper - ideally move to a utils file
-     switch (name) {
-      case 'fastfood': return Icons.fastfood;
-      case 'directions_bus': return Icons.directions_bus;
-      case 'shopping_bag': return Icons.shopping_bag;
-      case 'movie': return Icons.movie;
-      case 'receipt': return Icons.receipt;
-      case 'medical_services': return Icons.medical_services;
-      case 'attach_money': return Icons.attach_money;
-      case 'trending_up': return Icons.trending_up;
-      case 'home': return Icons.home;
-      case 'school': return Icons.school;
-      case 'fitness_center': return Icons.fitness_center;
-      case 'pets': return Icons.pets;
-      case 'flight': return Icons.flight;
-      case 'restaurant': return Icons.restaurant;
-      case 'sports_esports': return Icons.sports_esports;
-      case 'child_care': return Icons.child_care;
-      case 'build': return Icons.build;
-      default: return Icons.category;
+    // Duplicate helper - ideally move to a utils file
+    switch (name) {
+      case 'fastfood':
+        return Icons.fastfood;
+      case 'directions_bus':
+        return Icons.directions_bus;
+      case 'shopping_bag':
+        return Icons.shopping_bag;
+      case 'movie':
+        return Icons.movie;
+      case 'receipt':
+        return Icons.receipt;
+      case 'medical_services':
+        return Icons.medical_services;
+      case 'attach_money':
+        return Icons.attach_money;
+      case 'trending_up':
+        return Icons.trending_up;
+      case 'home':
+        return Icons.home;
+      case 'school':
+        return Icons.school;
+      case 'fitness_center':
+        return Icons.fitness_center;
+      case 'pets':
+        return Icons.pets;
+      case 'flight':
+        return Icons.flight;
+      case 'restaurant':
+        return Icons.restaurant;
+      case 'sports_esports':
+        return Icons.sports_esports;
+      case 'child_care':
+        return Icons.child_care;
+      case 'build':
+        return Icons.build;
+      default:
+        return Icons.category;
     }
   }
 }

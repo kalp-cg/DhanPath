@@ -3,7 +3,8 @@ import 'package:flutter/services.dart';
 
 /// Service for handling biometric authentication (fingerprint/face)
 class BiometricAuthService {
-  static final BiometricAuthService _instance = BiometricAuthService._internal();
+  static final BiometricAuthService _instance =
+      BiometricAuthService._internal();
   factory BiometricAuthService() => _instance;
   BiometricAuthService._internal();
 

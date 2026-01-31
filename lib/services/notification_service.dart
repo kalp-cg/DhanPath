@@ -16,7 +16,9 @@ class NotificationService {
   Future<void> initialize() async {
     if (_isInitialized) return;
 
-    const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const androidSettings = AndroidInitializationSettings(
+      '@mipmap/ic_launcher',
+    );
     const iosSettings = DarwinInitializationSettings(
       requestAlertPermission: true,
       requestBadgePermission: true,
@@ -36,7 +38,8 @@ class NotificationService {
     // Request permissions on Android 13+
     await _notifications
         .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
+          AndroidFlutterLocalNotificationsPlugin
+        >()
         ?.requestNotificationsPermission();
 
     _isInitialized = true;
@@ -57,7 +60,7 @@ class NotificationService {
     if (!_isInitialized) await initialize();
 
     final percentage = ((spent / budget) * 100).toStringAsFixed(0);
-    
+
     const androidDetails = AndroidNotificationDetails(
       'budget_alerts',
       'Budget Alerts',
@@ -113,7 +116,13 @@ class NotificationService {
       iOS: iosDetails,
     );
 
-    await _notifications.show(id, title, body, notificationDetails, payload: payload);
+    await _notifications.show(
+      id,
+      title,
+      body,
+      notificationDetails,
+      payload: payload,
+    );
   }
 
   /// Cancel a specific notification

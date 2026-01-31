@@ -40,16 +40,19 @@ class _RulesScreenState extends State<RulesScreen> {
         backgroundColor: Theme.of(context).cardColor,
         elevation: 0,
       ),
-      body: _isLoading 
-        ? const Center(child: CircularProgressIndicator())
-        : _rules.isEmpty
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : _rules.isEmpty
           ? Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                   Icon(Icons.rule, size: 64, color: Colors.grey[400]),
+                  Icon(Icons.rule, size: 64, color: Colors.grey[400]),
                   const SizedBox(height: 16),
-                  Text('No rules defined', style: TextStyle(color: Colors.grey[600], fontSize: 16)),
+                  Text(
+                    'No rules defined',
+                    style: TextStyle(color: Colors.grey[600], fontSize: 16),
+                  ),
                   const SizedBox(height: 8),
                   TextButton(
                     onPressed: _navigateToAddRule,
@@ -65,10 +68,17 @@ class _RulesScreenState extends State<RulesScreen> {
                 final rule = _rules[index];
                 return Card(
                   margin: const EdgeInsets.only(bottom: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                   child: ExpansionTile(
-                    title: Text(rule.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: Text('${rule.conditions.length} conditions • ${rule.actions.length} actions'),
+                    title: Text(
+                      rule.name,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    subtitle: Text(
+                      '${rule.conditions.length} conditions • ${rule.actions.length} actions',
+                    ),
                     leading: Switch(
                       value: rule.enabled,
                       activeColor: AppTheme.primaryColor,
@@ -81,24 +91,53 @@ class _RulesScreenState extends State<RulesScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const Divider(),
-                            const Text('Conditions:', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
-                            ...rule.conditions.map((c) => Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: Text('• ${c.field} ${c.operator} "${c.value}"', style: const TextStyle(fontSize: 13)),
-                            )),
+                            const Text(
+                              'Conditions:',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12,
+                              ),
+                            ),
+                            ...rule.conditions.map(
+                              (c) => Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  '• ${c.field} ${c.operator} "${c.value}"',
+                                  style: const TextStyle(fontSize: 13),
+                                ),
+                              ),
+                            ),
                             const SizedBox(height: 8),
-                            const Text('Actions:', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
-                            ...rule.actions.map((a) => Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: Text('• ${a.type.replaceAll('_', ' ')}: "${a.value}"', style: const TextStyle(fontSize: 13)),
-                            )),
+                            const Text(
+                              'Actions:',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12,
+                              ),
+                            ),
+                            ...rule.actions.map(
+                              (a) => Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  '• ${a.type.replaceAll('_', ' ')}: "${a.value}"',
+                                  style: const TextStyle(fontSize: 13),
+                                ),
+                              ),
+                            ),
                             const SizedBox(height: 12),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.end,
                               children: [
                                 TextButton.icon(
-                                  icon: const Icon(Icons.delete, color: Colors.red, size: 18),
-                                  label: const Text('Delete', style: TextStyle(color: Colors.red)),
+                                  icon: const Icon(
+                                    Icons.delete,
+                                    color: Colors.red,
+                                    size: 18,
+                                  ),
+                                  label: const Text(
+                                    'Delete',
+                                    style: TextStyle(color: Colors.red),
+                                  ),
                                   onPressed: () => _deleteRule(rule),
                                 ),
                               ],

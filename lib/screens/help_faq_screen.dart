@@ -19,81 +19,81 @@ class HelpFaqScreen extends StatelessWidget {
           _buildFaqItem(
             'How does PennyWise track my expenses?',
             'PennyWise automatically reads your bank SMS messages to detect '
-            'transactions. It parses the amount, merchant, and other details '
-            'to create transaction records. You can also add transactions manually.',
+                'transactions. It parses the amount, merchant, and other details '
+                'to create transaction records. You can also add transactions manually.',
           ),
           _buildFaqItem(
             'Why do I need to grant SMS permission?',
             'SMS permission is required to read your bank messages and automatically '
-            'detect transactions. PennyWise only processes financial SMS from known '
-            'bank senders - personal messages are never read or stored.',
+                'detect transactions. PennyWise only processes financial SMS from known '
+                'bank senders - personal messages are never read or stored.',
           ),
-          
+
           const SizedBox(height: 16),
           _buildSection('Transactions'),
           _buildFaqItem(
             'Why is a transaction showing the wrong category?',
             'You can tap on any transaction to edit its category. You can also '
-            'create automation rules in Settings → Automation Rules to automatically '
-            'categorize future transactions based on merchant name or other criteria.',
+                'create automation rules in Settings → Automation Rules to automatically '
+                'categorize future transactions based on merchant name or other criteria.',
           ),
           _buildFaqItem(
             'What does "Unrecognized SMS" mean?',
             'Sometimes SMS messages from banks have unusual formats that PennyWise '
-            'cannot parse automatically. These are saved in Settings → Unrecognized SMS '
-            'for review. We continuously improve our parsing to handle more formats.',
+                'cannot parse automatically. These are saved in Settings → Unrecognized SMS '
+                'for review. We continuously improve our parsing to handle more formats.',
           ),
-          
+
           const SizedBox(height: 16),
           _buildSection('Budgets'),
           _buildFaqItem(
             'How do I set a budget?',
             'Go to the Monthly Budget screen (from Home or Settings) and tap the + button. '
-            'You can set budgets for specific categories like Food, Shopping, etc. '
-            'The app will track your spending against these budgets.',
+                'You can set budgets for specific categories like Food, Shopping, etc. '
+                'The app will track your spending against these budgets.',
           ),
           _buildFaqItem(
             'What is Budget Rollover?',
             'When Budget Rollover is enabled in Budget Settings, any unspent budget '
-            'from the previous month carries forward to the next month. For example, '
-            'if you have ₹2,000 left in your Food budget, it adds to next month\'s limit.',
+                'from the previous month carries forward to the next month. For example, '
+                'if you have ₹2,000 left in your Food budget, it adds to next month\'s limit.',
           ),
           _buildFaqItem(
             'How do Budget Alerts work?',
             'When enabled, you\'ll receive a notification when your spending reaches '
-            'the alert threshold (default 80%) of your budget. You can customize this '
-            'threshold in Settings → Budget Settings.',
+                'the alert threshold (default 80%) of your budget. You can customize this '
+                'threshold in Settings → Budget Settings.',
           ),
-          
+
           const SizedBox(height: 16),
           _buildSection('Security'),
           _buildFaqItem(
             'How do I enable App Lock?',
             'Go to Settings → App Lock and toggle it on. You\'ll be asked to set '
-            'a 4-digit PIN. If your device supports it, you can also enable fingerprint '
-            'or face unlock for faster access.',
+                'a 4-digit PIN. If your device supports it, you can also enable fingerprint '
+                'or face unlock for faster access.',
           ),
           _buildFaqItem(
             'Is my financial data secure?',
             'Yes! All data is stored locally on your device. Your PIN is hashed and '
-            'stored securely. We never upload your financial data to any server.',
+                'stored securely. We never upload your financial data to any server.',
           ),
-          
+
           const SizedBox(height: 16),
           _buildSection('Data & Backup'),
           _buildFaqItem(
             'How do I backup my data?',
             'Go to Settings → Backup Data. This creates a backup file of your entire '
-            'database that you can save to cloud storage or share. To restore, use '
-            'Settings → Restore Data and select a backup file.',
+                'database that you can save to cloud storage or share. To restore, use '
+                'Settings → Restore Data and select a backup file.',
           ),
           _buildFaqItem(
             'Can I export my transactions?',
             'Yes! Go to Settings → Export Transactions. You can export to CSV format '
-            '(for spreadsheets) or PDF format (for reports). Choose a date range '
-            'to export specific transactions.',
+                '(for spreadsheets) or PDF format (for reports). Choose a date range '
+                'to export specific transactions.',
           ),
-          
+
           const SizedBox(height: 32),
           Center(
             child: Column(
@@ -137,10 +137,7 @@ class HelpFaqScreen extends StatelessWidget {
       child: ExpansionTile(
         title: Text(
           question,
-          style: const TextStyle(
-            fontWeight: FontWeight.w500,
-            fontSize: 14,
-          ),
+          style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14),
         ),
         tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),

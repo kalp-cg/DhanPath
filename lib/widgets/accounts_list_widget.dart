@@ -101,9 +101,16 @@ class _AccountsListWidgetState extends State<AccountsListWidget> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-             Icon(Icons.account_balance_wallet_outlined, color: Colors.grey[500], size: 32),
-             const SizedBox(height: 8),
-             Text('Add your first account', style: TextStyle(color: Colors.grey[600])),
+            Icon(
+              Icons.account_balance_wallet_outlined,
+              color: Colors.grey[500],
+              size: 32,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Add your first account',
+              style: TextStyle(color: Colors.grey[600]),
+            ),
           ],
         ),
       ),
@@ -115,11 +122,13 @@ class _AccountsListWidgetState extends State<AccountsListWidget> {
     // Ideally we store color in DB or have a mapping
     final accountType = account['account_type'] ?? 'SAVINGS';
     final balance = account['current_balance'] ?? 0.0;
-    
+
     // Simple color mapping
     List<Color> gradientColors = [Colors.blue, Colors.blueAccent];
-    if (accountType == 'CREDIT CARD') gradientColors = [Colors.purple, Colors.deepPurple];
-    if (accountType == 'WALLET') gradientColors = [Colors.orange, Colors.deepOrange];
+    if (accountType == 'CREDIT CARD')
+      gradientColors = [Colors.purple, Colors.deepPurple];
+    if (accountType == 'WALLET')
+      gradientColors = [Colors.orange, Colors.deepOrange];
 
     return Container(
       width: 240,
@@ -146,7 +155,9 @@ class _AccountsListWidgetState extends State<AccountsListWidget> {
           onTap: () async {
             await Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => AccountDetailScreen(account: account)),
+              MaterialPageRoute(
+                builder: (_) => AccountDetailScreen(account: account),
+              ),
             );
             _loadAccounts();
           },
@@ -159,11 +170,19 @@ class _AccountsListWidgetState extends State<AccountsListWidget> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                     Icon(Icons.account_balance, color: Colors.white.withOpacity(0.9), size: 24),
-                     Text(
-                       accountType,
-                       style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 10, fontWeight: FontWeight.bold),
-                     ),
+                    Icon(
+                      Icons.account_balance,
+                      color: Colors.white.withOpacity(0.9),
+                      size: 24,
+                    ),
+                    Text(
+                      accountType,
+                      style: TextStyle(
+                        color: Colors.white.withOpacity(0.8),
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ],
                 ),
                 Column(
@@ -171,19 +190,30 @@ class _AccountsListWidgetState extends State<AccountsListWidget> {
                   children: [
                     Text(
                       account['bank_name'],
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500, fontSize: 14),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w500,
+                        fontSize: 14,
+                      ),
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 4),
                     Text(
                       '₹${balance.toStringAsFixed(2)}',
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 20),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 20,
+                      ),
                     ),
                   ],
                 ),
                 Text(
                   '**** ${account['account_number']}',
-                 style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 12),
+                  style: TextStyle(
+                    color: Colors.white.withOpacity(0.7),
+                    fontSize: 12,
+                  ),
                 ),
               ],
             ),

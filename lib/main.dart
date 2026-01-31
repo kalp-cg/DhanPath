@@ -14,10 +14,10 @@ import 'widgets/bottom_nav_bar.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  
+
   // Initialize notification service
   await NotificationService().initialize();
-  
+
   runApp(
     MultiProvider(
       providers: [
@@ -35,15 +35,15 @@ class PennywiseApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final themeProvider = Provider.of<ThemeProvider>(context);
-    
+
     return MaterialApp(
       title: 'PennyWise Tracker',
       debugShowCheckedModeBanner: false,
       builder: (context, child) {
         return MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-             textScaler: const TextScaler.linear(1.0),
-          ),
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(1.0)),
           child: child!,
         );
       },
@@ -77,7 +77,8 @@ class AppLockGuard extends StatefulWidget {
   State<AppLockGuard> createState() => _AppLockGuardState();
 }
 
-class _AppLockGuardState extends State<AppLockGuard> with WidgetsBindingObserver {
+class _AppLockGuardState extends State<AppLockGuard>
+    with WidgetsBindingObserver {
   final _secureStorage = SecureStorageService();
   bool _isLocked = true;
   bool _isLoading = true;
@@ -106,7 +107,7 @@ class _AppLockGuardState extends State<AppLockGuard> with WidgetsBindingObserver
   Future<void> _checkLockStatus() async {
     final lockEnabled = await _secureStorage.isAppLockEnabled();
     final pinSet = await _secureStorage.isPinSet();
-    
+
     setState(() {
       _isLocked = lockEnabled && pinSet;
       _isLoading = false;
@@ -116,7 +117,7 @@ class _AppLockGuardState extends State<AppLockGuard> with WidgetsBindingObserver
   Future<void> _checkAndLock() async {
     final lockEnabled = await _secureStorage.isAppLockEnabled();
     final pinSet = await _secureStorage.isPinSet();
-    
+
     if (lockEnabled && pinSet && mounted) {
       setState(() => _isLocked = true);
     }
@@ -129,18 +130,11 @@ class _AppLockGuardState extends State<AppLockGuard> with WidgetsBindingObserver
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Scaffold(
-        body: Center(
-          child: CircularProgressIndicator(),
-        ),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     if (_isLocked) {
-      return AppLockScreen(
-        isSettingUp: false,
-        onSuccess: _onUnlock,
-      );
+      return AppLockScreen(isSettingUp: false, onSuccess: _onUnlock);
     }
 
     return const MainScreen();
@@ -168,10 +162,7 @@ class _MainScreenState extends State<MainScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       // IndexedStack keeps all screens alive for instant switching
-      body: IndexedStack(
-        index: _currentIndex,
-        children: _screens,
-      ),
+      body: IndexedStack(index: _currentIndex, children: _screens),
       bottomNavigationBar: BottomNavBar(
         currentIndex: _currentIndex,
         onTap: (index) {

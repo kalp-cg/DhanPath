@@ -45,7 +45,7 @@ class _HomeScreenState extends State<HomeScreen> {
       (t) =>
           t.date.year == now.year &&
           t.date.month == now.month &&
-          t.type == TransactionType.expense &&  // ONLY count expenses
+          t.type == TransactionType.expense && // ONLY count expenses
           !t.isRecurring &&
           !t.category.contains('IPO') &&
           t.category != 'Investment' &&
@@ -65,7 +65,7 @@ class _HomeScreenState extends State<HomeScreen> {
   // Calculate daily usage for transactions under 5k (excluding investments/SIPs)
   double _calculateDailyUsageUnder5k(List<Transaction> transactions) {
     final now = DateTime.now();
-    
+
     // Filter transactions:
     // 1. Current month & year
     // 2. ONLY expense type
@@ -76,7 +76,7 @@ class _HomeScreenState extends State<HomeScreen> {
           t.date.year == now.year &&
           t.date.month == now.month &&
           t.amount <= 5000 &&
-          t.type == TransactionType.expense &&  // ONLY count expenses
+          t.type == TransactionType.expense && // ONLY count expenses
           !t.isRecurring &&
           !t.category.contains('IPO') &&
           t.category != 'Investment' &&
@@ -96,20 +96,20 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isAutoPayOrIpo(Transaction t) {
     final body = (t.smsBody ?? '').toLowerCase();
     final merchant = t.merchantName.toLowerCase();
-    
-    if (body.contains('ipo') || 
-        body.contains('mandate') || 
-        body.contains('auto pay') || 
-        body.contains('autopay') || 
-        body.contains('recurring') || 
+
+    if (body.contains('ipo') ||
+        body.contains('mandate') ||
+        body.contains('auto pay') ||
+        body.contains('autopay') ||
+        body.contains('recurring') ||
         body.contains('subscription') ||
         body.contains('si for') ||
         body.contains('standing instruction')) {
       return true;
     }
-    
-    if (merchant.contains('ipo') || 
-        merchant.contains('mutual fund') || 
+
+    if (merchant.contains('ipo') ||
+        merchant.contains('mutual fund') ||
         merchant.contains('sip') ||
         merchant.contains('mandate')) {
       return true;
@@ -171,7 +171,9 @@ class _HomeScreenState extends State<HomeScreen> {
           }
 
           final dailyUsage = _calculateDailyUsage(provider.transactions);
-          final dailyUsageUnder5k = _calculateDailyUsageUnder5k(provider.transactions);
+          final dailyUsageUnder5k = _calculateDailyUsageUnder5k(
+            provider.transactions,
+          );
           final recurringSpending = _calculateRecurringSpending(
             provider.transactions,
           );
@@ -190,45 +192,59 @@ class _HomeScreenState extends State<HomeScreen> {
                     // Daily Usage Cards Row
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
                       child: Row(
                         children: [
                           // 1. Original Daily Usage (All expenses - exclusions)
                           SizedBox(
-                            width: MediaQuery.of(context).size.width * 0.85, 
+                            width: MediaQuery.of(context).size.width * 0.85,
                             child: SummaryCard(
                               title: 'Daily Usage (This Month)',
                               amount: '₹${dailyUsage.abs().toStringAsFixed(2)}',
                               subtitle: 'Excludes IPO, AutoPay, Inv.',
                               backgroundColor: const Color(0xFFE3F2FD),
-                              amountColor: const Color(0xFFF44336), // Spending is red usually
+                              amountColor: const Color(
+                                0xFFF44336,
+                              ), // Spending is red usually
                               onTap: () {
                                 Navigator.push(
                                   context,
                                   MaterialPageRoute(
-                                    builder: (context) => const TransactionsScreen(),
+                                    builder: (context) =>
+                                        const TransactionsScreen(),
                                   ),
                                 );
                               },
                             ),
                           ),
                           const SizedBox(width: 12),
-                          
+
                           // 2. Small Spends (< 5k)
                           SizedBox(
                             width: MediaQuery.of(context).size.width * 0.85,
                             child: SummaryCard(
                               title: 'Small Spends (< 5k)',
-                              amount: '₹${dailyUsageUnder5k.abs().toStringAsFixed(2)}',
+                              amount:
+                                  '₹${dailyUsageUnder5k.abs().toStringAsFixed(2)}',
                               subtitle: 'Daily expenses under ₹5000',
-                              backgroundColor: const Color(0xFFE8F5E9), // Light Green bg
-                              amountColor: const Color(0xFF2E7D32), // Dark Green text
+                              backgroundColor: const Color(
+                                0xFFE8F5E9,
+                              ), // Light Green bg
+                              amountColor: const Color(
+                                0xFF2E7D32,
+                              ), // Dark Green text
                               onTap: () {
                                 // Navigate to transactions with filter pre-set to "Daily (< 5k)" (index 3)
                                 Navigator.push(
                                   context,
                                   MaterialPageRoute(
-                                    builder: (context) => const TransactionsScreen(initialFilterIndex: 3),
+                                    builder: (context) =>
+                                        const TransactionsScreen(
+                                          initialFilterIndex: 3,
+                                        ),
                                   ),
                                 );
                               },
@@ -248,7 +264,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     // Active Subscriptions Card
                     // Subscriptions Card (only show if there are subscriptions)
                     // Removed Active Subscriptions Card as requested
-
                     const SizedBox(height: 16),
 
                     // Recent Transactions Header

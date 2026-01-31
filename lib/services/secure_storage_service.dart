@@ -4,14 +4,13 @@ import 'dart:convert';
 
 /// Service for securely storing and managing sensitive data like PIN
 class SecureStorageService {
-  static final SecureStorageService _instance = SecureStorageService._internal();
+  static final SecureStorageService _instance =
+      SecureStorageService._internal();
   factory SecureStorageService() => _instance;
   SecureStorageService._internal();
 
   final _storage = const FlutterSecureStorage(
-    aOptions: AndroidOptions(
-      encryptedSharedPreferences: true,
-    ),
+    aOptions: AndroidOptions(encryptedSharedPreferences: true),
   );
 
   // Storage keys
@@ -37,7 +36,7 @@ class SecureStorageService {
   Future<bool> verifyPin(String pin) async {
     final storedHash = await _storage.read(key: _pinKey);
     if (storedHash == null) return false;
-    
+
     final inputHash = _hashPin(pin);
     return storedHash == inputHash;
   }

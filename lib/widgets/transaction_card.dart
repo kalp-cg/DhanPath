@@ -48,7 +48,7 @@ class TransactionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    
+
     // Only income type should show as positive (green with +)
     // Credit, expense, and other types are outflows (red with -)
     final isIncome = transaction.type == TransactionType.income;
@@ -63,7 +63,9 @@ class TransactionCard extends StatelessWidget {
       color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: isDark ? BorderSide(color: Colors.white.withOpacity(0.05)) : BorderSide.none,
+        side: isDark
+            ? BorderSide(color: Colors.white.withOpacity(0.05))
+            : BorderSide.none,
       ),
       child: InkWell(
         onTap: onTap,
@@ -85,11 +87,7 @@ class TransactionCard extends StatelessWidget {
                   ),
                 ),
                 child: transaction.isFromCard
-                    ? Icon(
-                        Icons.credit_card,
-                        color: _getBankColor(),
-                        size: 24,
-                      )
+                    ? Icon(Icons.credit_card, color: _getBankColor(), size: 24)
                     : Icon(
                         Icons.account_balance_wallet_outlined,
                         color: _getBankColor(),
@@ -104,9 +102,9 @@ class TransactionCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      transaction.merchantName.isNotEmpty 
-                        ? transaction.merchantName 
-                        : (transaction.bankName ?? 'Unknown Merchant'),
+                      transaction.merchantName.isNotEmpty
+                          ? transaction.merchantName
+                          : (transaction.bankName ?? 'Unknown Merchant'),
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
@@ -115,11 +113,14 @@ class TransactionCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                     const SizedBox(height: 2),
+                    const SizedBox(height: 2),
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: _getBankColor().withOpacity(0.1),
                             borderRadius: BorderRadius.circular(4),
@@ -127,7 +128,7 @@ class TransactionCard extends StatelessWidget {
                           child: Text(
                             transaction.category,
                             style: TextStyle(
-                              fontSize: 10, 
+                              fontSize: 10,
                               color: _getBankColor(),
                               fontWeight: FontWeight.w600,
                             ),
@@ -138,7 +139,7 @@ class TransactionCard extends StatelessWidget {
                           Text(
                             '• ${transaction.bankName!}',
                             style: TextStyle(
-                              fontSize: 10, 
+                              fontSize: 10,
                               color: theme.textTheme.bodySmall?.color,
                               fontWeight: FontWeight.w400,
                             ),
@@ -149,7 +150,12 @@ class TransactionCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       DateFormat('MMM d, h:mm a').format(transaction.date),
-                      style: TextStyle(fontSize: 10, color: theme.textTheme.bodySmall?.color?.withOpacity(0.7)),
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: theme.textTheme.bodySmall?.color?.withOpacity(
+                          0.7,
+                        ),
+                      ),
                     ),
                   ],
                 ),

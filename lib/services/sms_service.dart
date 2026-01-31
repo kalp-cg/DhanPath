@@ -13,10 +13,10 @@ void backgroundMessageHandler(SmsMessage message) async {
   if (sender != null && body != null && date != null) {
     final parser = SmsParser();
     final result = parser.parse(sender, body, date);
-    
+
     if (result.transaction != null) {
       // 1. Check for Rules
-      // We need RuleService here but it might be heavy for background. 
+      // We need RuleService here but it might be heavy for background.
       // Let's assume we implement rule application later or now if simple.
       // For now, just save.
       await DatabaseHelper.instance.create(result.transaction!);
@@ -26,7 +26,9 @@ void backgroundMessageHandler(SmsMessage message) async {
         'sender': sender,
         'body': body,
         'reason': result.failureReason ?? 'Unknown',
-        'received_at': DateTime.fromMillisecondsSinceEpoch(date).toIso8601String(),
+        'received_at': DateTime.fromMillisecondsSinceEpoch(
+          date,
+        ).toIso8601String(),
       });
     }
   }
@@ -39,12 +41,12 @@ class SmsService {
   void init() {
     telephony.listenIncomingSms(
       onNewMessage: (SmsMessage message) {
-        backgroundMessageHandler(message); 
+        backgroundMessageHandler(message);
       },
       onBackgroundMessage: backgroundMessageHandler,
     );
   }
-  
+
   Future<bool> requestPermissions() async {
     bool? permissions = await telephony.requestPhoneAndSmsPermissions;
     return permissions ?? false;
@@ -59,28 +61,40 @@ class SmsService {
     final batch = db.batch();
 
     for (var message in messages) {
-      if (message.address != null && message.body != null && message.date != null) {
-        final result = parser.parse(message.address!, message.body!, message.date!);
-        
+      if (message.address != null &&
+          message.body != null &&
+          message.date != null) {
+        final result = parser.parse(
+          message.address!,
+          message.body!,
+          message.date!,
+        );
+
         if (result.transaction != null) {
-           // Apply rules here? Ideally yes.
-           batch.insert('transactions', result.transaction!.toMap(), conflictAlgorithm: ConflictAlgorithm.ignore);
-           count++;
+          // Apply rules here? Ideally yes.
+          batch.insert(
+            'transactions',
+            result.transaction!.toMap(),
+            conflictAlgorithm: ConflictAlgorithm.ignore,
+          );
+          count++;
         } else if (!result.isIgnored) {
-           // Check if already exists to avoid dupes? 
-           // Unrecognized table doesn't have unique constraint on body usually, but should.
-           // Let's assume we insert.
-           batch.insert('unrecognized_sms', {
+          // Check if already exists to avoid dupes?
+          // Unrecognized table doesn't have unique constraint on body usually, but should.
+          // Let's assume we insert.
+          batch.insert('unrecognized_sms', {
             'sender': message.address,
             'body': message.body,
             'reason': result.failureReason ?? 'Unknown',
-            'received_at': DateTime.fromMillisecondsSinceEpoch(message.date!).toIso8601String(),
+            'received_at': DateTime.fromMillisecondsSinceEpoch(
+              message.date!,
+            ).toIso8601String(),
             'is_processed': 0, // Default
-           }, conflictAlgorithm: ConflictAlgorithm.ignore);
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
         }
       }
     }
-    
+
     await batch.commit(noResult: true);
     return count;
   }

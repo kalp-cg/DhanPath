@@ -15,19 +15,19 @@ class BottomNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    
+
     // Theme-aware colors
     final backgroundColor = isDark ? const Color(0xFF1A1A1A) : Colors.white;
     final selectedColor = const Color(0xFFFFC107); // Amber accent
     final unselectedColor = isDark ? Colors.grey[500] : Colors.grey[600];
-    
+
     return Container(
       decoration: BoxDecoration(
         color: backgroundColor,
         boxShadow: [
           BoxShadow(
-            color: isDark 
-                ? Colors.black.withOpacity(0.3) 
+            color: isDark
+                ? Colors.black.withOpacity(0.3)
                 : Colors.black.withOpacity(0.08),
             blurRadius: 12,
             offset: const Offset(0, -4),
@@ -89,7 +89,7 @@ class BottomNavBar extends StatelessWidget {
   }) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    
+
     return Expanded(
       child: GestureDetector(
         onTap: () {
@@ -105,8 +105,8 @@ class BottomNavBar extends StatelessWidget {
           curve: Curves.easeOutCubic,
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
           decoration: BoxDecoration(
-            color: isSelected 
-                ? selectedColor.withOpacity(isDark ? 0.15 : 0.1) 
+            color: isSelected
+                ? selectedColor.withOpacity(isDark ? 0.15 : 0.1)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(16),
           ),

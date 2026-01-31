@@ -6,7 +6,7 @@ import '../services/database_helper.dart';
 
 class AddTransactionScreen extends StatefulWidget {
   final String? prefilledDescription;
-  
+
   const AddTransactionScreen({super.key, this.prefilledDescription});
 
   @override
@@ -18,7 +18,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   final _amountController = TextEditingController();
   final _merchantController = TextEditingController();
   final _descriptionController = TextEditingController();
-  
+
   TransactionType _selectedType = TransactionType.expense;
   String _selectedCategory = 'Uncategorized';
   DateTime _selectedDate = DateTime.now();
@@ -27,11 +27,11 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   void initState() {
     super.initState();
     // Pre-fill description if provided (e.g., from unrecognized SMS)
-    if (widget.prefilledDescription != null && widget.prefilledDescription!.isNotEmpty) {
+    if (widget.prefilledDescription != null &&
+        widget.prefilledDescription!.isNotEmpty) {
       _descriptionController.text = widget.prefilledDescription!;
     }
   }
-
 
   final List<String> _categories = [
     'Uncategorized',
@@ -54,16 +54,19 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         category: _selectedCategory,
         type: _selectedType,
         date: _selectedDate,
-        description: _descriptionController.text.isEmpty 
-          ? null 
-          : _descriptionController.text,
+        description: _descriptionController.text.isEmpty
+            ? null
+            : _descriptionController.text,
         smsBody: 'Manually added transaction',
       );
 
       await DatabaseHelper.instance.create(transaction);
-      
+
       if (mounted) {
-        Provider.of<TransactionProvider>(context, listen: false).loadTransactions();
+        Provider.of<TransactionProvider>(
+          context,
+          listen: false,
+        ).loadTransactions();
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Transaction added successfully!')),
@@ -89,10 +92,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
             onPressed: _saveTransaction,
             child: const Text(
               'Save',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
             ),
           ),
         ],
@@ -138,11 +138,19 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               // Amount Field
               TextFormField(
                 controller: _amountController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                style: const TextStyle(
+                  fontSize: 32,
+                  fontWeight: FontWeight.bold,
+                ),
                 decoration: const InputDecoration(
                   prefixText: '₹ ',
-                  prefixStyle: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
+                  prefixStyle: TextStyle(
+                    fontSize: 32,
+                    fontWeight: FontWeight.bold,
+                  ),
                   hintText: '0.00',
                   border: InputBorder.none,
                 ),
@@ -282,7 +290,12 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     );
   }
 
-  Widget _buildTypeButton(String label, TransactionType type, IconData icon, Color color) {
+  Widget _buildTypeButton(
+    String label,
+    TransactionType type,
+    IconData icon,
+    Color color,
+  ) {
     final isSelected = _selectedType == type;
     return GestureDetector(
       onTap: () {
@@ -299,11 +312,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              icon,
-              color: isSelected ? color : Colors.grey[600],
-              size: 20,
-            ),
+            Icon(icon, color: isSelected ? color : Colors.grey[600], size: 20),
             const SizedBox(width: 8),
             Text(
               label,

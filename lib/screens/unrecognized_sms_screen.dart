@@ -23,9 +23,10 @@ class _UnrecognizedSmsScreenState extends State<UnrecognizedSmsScreen> {
 
   Future<void> _loadMessages() async {
     final db = await DatabaseHelper.instance.database;
-    final list = await db.query('unrecognized_sms', 
-      where: 'is_processed = 0', 
-      orderBy: 'received_at DESC'
+    final list = await db.query(
+      'unrecognized_sms',
+      where: 'is_processed = 0',
+      orderBy: 'received_at DESC',
     );
     if (mounted) {
       setState(() {
@@ -44,15 +45,12 @@ class _UnrecognizedSmsScreenState extends State<UnrecognizedSmsScreen> {
         backgroundColor: Theme.of(context).cardColor,
         elevation: 0,
         actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _loadMessages,
-          ),
+          IconButton(icon: const Icon(Icons.refresh), onPressed: _loadMessages),
         ],
       ),
-      body: _isLoading 
-        ? const Center(child: CircularProgressIndicator())
-        : _messages.isEmpty
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : _messages.isEmpty
           ? const Center(child: Text('No unrecognized messages'))
           : ListView.builder(
               padding: const EdgeInsets.all(16),
@@ -69,8 +67,19 @@ class _UnrecognizedSmsScreenState extends State<UnrecognizedSmsScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(msg['sender'] ?? 'Unknown', style: const TextStyle(fontWeight: FontWeight.bold)),
-                            Text(msg['reason'] ?? '', style: const TextStyle(color: Colors.red, fontSize: 12)),
+                            Text(
+                              msg['sender'] ?? 'Unknown',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            Text(
+                              msg['reason'] ?? '',
+                              style: const TextStyle(
+                                color: Colors.red,
+                                fontSize: 12,
+                              ),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 8),
@@ -80,21 +89,34 @@ class _UnrecognizedSmsScreenState extends State<UnrecognizedSmsScreen> {
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
                             TextButton(
-                              child: const Text('Ignore/Delete', style: TextStyle(color: Colors.grey)),
+                              child: const Text(
+                                'Ignore/Delete',
+                                style: TextStyle(color: Colors.grey),
+                              ),
                               onPressed: () => _deleteMessage(msg['id']),
                             ),
                             TextButton(
-                              child: const Text('Add Rule', style: TextStyle(color: AppTheme.primaryColor)),
+                              child: const Text(
+                                'Add Rule',
+                                style: TextStyle(color: AppTheme.primaryColor),
+                              ),
                               onPressed: () {
                                 Navigator.push(
-                                  context, 
-                                  MaterialPageRoute(builder: (_) => const AddRuleScreen())
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const AddRuleScreen(),
+                                  ),
                                 );
                               },
                             ),
                             ElevatedButton(
-                              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryColor),
-                              child: const Text('Add Tx', style: TextStyle(color: Colors.white)),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppTheme.primaryColor,
+                              ),
+                              child: const Text(
+                                'Add Tx',
+                                style: TextStyle(color: Colors.white),
+                              ),
                               onPressed: () {
                                 Navigator.push(
                                   context,

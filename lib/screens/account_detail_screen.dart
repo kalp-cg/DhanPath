@@ -26,7 +26,9 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
     final results = await db.query(
       'transactions',
       where: 'account_number LIKE ? AND is_deleted = 0',
-      whereArgs: ['%${widget.account['account_number'].toString().substring(widget.account['account_number'].toString().length - 4)}%'],
+      whereArgs: [
+        '%${widget.account['account_number'].toString().substring(widget.account['account_number'].toString().length - 4)}%',
+      ],
       orderBy: 'date DESC',
     );
 
@@ -52,17 +54,18 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => AddAccountScreen(account: widget.account),
+                  builder: (context) =>
+                      AddAccountScreen(account: widget.account),
                 ),
               ).then((_) {
-                 // Refresh account details after returning from edit
-                 // Since we don't have a direct reload method for the account itself (it's passed in widget),
-                 // we might need to pop or handle state refetch if upstream doesn't reload.
-                 // Ideally, we should refetch account data by ID here.
-                 // For now, let's rely on popping back to list and reloading there,
-                 // or implement a simple refresh if we were to fetch by ID.
-                 // Given the current structure, let's just pop this screen to refresh list
-                 Navigator.pop(context); 
+                // Refresh account details after returning from edit
+                // Since we don't have a direct reload method for the account itself (it's passed in widget),
+                // we might need to pop or handle state refetch if upstream doesn't reload.
+                // Ideally, we should refetch account data by ID here.
+                // For now, let's rely on popping back to list and reloading there,
+                // or implement a simple refresh if we were to fetch by ID.
+                // Given the current structure, let's just pop this screen to refresh list
+                Navigator.pop(context);
               });
             },
           ),
@@ -104,7 +107,11 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const Icon(Icons.verified_user_outlined, color: Colors.white70, size: 20),
+                    const Icon(
+                      Icons.verified_user_outlined,
+                      color: Colors.white70,
+                      size: 20,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 20),
@@ -158,57 +165,70 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : _transactions.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.receipt_long_outlined, size: 64, color: Colors.grey[300]),
-                            const SizedBox(height: 16),
-                            Text(
-                              'No transactions found',
-                              style: TextStyle(color: Colors.grey[500]),
-                            ),
-                          ],
+                ? Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.receipt_long_outlined,
+                          size: 64,
+                          color: Colors.grey[300],
                         ),
-                      )
-                    : ListView.separated(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        itemCount: _transactions.length,
-                        separatorBuilder: (_, __) => const Divider(),
-                        itemBuilder: (context, index) {
-                          final tx = _transactions[index];
-                          final isCredit = tx['type'] == 'credit' || tx['type'] == 'income';
-                          
-                          return ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: CircleAvatar(
-                              backgroundColor: isCredit 
-                                  ? Colors.green.withOpacity(0.1)
-                                  : Colors.red.withOpacity(0.1),
-                              child: Icon(
-                                isCredit ? Icons.arrow_downward : Icons.arrow_upward,
-                                color: isCredit ? Colors.green : Colors.red,
-                                size: 20,
-                              ),
-                            ),
-                            title: Text(
-                              tx['merchant_name'],
-                              style: const TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                            subtitle: Text(
-                              tx['date'].toString().split(' ')[0],
-                              style: TextStyle(color: Colors.grey[600], fontSize: 12),
-                            ),
-                            trailing: Text(
-                              '${isCredit ? '+' : '-'}₹${tx['amount']}',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: isCredit ? Colors.green : Colors.black87,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'No transactions found',
+                          style: TextStyle(color: Colors.grey[500]),
+                        ),
+                      ],
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    itemCount: _transactions.length,
+                    separatorBuilder: (_, __) => const Divider(),
+                    itemBuilder: (context, index) {
+                      final tx = _transactions[index];
+                      final isCredit =
+                          tx['type'] == 'credit' || tx['type'] == 'income';
+
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: CircleAvatar(
+                          backgroundColor: isCredit
+                              ? Colors.green.withOpacity(0.1)
+                              : Colors.red.withOpacity(0.1),
+                          child: Icon(
+                            isCredit
+                                ? Icons.arrow_downward
+                                : Icons.arrow_upward,
+                            color: isCredit ? Colors.green : Colors.red,
+                            size: 20,
+                          ),
+                        ),
+                        title: Text(
+                          tx['merchant_name'],
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: Text(
+                          tx['date'].toString().split(' ')[0],
+                          style: TextStyle(
+                            color: Colors.grey[600],
+                            fontSize: 12,
+                          ),
+                        ),
+                        trailing: Text(
+                          '${isCredit ? '+' : '-'}₹${tx['amount']}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: isCredit ? Colors.green : Colors.black87,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
           ),
         ],
       ),

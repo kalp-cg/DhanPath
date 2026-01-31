@@ -13,7 +13,7 @@ class SummaryCard extends StatelessWidget {
     required this.amount,
     required this.subtitle,
     this.isPrimary = true,
-    Color? backgroundColor, 
+    Color? backgroundColor,
     Color? amountColor,
     this.onTap,
   });
@@ -22,7 +22,7 @@ class SummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    
+
     // Premium gradient colors - theme aware
     final Color startColor;
     final Color endColor;
@@ -30,7 +30,7 @@ class SummaryCard extends StatelessWidget {
     final Color accentColor;
     final Color subtitleBgColor;
     final Color subtitleTextColor;
-    
+
     if (isPrimary) {
       // Primary card - Dark gradient in both themes for premium look
       startColor = isDark ? const Color(0xFF1A1A2E) : const Color(0xFF1A1A2E);
@@ -46,18 +46,20 @@ class SummaryCard extends StatelessWidget {
       textColor = isDark ? Colors.white : Colors.black87;
       accentColor = const Color(0xFF2E7D32);
       subtitleBgColor = Colors.green.withOpacity(isDark ? 0.2 : 0.1);
-      subtitleTextColor = isDark ? Colors.green.shade300 : Colors.green.shade700;
+      subtitleTextColor = isDark
+          ? Colors.green.shade300
+          : Colors.green.shade700;
     }
 
     return Card(
       elevation: isDark ? 4 : 8,
-      shadowColor: isPrimary 
+      shadowColor: isPrimary
           ? Colors.blue.withOpacity(isDark ? 0.3 : 0.2)
           : Colors.green.withOpacity(isDark ? 0.3 : 0.15),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: isDark && !isPrimary 
-            ? BorderSide(color: Colors.white.withOpacity(0.1)) 
+        side: isDark && !isPrimary
+            ? BorderSide(color: Colors.white.withOpacity(0.1))
             : BorderSide.none,
       ),
       child: InkWell(
@@ -99,7 +101,10 @@ class SummaryCard extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: subtitleBgColor,
                   borderRadius: BorderRadius.circular(8),

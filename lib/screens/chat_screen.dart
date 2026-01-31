@@ -12,7 +12,8 @@ class _ChatScreenState extends State<ChatScreen> {
   final TextEditingController _messageController = TextEditingController();
   final List<ChatMessage> _messages = [
     ChatMessage(
-      text: "Hi! I'm PennyWise AI, your financial assistant. 😊 Ask me about your spending, budgets, or financial goals!",
+      text:
+          "Hi! I'm PennyWise AI, your financial assistant. 😊 Ask me about your spending, budgets, or financial goals!",
       isUser: false,
       timestamp: DateTime.now(),
     ),
@@ -22,11 +23,13 @@ class _ChatScreenState extends State<ChatScreen> {
     if (_messageController.text.trim().isEmpty) return;
 
     setState(() {
-      _messages.add(ChatMessage(
-        text: _messageController.text,
-        isUser: true,
-        timestamp: DateTime.now(),
-      ));
+      _messages.add(
+        ChatMessage(
+          text: _messageController.text,
+          isUser: true,
+          timestamp: DateTime.now(),
+        ),
+      );
     });
 
     _messageController.clear();
@@ -34,11 +37,13 @@ class _ChatScreenState extends State<ChatScreen> {
     // Simulate AI response
     Future.delayed(const Duration(seconds: 1), () {
       setState(() {
-        _messages.add(ChatMessage(
-          text: "I'm processing your request...",
-          isUser: false,
-          timestamp: DateTime.now(),
-        ));
+        _messages.add(
+          ChatMessage(
+            text: "I'm processing your request...",
+            isUser: false,
+            timestamp: DateTime.now(),
+          ),
+        );
       });
     });
   }
@@ -73,7 +78,10 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
                 const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFF1976D2).withOpacity(0.1),
                     borderRadius: BorderRadius.circular(4),
@@ -139,9 +147,9 @@ class _ChatScreenState extends State<ChatScreen> {
           maxWidth: MediaQuery.of(context).size.width * 0.75,
         ),
         decoration: BoxDecoration(
-          color: message.isUser 
-            ? const Color(0xFFE3F2FD) 
-            : const Color(0xFFFFF8E1),
+          color: message.isUser
+              ? const Color(0xFFE3F2FD)
+              : const Color(0xFFFFF8E1),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(
@@ -149,18 +157,12 @@ class _ChatScreenState extends State<ChatScreen> {
           children: [
             Text(
               message.text,
-              style: const TextStyle(
-                fontSize: 14,
-                color: Color(0xFF212121),
-              ),
+              style: const TextStyle(fontSize: 14, color: Color(0xFF212121)),
             ),
             const SizedBox(height: 4),
             Text(
               _formatTime(message.timestamp),
-              style: TextStyle(
-                fontSize: 10,
-                color: Colors.grey[600],
-              ),
+              style: TextStyle(fontSize: 10, color: Colors.grey[600]),
             ),
           ],
         ),

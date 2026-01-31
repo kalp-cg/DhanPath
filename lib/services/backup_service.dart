@@ -22,12 +22,14 @@ class BackupService {
     final tempDir = await getTemporaryDirectory();
     final timestamp = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
     final backupPath = join(tempDir.path, 'pennywise_backup_$timestamp.db');
-    
+
     // Copy the database file to temporary location
     await file.copy(backupPath);
 
     // Share the backup file
-    await Share.shareXFiles([XFile(backupPath)], text: 'PennyWise Database Backup');
+    await Share.shareXFiles([
+      XFile(backupPath),
+    ], text: 'PennyWise Database Backup');
   }
 
   Future<bool> restoreBackup() async {
@@ -36,10 +38,10 @@ class BackupService {
 
     if (result != null && result.files.single.path != null) {
       final File backupFile = File(result.files.single.path!);
-      
+
       // Basic validation (check extension or magic header could be better, but simple extension for now)
       // Note: User might select a file without .db extension if renamed, so maybe just trust it or try opening it.
-      
+
       final dbPath = await getDatabasesPath();
       final path = join(dbPath, 'pennywise.db');
 
@@ -52,12 +54,12 @@ class BackupService {
       if (await currentDbFile.exists()) {
         await currentDbFile.delete();
       }
-      
+
       await backupFile.copy(path);
-      
+
       // Force re-initialization on next access
-      await _dbHelper.database; 
-      
+      await _dbHelper.database;
+
       return true;
     }
     return false;

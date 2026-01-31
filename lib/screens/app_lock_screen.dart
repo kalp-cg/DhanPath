@@ -6,11 +6,7 @@ class AppLockScreen extends StatefulWidget {
   final bool isSettingUp; // true = setting up PIN, false = verifying PIN
   final VoidCallback? onSuccess;
 
-  const AppLockScreen({
-    super.key,
-    this.isSettingUp = false,
-    this.onSuccess,
-  });
+  const AppLockScreen({super.key, this.isSettingUp = false, this.onSuccess});
 
   @override
   State<AppLockScreen> createState() => _AppLockScreenState();
@@ -19,7 +15,7 @@ class AppLockScreen extends StatefulWidget {
 class _AppLockScreenState extends State<AppLockScreen> {
   final SecureStorageService _secureStorage = SecureStorageService();
   final BiometricAuthService _biometricAuth = BiometricAuthService();
-  
+
   String _pin = '';
   String _confirmPin = '';
   bool _isConfirming = false;
@@ -157,14 +153,14 @@ class _AppLockScreenState extends State<AppLockScreen> {
   @override
   Widget build(BuildContext context) {
     final currentPin = _isConfirming ? _confirmPin : _pin;
-    
+
     return Scaffold(
       backgroundColor: const Color(0xFF1E1E1E),
       body: SafeArea(
         child: Column(
           children: [
             const SizedBox(height: 60),
-            
+
             // App Icon
             Container(
               padding: const EdgeInsets.all(20),
@@ -172,42 +168,37 @@ class _AppLockScreenState extends State<AppLockScreen> {
                 color: const Color(0xFF4CAF50),
                 borderRadius: BorderRadius.circular(20),
               ),
-              child: const Icon(
-                Icons.lock,
-                size: 48,
-                color: Colors.white,
-              ),
+              child: const Icon(Icons.lock, size: 48, color: Colors.white),
             ),
-            
+
             const SizedBox(height: 24),
-            
+
             // Title
             Text(
-              widget.isSettingUp 
-                ? (_isConfirming ? 'Confirm PIN' : 'Set up PIN')
-                : 'Enter PIN',
+              widget.isSettingUp
+                  ? (_isConfirming ? 'Confirm PIN' : 'Set up PIN')
+                  : 'Enter PIN',
               style: const TextStyle(
                 fontSize: 24,
                 fontWeight: FontWeight.bold,
                 color: Colors.white,
               ),
             ),
-            
+
             const SizedBox(height: 8),
-            
+
             // Subtitle
             Text(
               widget.isSettingUp
-                ? (_isConfirming ? 'Re-enter your 6-digit PIN' : 'Create a 6-digit PIN')
-                : 'Enter your PIN to unlock',
-              style: TextStyle(
-                fontSize: 14,
-                color: Colors.grey[400],
-              ),
+                  ? (_isConfirming
+                        ? 'Re-enter your 6-digit PIN'
+                        : 'Create a 6-digit PIN')
+                  : 'Enter your PIN to unlock',
+              style: TextStyle(fontSize: 14, color: Colors.grey[400]),
             ),
-            
+
             const SizedBox(height: 40),
-            
+
             // PIN Dots
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -219,34 +210,35 @@ class _AppLockScreenState extends State<AppLockScreen> {
                   height: 16,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: isFilled ? const Color(0xFF4CAF50) : Colors.transparent,
+                    color: isFilled
+                        ? const Color(0xFF4CAF50)
+                        : Colors.transparent,
                     border: Border.all(
-                      color: isFilled ? const Color(0xFF4CAF50) : Colors.grey[600]!,
+                      color: isFilled
+                          ? const Color(0xFF4CAF50)
+                          : Colors.grey[600]!,
                       width: 2,
                     ),
                   ),
                 );
               }),
             ),
-            
+
             const SizedBox(height: 16),
-            
+
             // Error Message
             if (_showError)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 32),
                 child: Text(
                   _errorMessage,
-                  style: const TextStyle(
-                    color: Colors.red,
-                    fontSize: 14,
-                  ),
+                  style: const TextStyle(color: Colors.red, fontSize: 14),
                   textAlign: TextAlign.center,
                 ),
               ),
-            
+
             const Spacer(),
-            
+
             // Number Pad
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 40),
@@ -261,12 +253,12 @@ class _AppLockScreenState extends State<AppLockScreen> {
                   _buildNumberRow([
                     _biometricAvailable && !widget.isSettingUp ? 'bio' : '',
                     '0',
-                    'back'
+                    'back',
                   ]),
                 ],
               ),
             ),
-            
+
             const SizedBox(height: 40),
           ],
         ),
@@ -328,11 +320,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
           color: Colors.grey[800],
         ),
         child: const Center(
-          child: Icon(
-            Icons.fingerprint,
-            size: 32,
-            color: Color(0xFF4CAF50),
-          ),
+          child: Icon(Icons.fingerprint, size: 32, color: Color(0xFF4CAF50)),
         ),
       ),
     );
@@ -350,11 +338,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
           color: Colors.grey[800],
         ),
         child: const Center(
-          child: Icon(
-            Icons.backspace_outlined,
-            size: 28,
-            color: Colors.white,
-          ),
+          child: Icon(Icons.backspace_outlined, size: 28, color: Colors.white),
         ),
       ),
     );

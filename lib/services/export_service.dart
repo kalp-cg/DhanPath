@@ -18,9 +18,13 @@ class ExportService {
     bool isPdf = false,
   }) async {
     final transactions = await _dbHelper.readAllTransactions();
-    final filtered = transactions.where((t) => 
-      t.date.isAfter(startDate) && t.date.isBefore(endDate.add(const Duration(days: 1)))
-    ).toList();
+    final filtered = transactions
+        .where(
+          (t) =>
+              t.date.isAfter(startDate) &&
+              t.date.isBefore(endDate.add(const Duration(days: 1))),
+        )
+        .toList();
 
     if (filtered.isEmpty) {
       throw Exception('No transactions found in the selected range');
@@ -35,7 +39,7 @@ class ExportService {
 
   Future<void> _generateAndShareCsv(List<Transaction> transactions) async {
     List<List<dynamic>> rows = [];
-    
+
     // Header
     rows.add([
       'Date',
@@ -45,7 +49,7 @@ class ExportService {
       'Amount',
       'Description',
       'Bank',
-      'Account Number'
+      'Account Number',
     ]);
 
     // Data
@@ -58,20 +62,28 @@ class ExportService {
         t.amount,
         t.description,
         t.bankName,
-        t.accountNumber
+        t.accountNumber,
       ]);
     }
 
     String csv = const ListToCsvConverter().convert(rows);
 
     final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}/pennywise_export_${DateFormat('yyyyMMdd').format(DateTime.now())}.csv');
+    final file = File(
+      '${dir.path}/pennywise_export_${DateFormat('yyyyMMdd').format(DateTime.now())}.csv',
+    );
     await file.writeAsString(csv);
 
-    await Share.shareXFiles([XFile(file.path)], text: 'Here is your PennyWise transaction data');
+    await Share.shareXFiles([
+      XFile(file.path),
+    ], text: 'Here is your PennyWise transaction data');
   }
 
-  Future<void> _generateAndSharePdf(List<Transaction> transactions, DateTime start, DateTime end) async {
+  Future<void> _generateAndSharePdf(
+    List<Transaction> transactions,
+    DateTime start,
+    DateTime end,
+  ) async {
     final pdf = pw.Document();
     final font = await PdfGoogleFonts.interRegular();
     final boldFont = await PdfGoogleFonts.interBold();
@@ -79,7 +91,7 @@ class ExportService {
     final totalIncome = transactions
         .where((t) => t.type == TransactionType.income)
         .fold(0.0, (sum, t) => sum + t.amount);
-    
+
     final totalExpense = transactions
         .where((t) => t.type == TransactionType.expense)
         .fold(0.0, (sum, t) => sum + t.amount);
@@ -95,13 +107,19 @@ class ExportService {
               child: pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
-                  pw.Text('PennyWise Finance Report', style: pw.TextStyle(fontSize: 24, fontWeight: pw.FontWeight.bold)),
+                  pw.Text(
+                    'PennyWise Finance Report',
+                    style: pw.TextStyle(
+                      fontSize: 24,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
                   pw.Text(DateFormat('dd MMM yyyy').format(DateTime.now())),
                 ],
               ),
             ),
             pw.SizedBox(height: 20),
-            
+
             pw.Container(
               padding: const pw.EdgeInsets.all(10),
               decoration: pw.BoxDecoration(
@@ -111,32 +129,55 @@ class ExportService {
               child: pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceAround,
                 children: [
-                  _buildPdfSummaryItem('Total Income', totalIncome, PdfColors.green),
-                  _buildPdfSummaryItem('Total Expense', totalExpense, PdfColors.red),
-                  _buildPdfSummaryItem('Net Savings', totalIncome - totalExpense, PdfColors.blue),
+                  _buildPdfSummaryItem(
+                    'Total Income',
+                    totalIncome,
+                    PdfColors.green,
+                  ),
+                  _buildPdfSummaryItem(
+                    'Total Expense',
+                    totalExpense,
+                    PdfColors.red,
+                  ),
+                  _buildPdfSummaryItem(
+                    'Net Savings',
+                    totalIncome - totalExpense,
+                    PdfColors.blue,
+                  ),
                 ],
               ),
             ),
-            
+
             pw.SizedBox(height: 20),
             pw.Text(
               'Transactions (${DateFormat('dd MMM').format(start)} - ${DateFormat('dd MMM').format(end)})',
               style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold),
             ),
             pw.SizedBox(height: 10),
-            
+
             pw.Table.fromTextArray(
               headers: ['Date', 'Merchant', 'Category', 'Amount'],
-              data: transactions.map((t) => [
-                DateFormat('dd/MM').format(t.date),
-                t.merchantName,
-                t.category,
-                '${t.type == TransactionType.income ? '+' : '-'}${t.amount.toStringAsFixed(2)}'
-              ]).toList(),
-              headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: PdfColors.white),
-              headerDecoration: const pw.BoxDecoration(color: PdfColors.blueGrey800),
+              data: transactions
+                  .map(
+                    (t) => [
+                      DateFormat('dd/MM').format(t.date),
+                      t.merchantName,
+                      t.category,
+                      '${t.type == TransactionType.income ? '+' : '-'}${t.amount.toStringAsFixed(2)}',
+                    ],
+                  )
+                  .toList(),
+              headerStyle: pw.TextStyle(
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColors.white,
+              ),
+              headerDecoration: const pw.BoxDecoration(
+                color: PdfColors.blueGrey800,
+              ),
               rowDecoration: const pw.BoxDecoration(
-                border: pw.Border(bottom: pw.BorderSide(color: PdfColors.grey300, width: 0.5)),
+                border: pw.Border(
+                  bottom: pw.BorderSide(color: PdfColors.grey300, width: 0.5),
+                ),
               ),
               cellAlignment: pw.Alignment.centerLeft,
               cellAlignments: {3: pw.Alignment.centerRight},
@@ -147,19 +188,30 @@ class ExportService {
     );
 
     final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}/pennywise_report_${DateFormat('yyyyMMdd').format(DateTime.now())}.pdf');
+    final file = File(
+      '${dir.path}/pennywise_report_${DateFormat('yyyyMMdd').format(DateTime.now())}.pdf',
+    );
     await file.writeAsBytes(await pdf.save());
 
-    await Share.shareXFiles([XFile(file.path)], text: 'Here is your PennyWise PDF report');
+    await Share.shareXFiles([
+      XFile(file.path),
+    ], text: 'Here is your PennyWise PDF report');
   }
 
   pw.Widget _buildPdfSummaryItem(String label, double amount, PdfColor color) {
     return pw.Column(
       children: [
-        pw.Text(label, style: const pw.TextStyle(color: PdfColors.grey700, fontSize: 10)),
+        pw.Text(
+          label,
+          style: const pw.TextStyle(color: PdfColors.grey700, fontSize: 10),
+        ),
         pw.Text(
           '${amount.toStringAsFixed(0)}',
-          style: pw.TextStyle(color: color, fontSize: 18, fontWeight: pw.FontWeight.bold),
+          style: pw.TextStyle(
+            color: color,
+            fontSize: 18,
+            fontWeight: pw.FontWeight.bold,
+          ),
         ),
       ],
     );

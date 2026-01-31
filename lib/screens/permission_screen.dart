@@ -16,7 +16,7 @@ class _PermissionScreenState extends State<PermissionScreen> {
     setState(() => _isRequesting = true);
 
     final status = await Permission.sms.request();
-    
+
     if (status.isGranted) {
       _navigateToHome();
     } else if (status.isPermanentlyDenied) {
@@ -28,9 +28,9 @@ class _PermissionScreenState extends State<PermissionScreen> {
   }
 
   void _navigateToHome() {
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const HomeScreen()),
-    );
+    Navigator.of(
+      context,
+    ).pushReplacement(MaterialPageRoute(builder: (_) => const HomeScreen()));
   }
 
   void _showSettingsDialog() {
@@ -62,7 +62,9 @@ class _PermissionScreenState extends State<PermissionScreen> {
   void _showDeniedMessage() {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('SMS permission denied. You can still add transactions manually.'),
+        content: Text(
+          'SMS permission denied. You can still add transactions manually.',
+        ),
         duration: Duration(seconds: 3),
       ),
     );
@@ -78,7 +80,7 @@ class _PermissionScreenState extends State<PermissionScreen> {
           child: Column(
             children: [
               const Spacer(),
-              
+
               // Icon
               Container(
                 padding: const EdgeInsets.all(32),
@@ -92,9 +94,9 @@ class _PermissionScreenState extends State<PermissionScreen> {
                   color: Color(0xFF4CAF50),
                 ),
               ),
-              
+
               const SizedBox(height: 32),
-              
+
               // Title
               const Text(
                 'SMS Permission Required',
@@ -105,9 +107,9 @@ class _PermissionScreenState extends State<PermissionScreen> {
                 ),
                 textAlign: TextAlign.center,
               ),
-              
+
               const SizedBox(height: 16),
-              
+
               // Description
               Text(
                 'PennyWise needs access to your SMS messages to automatically '
@@ -119,9 +121,9 @@ class _PermissionScreenState extends State<PermissionScreen> {
                 ),
                 textAlign: TextAlign.center,
               ),
-              
+
               const SizedBox(height: 32),
-              
+
               // Benefits
               _buildBenefit(
                 Icons.auto_awesome,
@@ -140,9 +142,9 @@ class _PermissionScreenState extends State<PermissionScreen> {
                 'Smart Insights',
                 'AI-powered categorization',
               ),
-              
+
               const Spacer(),
-              
+
               // Allow Button
               SizedBox(
                 width: double.infinity,
@@ -175,21 +177,18 @@ class _PermissionScreenState extends State<PermissionScreen> {
                         ),
                 ),
               ),
-              
+
               const SizedBox(height: 12),
-              
+
               // Skip Button
               TextButton(
                 onPressed: _navigateToHome,
                 child: const Text(
                   'Skip for now',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: Colors.grey,
-                  ),
+                  style: TextStyle(fontSize: 14, color: Colors.grey),
                 ),
               ),
-              
+
               const SizedBox(height: 16),
             ],
           ),
@@ -207,11 +206,7 @@ class _PermissionScreenState extends State<PermissionScreen> {
             color: const Color(0xFF4CAF50).withOpacity(0.1),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Icon(
-            icon,
-            color: const Color(0xFF4CAF50),
-            size: 24,
-          ),
+          child: Icon(icon, color: const Color(0xFF4CAF50), size: 24),
         ),
         const SizedBox(width: 16),
         Expanded(
@@ -229,10 +224,7 @@ class _PermissionScreenState extends State<PermissionScreen> {
               const SizedBox(height: 4),
               Text(
                 subtitle,
-                style: TextStyle(
-                  fontSize: 14,
-                  color: Colors.grey[600],
-                ),
+                style: TextStyle(fontSize: 14, color: Colors.grey[600]),
               ),
             ],
           ),

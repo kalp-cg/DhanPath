@@ -44,7 +44,7 @@ class SubscriptionModel {
   String getDaysUntilDue() {
     final now = DateTime.now();
     final difference = dueDate.difference(now).inDays;
-    
+
     if (difference == 0) {
       return 'Due today';
     } else if (difference == 1) {

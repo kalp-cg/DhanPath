@@ -8,16 +8,16 @@ class AppTheme {
   static const Color primaryColor = primaryTeal; // Alias for consistency
   static const Color backgroundGray = Color(0xFFF5F5F5);
   static const Color cardWhite = Color(0xFFFFFFFF);
-  
+
   // Transaction colors
   static const Color incomeGreen = Color(0xFF4CAF50);
   static const Color expenseRed = Color(0xFFF44336);
-  
+
   // Accent colors
   static const Color amberAccent = Color(0xFFFFC107);
   static const Color lightBlueBackground = Color(0xFFE3F2FD);
   static const Color lightAmberBackground = Color(0xFFFFF8E1);
-  
+
   // Text colors
   static const Color textPrimary = Color(0xFF212121);
   static const Color textSecondary = Color(0xFF757575);
@@ -38,37 +38,91 @@ class AppTheme {
         onBackground: textPrimary,
       ),
       scaffoldBackgroundColor: backgroundGray,
-      
+
       // Typography
       textTheme: GoogleFonts.latoTextTheme(
         const TextTheme(
-          displayLarge: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: textPrimary),
-          displayMedium: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: textPrimary),
-          displaySmall: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: textPrimary),
-          headlineMedium: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: textPrimary),
-          headlineSmall: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: textPrimary),
-          titleLarge: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: textPrimary),
-          titleMedium: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: textPrimary),
-          titleSmall: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: textSecondary),
-          bodyLarge: TextStyle(fontSize: 16, fontWeight: FontWeight.normal, color: textPrimary),
-          bodyMedium: TextStyle(fontSize: 14, fontWeight: FontWeight.normal, color: textPrimary),
-          bodySmall: TextStyle(fontSize: 12, fontWeight: FontWeight.normal, color: textSecondary),
-          labelLarge: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: textPrimary),
-          labelMedium: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: textSecondary),
-          labelSmall: TextStyle(fontSize: 10, fontWeight: FontWeight.w400, color: textHint),
+          displayLarge: TextStyle(
+            fontSize: 32,
+            fontWeight: FontWeight.bold,
+            color: textPrimary,
+          ),
+          displayMedium: TextStyle(
+            fontSize: 28,
+            fontWeight: FontWeight.bold,
+            color: textPrimary,
+          ),
+          displaySmall: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+            color: textPrimary,
+          ),
+          headlineMedium: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w600,
+            color: textPrimary,
+          ),
+          headlineSmall: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+            color: textPrimary,
+          ),
+          titleLarge: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+            color: textPrimary,
+          ),
+          titleMedium: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            color: textPrimary,
+          ),
+          titleSmall: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            color: textSecondary,
+          ),
+          bodyLarge: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.normal,
+            color: textPrimary,
+          ),
+          bodyMedium: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.normal,
+            color: textPrimary,
+          ),
+          bodySmall: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.normal,
+            color: textSecondary,
+          ),
+          labelLarge: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            color: textPrimary,
+          ),
+          labelMedium: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            color: textSecondary,
+          ),
+          labelSmall: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w400,
+            color: textHint,
+          ),
         ),
       ),
-      
+
       // Card theme
       cardTheme: CardThemeData(
         color: cardWhite,
         elevation: 2,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       ),
-      
+
       // AppBar theme
       appBarTheme: AppBarTheme(
         backgroundColor: cardWhite,
@@ -81,25 +135,23 @@ class AppTheme {
           color: textPrimary,
         ),
       ),
-      
+
       // FloatingActionButton theme
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
         backgroundColor: amberAccent,
         foregroundColor: Colors.black87,
         elevation: 6,
       ),
-      
+
       // Chip theme
       chipTheme: ChipThemeData(
         backgroundColor: Colors.grey[200]!,
         selectedColor: amberAccent,
         labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
-      
+
       // Input decoration theme
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -116,18 +168,19 @@ class AppTheme {
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: primaryTeal, width: 2),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
       ),
-      
+
       // Dialog theme
       dialogTheme: DialogThemeData(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         backgroundColor: cardWhite,
         elevation: 8,
       ),
-      
+
       // Bottom sheet theme
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: cardWhite,
@@ -135,13 +188,11 @@ class AppTheme {
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
       ),
-      
+
       // Snackbar theme
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         backgroundColor: textPrimary,
       ),
     );
@@ -163,7 +214,7 @@ class AppTheme {
         onBackground: Colors.white,
       ),
       scaffoldBackgroundColor: Colors.black,
-      
+
       // Typography
       textTheme: GoogleFonts.latoTextTheme(
         ThemeData.dark().textTheme.apply(
@@ -171,7 +222,7 @@ class AppTheme {
           displayColor: Colors.white,
         ),
       ),
-      
+
       // Card theme
       cardTheme: CardThemeData(
         color: const Color(0xFF1E1E1E),
@@ -181,7 +232,7 @@ class AppTheme {
         ),
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       ),
-      
+
       // AppBar theme
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.black,
@@ -195,34 +246,32 @@ class AppTheme {
         ),
         actionsIconTheme: const IconThemeData(color: Colors.white),
       ),
-      
+
       // FloatingActionButton theme
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
         backgroundColor: amberAccent,
         foregroundColor: Colors.black87,
         elevation: 6,
       ),
-      
+
       // Chip theme
       chipTheme: ChipThemeData(
         backgroundColor: const Color(0xFF333333),
         selectedColor: amberAccent,
         labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         secondaryLabelStyle: const TextStyle(color: Colors.black),
         brightness: Brightness.dark,
       ),
-      
+
       // Bottom Navigation Bar
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: Color(0xFF1A1A1A),
         selectedItemColor: amberAccent,
         unselectedItemColor: Colors.grey,
       ),
-      
+
       // Input decoration theme
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -239,18 +288,19 @@ class AppTheme {
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: primaryTeal, width: 2),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
       ),
-      
+
       // Dialog theme
       dialogTheme: DialogThemeData(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         backgroundColor: const Color(0xFF1E1E1E),
         elevation: 8,
       ),
-      
+
       // Bottom sheet theme
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: Color(0xFF1E1E1E),
@@ -258,13 +308,11 @@ class AppTheme {
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
       ),
-      
+
       // Snackbar theme
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         backgroundColor: Colors.grey[800]!,
       ),
     );

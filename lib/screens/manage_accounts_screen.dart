@@ -47,61 +47,70 @@ class _ManageAccountsScreenState extends State<ManageAccountsScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _accounts.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.account_balance, size: 64, color: Colors.grey[400]),
-                      const SizedBox(height: 16),
-                      Text(
-                        'No accounts added yet',
-                        style: TextStyle(fontSize: 16, color: Colors.grey[600]),
-                      ),
-                      const SizedBox(height: 8),
-                      ElevatedButton.icon(
-                        onPressed: _addAccount,
-                        icon: const Icon(Icons.add),
-                        label: const Text('Add Account'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF1976D2),
-                        ),
-                      ),
-                    ],
+          ? Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.account_balance,
+                    size: 64,
+                    color: Colors.grey[400],
                   ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: _accounts.length,
-                  itemBuilder: (context, index) {
-                    final account = _accounts[index];
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      child: ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: const Color(0xFF1976D2).withOpacity(0.1),
-                          child: const Icon(Icons.account_balance, color: Color(0xFF1976D2)),
-                        ),
-                        title: Text(
-                          account.bankName,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: Text('${account.accountType} • XX${account.accountNumber}'),
-                        trailing: account.currentBalance != null
-                            ? Text(
-                                '₹${account.currentBalance!.toStringAsFixed(2)}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16,
-                                ),
-                              )
-                            : null,
-                        onTap: () {
-                          // Navigate to account details
-                        },
+                  const SizedBox(height: 16),
+                  Text(
+                    'No accounts added yet',
+                    style: TextStyle(fontSize: 16, color: Colors.grey[600]),
+                  ),
+                  const SizedBox(height: 8),
+                  ElevatedButton.icon(
+                    onPressed: _addAccount,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add Account'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF1976D2),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: _accounts.length,
+              itemBuilder: (context, index) {
+                final account = _accounts[index];
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: const Color(0xFF1976D2).withOpacity(0.1),
+                      child: const Icon(
+                        Icons.account_balance,
+                        color: Color(0xFF1976D2),
                       ),
-                    );
-                  },
-                ),
+                    ),
+                    title: Text(
+                      account.bankName,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      '${account.accountType} • XX${account.accountNumber}',
+                    ),
+                    trailing: account.currentBalance != null
+                        ? Text(
+                            '₹${account.currentBalance!.toStringAsFixed(2)}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          )
+                        : null,
+                    onTap: () {
+                      // Navigate to account details
+                    },
+                  ),
+                );
+              },
+            ),
       floatingActionButton: FloatingActionButton(
         onPressed: _addAccount,
         backgroundColor: const Color(0xFF1976D2),
@@ -199,7 +208,9 @@ class _AddAccountDialogState extends State<AddAccountDialog> {
               if (mounted) Navigator.pop(context);
             }
           },
-          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1976D2)),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF1976D2),
+          ),
           child: const Text('Add'),
         ),
       ],

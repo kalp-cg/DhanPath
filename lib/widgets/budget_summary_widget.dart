@@ -39,7 +39,7 @@ class _BudgetSummaryWidgetState extends State<BudgetSummaryWidget> {
 
     final budget = _summary['budget'] ?? 0.0;
     final spent = _summary['spent'] ?? 0.0;
-    
+
     // Don't show if no budget set
     if (budget == 0) return _buildSetBudgetCallToAction();
 
@@ -85,10 +85,7 @@ class _BudgetSummaryWidgetState extends State<BudgetSummaryWidget> {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    Icon(
-                      Icons.chevron_right,
-                      color: Colors.grey[400],
-                    ),
+                    Icon(Icons.chevron_right, color: Colors.grey[400]),
                   ],
                 ),
                 const SizedBox(height: 16),
@@ -100,7 +97,10 @@ class _BudgetSummaryWidgetState extends State<BudgetSummaryWidget> {
                       children: [
                         Text(
                           'Spent',
-                          style: TextStyle(color: Colors.grey[600], fontSize: 12),
+                          style: TextStyle(
+                            color: Colors.grey[600],
+                            fontSize: 12,
+                          ),
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -118,7 +118,10 @@ class _BudgetSummaryWidgetState extends State<BudgetSummaryWidget> {
                       children: [
                         Text(
                           'Remaining',
-                          style: TextStyle(color: Colors.grey[600], fontSize: 12),
+                          style: TextStyle(
+                            color: Colors.grey[600],
+                            fontSize: 12,
+                          ),
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -126,7 +129,9 @@ class _BudgetSummaryWidgetState extends State<BudgetSummaryWidget> {
                           style: TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.bold,
-                            color: remaining < 0 ? Colors.red : AppTheme.primaryColor,
+                            color: remaining < 0
+                                ? Colors.red
+                                : AppTheme.primaryColor,
                           ),
                         ),
                       ],
@@ -140,7 +145,11 @@ class _BudgetSummaryWidgetState extends State<BudgetSummaryWidget> {
                     value: progress,
                     minHeight: 8,
                     backgroundColor: Colors.grey[100],
-                    color: progress > 1.0 ? Colors.red : (progress > 0.8 ? Colors.orange : AppTheme.primaryColor),
+                    color: progress > 1.0
+                        ? Colors.red
+                        : (progress > 0.8
+                              ? Colors.orange
+                              : AppTheme.primaryColor),
                   ),
                 ),
               ],
@@ -152,7 +161,7 @@ class _BudgetSummaryWidgetState extends State<BudgetSummaryWidget> {
   }
 
   Widget _buildSetBudgetCallToAction() {
-     return Container(
+    return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
         color: AppTheme.primaryColor.withOpacity(0.1), // Light green background
@@ -165,8 +174,8 @@ class _BudgetSummaryWidgetState extends State<BudgetSummaryWidget> {
           borderRadius: BorderRadius.circular(16),
           onTap: () async {
             await Navigator.push(
-               context,
-               MaterialPageRoute(builder: (_) => const MonthlyBudgetScreen()),
+              context,
+              MaterialPageRoute(builder: (_) => const MonthlyBudgetScreen()),
             );
             _loadData();
           },
@@ -180,7 +189,10 @@ class _BudgetSummaryWidgetState extends State<BudgetSummaryWidget> {
                     color: Colors.white,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.account_balance_wallet, color: AppTheme.primaryColor),
+                  child: const Icon(
+                    Icons.account_balance_wallet,
+                    color: AppTheme.primaryColor,
+                  ),
                 ),
                 const SizedBox(width: 16),
                 const Expanded(
@@ -198,10 +210,7 @@ class _BudgetSummaryWidgetState extends State<BudgetSummaryWidget> {
                       SizedBox(height: 4),
                       Text(
                         'Track your spending & save more',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.black54,
-                        ),
+                        style: TextStyle(fontSize: 12, color: Colors.black54),
                       ),
                     ],
                   ),

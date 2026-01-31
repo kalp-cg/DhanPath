@@ -41,16 +41,16 @@ class _BudgetSettingsScreenState extends State<BudgetSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Budget Settings'),
-      ),
+      appBar: AppBar(title: const Text('Budget Settings')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           _buildSectionHeader('General'),
           SwitchListTile(
             title: const Text('Budget Rollover'),
-            subtitle: const Text('Carry forward remaining budget to next month'),
+            subtitle: const Text(
+              'Carry forward remaining budget to next month',
+            ),
             value: _rolloverEnabled,
             activeColor: AppTheme.primaryColor,
             onChanged: (val) {
@@ -58,10 +58,10 @@ class _BudgetSettingsScreenState extends State<BudgetSettingsScreen> {
               _saveSetting('budget_rollover', val);
             },
           ),
-          
+
           const Divider(),
           _buildSectionHeader('Notifications'),
-          
+
           SwitchListTile(
             title: const Text('Budget Alerts'),
             subtitle: const Text('Get notified when approaching budget limit'),
@@ -72,12 +72,15 @@ class _BudgetSettingsScreenState extends State<BudgetSettingsScreen> {
               _saveSetting('budget_notifications', val);
             },
           ),
-          
+
           if (_notificationsEnabled) ...[
             const SizedBox(height: 16),
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 16),
-              child: Text('Alert Threshold', style: TextStyle(fontWeight: FontWeight.w500)),
+              child: Text(
+                'Alert Threshold',
+                style: TextStyle(fontWeight: FontWeight.w500),
+              ),
             ),
             Slider(
               value: _alertThreshold,
