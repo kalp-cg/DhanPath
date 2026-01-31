@@ -91,21 +91,25 @@ abstract class BankParser {
   String getBankName();
   bool canHandle(String sender);
   ParsedTransaction? parse(String smsBody, String sender, int timestamp);
-  
+
   // Check if sender matches any of the known patterns
-  bool matchesSender(String sender, List<String> keywords, List<RegExp> dltPatterns) {
+  bool matchesSender(
+    String sender,
+    List<String> keywords,
+    List<RegExp> dltPatterns,
+  ) {
     final upperSender = sender.toUpperCase();
-    
+
     // Direct keyword match
     for (var keyword in keywords) {
       if (upperSender.contains(keyword)) return true;
     }
-    
+
     // DLT pattern match (e.g., VM-HDFCBK, BZ-ICICI)
     for (var pattern in dltPatterns) {
       if (pattern.hasMatch(upperSender)) return true;
     }
-    
+
     return false;
   }
 
@@ -133,15 +137,81 @@ abstract class BankParser {
     return null;
   }
 
-  // Extract account number (last 4 digits)
+  // Extract account number (last 4 digits) with smart validation
   String? extractAccountNumber(String smsBody) {
     for (var pattern in CompiledPatterns.accountPatterns) {
       final match = pattern.firstMatch(smsBody);
       if (match != null) {
-        return match.group(1);
+        final extracted = match.group(1)!;
+        if (_isValidAccountLast4(extracted, match.group(0)!, smsBody)) {
+          return extracted;
+        }
       }
     }
     return null;
+  }
+
+  // Smart validation to prevent dates/years being detected as accounts
+  bool _isValidAccountLast4(
+    String last4,
+    String matchedText,
+    String fullMessage,
+  ) {
+    // 1. Check if it matches a date pattern (e.g. 05/11/2025 where 2025 is captured)
+    if (CompiledPatterns.dateGeneric.hasMatch(matchedText) ||
+        CompiledPatterns.dateOn.hasMatch(fullMessage) ||
+        CompiledPatterns.dateDated.hasMatch(fullMessage)) {
+      // If the matched text is part of a date, reject it UNLESS it explicitly says "Account" nearby
+      if (!matchedText.toLowerCase().contains('account') &&
+          !matchedText.toLowerCase().contains('a/c') &&
+          !matchedText.toLowerCase().contains('acct')) {
+        // Context check: If "Account" keyword appears before this match?
+        // This is complex regex, but for now, rely on strict patterns
+        return false;
+      }
+    }
+
+    // 2. Check year context (2024, 2025 etc)
+    if (CompiledPatterns.yearContext.hasMatch(last4)) {
+      // If it looks like a year, be very strict
+      // Reject if "dated" or "on" is present near it
+      if (fullMessage.toLowerCase().contains('dated $last4') ||
+          fullMessage.toLowerCase().contains('on $last4')) {
+        return false;
+      }
+    }
+
+    // 3. Check RRN context
+    final rrnMatch = CompiledPatterns.rrnPattern.firstMatch(fullMessage);
+    if (rrnMatch != null) {
+      if (rrnMatch.group(1)!.contains(last4)) return false;
+    }
+
+    return true;
+  }
+
+  // Strict Card Detection
+  bool detectIsCard(String message) {
+    final lowerMessage = message.toLowerCase();
+
+    // 1. Explicit exclusion: If it says "Account" or "A/c", it's likely NOT a card
+    // (Banks usually say 'A/c XX1234' OR 'Card XX1234', rarely both for the same entity)
+    if (lowerMessage.contains('a/c') ||
+        lowerMessage.contains('account') ||
+        lowerMessage.contains('acct') ||
+        lowerMessage.contains('savings') ||
+        lowerMessage.contains('current')) {
+      return false;
+    }
+
+    // 2. Check for explicit card keywords
+    if (lowerMessage.contains('card') ||
+        lowerMessage.contains('credit') ||
+        lowerMessage.contains('debit')) {
+      return true;
+    }
+
+    return false;
   }
 
   // Extract balance
@@ -156,37 +226,41 @@ abstract class BankParser {
     return null;
   }
 
-  // Extract merchant name - enhanced version
+  // Extract merchant name - enhanced version with validation
   String? extractMerchant(String smsBody) {
-    // Try VPA with name first (most specific)
-    var match = CompiledPatterns.merchantVPAWithName.firstMatch(smsBody);
-    if (match != null) {
-      return _cleanMerchantName(match.group(1)!);
+    // Helper to check and return if valid
+    String? check(Match? match) {
+      if (match != null) {
+        final raw = match.group(1)!;
+        final cleaned = _cleanMerchantName(raw);
+        if (_isValidMerchantName(cleaned)) {
+          return cleaned;
+        }
+      }
+      return null;
     }
 
-    // Try "credited to NAME" pattern (for BOI style)
-    match = CompiledPatterns.merchantTo.firstMatch(smsBody);
-    if (match != null) {
-      return _cleanMerchantName(match.group(1)!);
-    }
+    // Try VPA with name first (most specific)
+    String? merchant = check(
+      CompiledPatterns.merchantVPAWithName.firstMatch(smsBody),
+    );
+    if (merchant != null) return merchant;
+
+    // Try "credited to NAME" pattern
+    merchant = check(CompiledPatterns.merchantTo.firstMatch(smsBody));
+    if (merchant != null) return merchant;
 
     // Try "from NAME" pattern
-    match = CompiledPatterns.merchantFrom.firstMatch(smsBody);
-    if (match != null) {
-      return _cleanMerchantName(match.group(1)!);
-    }
+    merchant = check(CompiledPatterns.merchantFrom.firstMatch(smsBody));
+    if (merchant != null) return merchant;
 
     // Try VPA pattern (extract before @)
-    match = CompiledPatterns.merchantVPA.firstMatch(smsBody);
-    if (match != null) {
-      return _cleanMerchantName(match.group(1)!);
-    }
+    merchant = check(CompiledPatterns.merchantVPA.firstMatch(smsBody));
+    if (merchant != null) return merchant;
 
     // Try "at MERCHANT" pattern
-    match = CompiledPatterns.merchantAt.firstMatch(smsBody);
-    if (match != null) {
-      return _cleanMerchantName(match.group(1)!);
-    }
+    merchant = check(CompiledPatterns.merchantAt.firstMatch(smsBody));
+    if (merchant != null) return merchant;
 
     return null;
   }
@@ -194,14 +268,14 @@ abstract class BankParser {
   // Determine transaction type
   TransactionType determineTransactionType(String smsBody) {
     final lowerBody = smsBody.toLowerCase();
-    
+
     // Check for investment keywords first
     if (_isInvestmentTransaction(lowerBody)) {
       return TransactionType.investment;
     }
 
     // Debit indicators (expense)
-    if (lowerBody.contains('debited') || 
+    if (lowerBody.contains('debited') ||
         lowerBody.contains('spent') ||
         lowerBody.contains('paid') ||
         lowerBody.contains('sent') ||
@@ -211,7 +285,7 @@ abstract class BankParser {
     }
 
     // Credit indicators (income)
-    if (lowerBody.contains('credited') || 
+    if (lowerBody.contains('credited') ||
         lowerBody.contains('received') ||
         lowerBody.contains('deposited') ||
         lowerBody.contains('refund') ||
@@ -241,19 +315,53 @@ abstract class BankParser {
         .replaceAll(CompiledPatterns.cleanTrailingParens, '')
         .replaceAll(RegExp(r'[^\w\s&\-]'), ' ')
         .trim();
-    
+
     // Collapse multiple spaces
     merchant = merchant.replaceAll(RegExp(r'\s+'), ' ');
-    
+
     if (merchant.length > 40) {
       merchant = merchant.substring(0, 40);
     }
-    
-    return merchant.isEmpty ? "Unknown Merchant" : merchant;
+
+    return merchant; // Validation is done in extractMerchant/check
   }
 
+  // Merchant Name Validator (Ported from Kotlin)
+  bool _isValidMerchantName(String name) {
+    if (name.length < 3) return false;
+
+    // Reject pure numbers
+    if (RegExp(r'^\d+$').hasMatch(name)) return false;
+
+    // Reject common invalid keywords
+    final invalid = {
+      'upi',
+      'via',
+      'through',
+      'by',
+      'with',
+      'for',
+      'to',
+      'from',
+      'at',
+      'the',
+      'info',
+      'neft',
+      'imps',
+      'rtgs',
+      'txn',
+      'transfer',
+      'payment',
+      'sent',
+    };
+    if (invalid.contains(name.toLowerCase())) return false;
+
+    return true;
+  }
+
+  // Legacy method kept for compatibility, now redirects to strict logic
   bool _isCardTransaction(String smsBody) {
-    return smsBody.toLowerCase().contains('card');
+    return detectIsCard(smsBody);
   }
 }
 
@@ -266,7 +374,11 @@ class HDFCBankParser extends BankParser {
 
   @override
   bool canHandle(String sender) {
-    return matchesSender(sender, CompiledPatterns.hdfcSenders, CompiledPatterns.hdfcDltPatterns);
+    return matchesSender(
+      sender,
+      CompiledPatterns.hdfcSenders,
+      CompiledPatterns.hdfcDltPatterns,
+    );
   }
 
   @override
@@ -294,7 +406,7 @@ class HDFCBankParser extends BankParser {
   }
 
   String? _extractHDFCMerchant(String smsBody) {
-    // Pattern: "To [MERCHANT] On" or "To [MERCHANT]\nOn" 
+    // Pattern: "To [MERCHANT] On" or "To [MERCHANT]\nOn"
     // SMS format: "Sent Rs.1000.00\nFrom HDFC Bank A/C *5410\nTo M S BLENDORA SERVICES PRI\nOn 31/01/26"
     // Use multiLine and dotAll to handle newlines
     final toOnPattern = RegExp(
@@ -304,8 +416,14 @@ class HDFCBankParser extends BankParser {
     );
     var match = toOnPattern.firstMatch(smsBody);
     if (match != null) {
-      final merchant = match.group(1)!.trim().replaceAll('\n', ' ').replaceAll(RegExp(r'\s+'), ' ');
-      if (merchant.isNotEmpty && merchant.length > 2 && !merchant.toLowerCase().contains('hdfc')) {
+      final merchant = match
+          .group(1)!
+          .trim()
+          .replaceAll('\n', ' ')
+          .replaceAll(RegExp(r'\s+'), ' ');
+      if (merchant.isNotEmpty &&
+          merchant.length > 2 &&
+          !merchant.toLowerCase().contains('hdfc')) {
         return _cleanMerchantName(merchant);
       }
     }
@@ -356,7 +474,11 @@ class ICICIBankParser extends BankParser {
 
   @override
   bool canHandle(String sender) {
-    return matchesSender(sender, CompiledPatterns.iciciSenders, CompiledPatterns.iciciDltPatterns);
+    return matchesSender(
+      sender,
+      CompiledPatterns.iciciSenders,
+      CompiledPatterns.iciciDltPatterns,
+    );
   }
 
   @override
@@ -389,7 +511,11 @@ class SBIBankParser extends BankParser {
 
   @override
   bool canHandle(String sender) {
-    return matchesSender(sender, CompiledPatterns.sbiSenders, CompiledPatterns.sbiDltPatterns);
+    return matchesSender(
+      sender,
+      CompiledPatterns.sbiSenders,
+      CompiledPatterns.sbiDltPatterns,
+    );
   }
 
   @override
@@ -422,7 +548,11 @@ class AxisBankParser extends BankParser {
 
   @override
   bool canHandle(String sender) {
-    return matchesSender(sender, CompiledPatterns.axisSenders, CompiledPatterns.axisDltPatterns);
+    return matchesSender(
+      sender,
+      CompiledPatterns.axisSenders,
+      CompiledPatterns.axisDltPatterns,
+    );
   }
 
   @override
@@ -455,7 +585,11 @@ class KotakBankParser extends BankParser {
 
   @override
   bool canHandle(String sender) {
-    return matchesSender(sender, CompiledPatterns.kotakSenders, CompiledPatterns.kotakDltPatterns);
+    return matchesSender(
+      sender,
+      CompiledPatterns.kotakSenders,
+      CompiledPatterns.kotakDltPatterns,
+    );
   }
 
   @override
@@ -488,7 +622,11 @@ class BOIBankParser extends BankParser {
 
   @override
   bool canHandle(String sender) {
-    return matchesSender(sender, CompiledPatterns.boiSenders, CompiledPatterns.boiDltPatterns);
+    return matchesSender(
+      sender,
+      CompiledPatterns.boiSenders,
+      CompiledPatterns.boiDltPatterns,
+    );
   }
 
   @override
@@ -519,8 +657,8 @@ class BOIBankParser extends BankParser {
     // Pattern: "credited to NAME via UPI"
     // Rs.80.00 debited A/cXX0155 and credited to YADAV KALPESHBHAI via UPI
     final creditedToPattern = RegExp(
-      r'credited\s+to\s+([A-Za-z\s]+?)(?:\s+via|\s+on)', 
-      caseSensitive: false
+      r'credited\s+to\s+([A-Za-z\s]+?)(?:\s+via|\s+on)',
+      caseSensitive: false,
     );
     var match = creditedToPattern.firstMatch(smsBody);
     if (match != null) {
@@ -529,7 +667,7 @@ class BOIBankParser extends BankParser {
 
     // Pattern: "Credited...by UPI" (for incoming)
     // When money is credited, extract sender info if available
-    if (smsBody.toLowerCase().contains('credited') && 
+    if (smsBody.toLowerCase().contains('credited') &&
         smsBody.toLowerCase().contains('by upi')) {
       return 'UPI Transfer';
     }
@@ -547,7 +685,11 @@ class PNBBankParser extends BankParser {
 
   @override
   bool canHandle(String sender) {
-    return matchesSender(sender, CompiledPatterns.pnbSenders, CompiledPatterns.pnbDltPatterns);
+    return matchesSender(
+      sender,
+      CompiledPatterns.pnbSenders,
+      CompiledPatterns.pnbDltPatterns,
+    );
   }
 
   @override
@@ -580,7 +722,11 @@ class CanaraBankParser extends BankParser {
 
   @override
   bool canHandle(String sender) {
-    return matchesSender(sender, CompiledPatterns.canaraSenders, CompiledPatterns.canaraDltPatterns);
+    return matchesSender(
+      sender,
+      CompiledPatterns.canaraSenders,
+      CompiledPatterns.canaraDltPatterns,
+    );
   }
 
   @override
@@ -613,7 +759,11 @@ class UnionBankParser extends BankParser {
 
   @override
   bool canHandle(String sender) {
-    return matchesSender(sender, CompiledPatterns.unionSenders, CompiledPatterns.unionDltPatterns);
+    return matchesSender(
+      sender,
+      CompiledPatterns.unionSenders,
+      CompiledPatterns.unionDltPatterns,
+    );
   }
 
   @override
@@ -646,7 +796,11 @@ class BOBBankParser extends BankParser {
 
   @override
   bool canHandle(String sender) {
-    return matchesSender(sender, CompiledPatterns.bobSenders, CompiledPatterns.bobDltPatterns);
+    return matchesSender(
+      sender,
+      CompiledPatterns.bobSenders,
+      CompiledPatterns.bobDltPatterns,
+    );
   }
 
   @override
@@ -679,7 +833,11 @@ class YesBankParser extends BankParser {
 
   @override
   bool canHandle(String sender) {
-    return matchesSender(sender, CompiledPatterns.yesSenders, CompiledPatterns.yesDltPatterns);
+    return matchesSender(
+      sender,
+      CompiledPatterns.yesSenders,
+      CompiledPatterns.yesDltPatterns,
+    );
   }
 
   @override
@@ -712,7 +870,11 @@ class IDFCBankParser extends BankParser {
 
   @override
   bool canHandle(String sender) {
-    return matchesSender(sender, CompiledPatterns.idfcSenders, CompiledPatterns.idfcDltPatterns);
+    return matchesSender(
+      sender,
+      CompiledPatterns.idfcSenders,
+      CompiledPatterns.idfcDltPatterns,
+    );
   }
 
   @override
@@ -745,7 +907,11 @@ class IndusIndBankParser extends BankParser {
 
   @override
   bool canHandle(String sender) {
-    return matchesSender(sender, CompiledPatterns.indusindSenders, CompiledPatterns.indusindDltPatterns);
+    return matchesSender(
+      sender,
+      CompiledPatterns.indusindSenders,
+      CompiledPatterns.indusindDltPatterns,
+    );
   }
 
   @override
@@ -778,7 +944,11 @@ class BandhanBankParser extends BankParser {
 
   @override
   bool canHandle(String sender) {
-    return matchesSender(sender, CompiledPatterns.bandhanSenders, CompiledPatterns.bandhanDltPatterns);
+    return matchesSender(
+      sender,
+      CompiledPatterns.bandhanSenders,
+      CompiledPatterns.bandhanDltPatterns,
+    );
   }
 
   @override
@@ -811,7 +981,11 @@ class FederalBankParser extends BankParser {
 
   @override
   bool canHandle(String sender) {
-    return matchesSender(sender, CompiledPatterns.federalSenders, CompiledPatterns.federalDltPatterns);
+    return matchesSender(
+      sender,
+      CompiledPatterns.federalSenders,
+      CompiledPatterns.federalDltPatterns,
+    );
   }
 
   @override
@@ -836,6 +1010,465 @@ class FederalBankParser extends BankParser {
 }
 
 // =====================================
+// BATCH 2 & 3 PARSERS (Payments & Major Intl)
+// =====================================
+class AirtelBankParser extends BankParser {
+  @override
+  String getBankName() => "Airtel Payments Bank";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.airtelSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+class JioBankParser extends BankParser {
+  @override
+  String getBankName() => "Jio Payments Bank";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.jioSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+class PaytmBankParser extends BankParser {
+  @override
+  String getBankName() => "Paytm Payments Bank";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.paytmSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+class IPPBBankParser extends BankParser {
+  @override
+  String getBankName() => "IPPB";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.ippbSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+class StandardCharteredParser extends BankParser {
+  @override
+  String getBankName() => "Standard Chartered";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.scSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+class CitiBankParser extends BankParser {
+  @override
+  String getBankName() => "Citi Bank";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.citiSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+class HSBCBankParser extends BankParser {
+  @override
+  String getBankName() => "HSBC";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.hsbcSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+class DBSBankParser extends BankParser {
+  @override
+  String getBankName() => "DBS Bank";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.dbsSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+class AMEXParser extends BankParser {
+  @override
+  String getBankName() => "American Express";
+  @override
+  bool canHandle(String sender) =>
+      matchesSender(sender, CompiledPatterns.amexSenders, []);
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+class IDBIBankParser extends BankParser {
+  @override
+  String getBankName() => "IDBI Bank";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.idbiSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+// =====================================
+// BATCH 2 & 3 PARSERS (Small Finance & Regional)
+// =====================================
+class AUBankParser extends BankParser {
+  @override
+  String getBankName() => "AU Small Finance Bank";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.auSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+class EquitasBankParser extends BankParser {
+  @override
+  String getBankName() => "Equitas Bank";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.equitasSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+class UjjivanBankParser extends BankParser {
+  @override
+  String getBankName() => "Ujjivan Small Finance Bank";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.ujjivanSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+class UtkarshBankParser extends BankParser {
+  @override
+  String getBankName() => "Utkarsh Small Finance Bank";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.utkarshSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+class SouthIndianBankParser extends BankParser {
+  @override
+  String getBankName() => "South Indian Bank";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.southIndianSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+class KarnatakaBankParser extends BankParser {
+  @override
+  String getBankName() => "Karnataka Bank";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.karnatakaSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+class SaraswatBankParser extends BankParser {
+  @override
+  String getBankName() => "Saraswat Bank";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.saraswatSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+class CityUnionBankParser extends BankParser {
+  @override
+  String getBankName() => "City Union Bank";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.cityUnionSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+class JKBankParser extends BankParser {
+  @override
+  String getBankName() => "J&K Bank";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.jkSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+class DhanlaxmiBankParser extends BankParser {
+  @override
+  String getBankName() => "Dhanlaxmi Bank";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.dhanlaxmiSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+class IndianOverseasBankParser extends BankParser {
+  @override
+  String getBankName() => "Indian Overseas Bank";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.indianOverseasSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+class UCOBankParser extends BankParser {
+  @override
+  String getBankName() => "UCO Bank";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.ucoSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+class CentralBankParser extends BankParser {
+  @override
+  String getBankName() => "Central Bank of India";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.centralSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+class RBLBankParser extends BankParser {
+  @override
+  String getBankName() => "RBL Bank";
+  @override
+  bool canHandle(String sender) => matchesSender(
+    sender,
+    CompiledPatterns.rblSenders,
+    CompiledPatterns.genericDltPatterns,
+  );
+  @override
+  ParsedTransaction? parse(String smsBody, String sender, int timestamp) =>
+      BankParserFactory._genericParse(
+        smsBody,
+        sender,
+        timestamp,
+        overrideBankName: getBankName(),
+      );
+}
+
+// =====================================
 // BANK PARSER FACTORY
 // =====================================
 class BankParserFactory {
@@ -845,19 +1478,52 @@ class BankParserFactory {
     SBIBankParser(),
     AxisBankParser(),
     KotakBankParser(),
-    BOIBankParser(),         // Bank of India
-    PNBBankParser(),         // Punjab National Bank
-    CanaraBankParser(),      // Canara Bank
-    UnionBankParser(),       // Union Bank
-    BOBBankParser(),         // Bank of Baroda
-    YesBankParser(),         // Yes Bank
-    IDFCBankParser(),        // IDFC First Bank
-    IndusIndBankParser(),    // IndusInd Bank
-    BandhanBankParser(),     // Bandhan Bank
-    FederalBankParser(),     // Federal Bank
+    BOIBankParser(), // Bank of India
+    PNBBankParser(), // Punjab National Bank
+    CanaraBankParser(), // Canara Bank
+    UnionBankParser(), // Union Bank
+    BOBBankParser(), // Bank of Baroda
+    YesBankParser(), // Yes Bank
+    IDFCBankParser(), // IDFC First Bank
+    IndusIndBankParser(), // IndusInd Bank
+    BandhanBankParser(), // Bandhan Bank
+    FederalBankParser(), // Federal Bank
+    // New Banks (Batch 2 & 3)
+    AirtelBankParser(),
+    JioBankParser(),
+    PaytmBankParser(),
+    IPPBBankParser(),
+
+    StandardCharteredParser(),
+    CitiBankParser(),
+    HSBCBankParser(),
+    DBSBankParser(),
+    AMEXParser(),
+    IDBIBankParser(),
+
+    AUBankParser(),
+    EquitasBankParser(),
+    UjjivanBankParser(),
+    UtkarshBankParser(),
+
+    SouthIndianBankParser(),
+    KarnatakaBankParser(),
+    SaraswatBankParser(),
+    CityUnionBankParser(),
+
+    JKBankParser(),
+    DhanlaxmiBankParser(),
+    IndianOverseasBankParser(),
+    UCOBankParser(),
+    CentralBankParser(),
+    RBLBankParser(),
   ];
 
-  static ParsedTransaction? parseTransaction(String smsBody, String sender, int timestamp) {
+  static ParsedTransaction? parseTransaction(
+    String smsBody,
+    String sender,
+    int timestamp,
+  ) {
     // First check if this is a message we should skip
     if (_shouldSkipMessage(smsBody)) {
       return null;
@@ -869,36 +1535,41 @@ class BankParserFactory {
         return parser.parse(smsBody, sender, timestamp);
       }
     }
-    
+
     // Fallback: try generic parsing if sender contains bank-like keywords
     return _genericParse(smsBody, sender, timestamp);
   }
 
   static bool _shouldSkipMessage(String smsBody) {
     final lowerBody = smsBody.toLowerCase();
-    
+
     // Skip OTP messages
     if (CompiledPatterns.skipOTP.hasMatch(lowerBody)) return true;
-    
+
     // Skip promotional messages
     if (CompiledPatterns.skipPromo.hasMatch(lowerBody)) return true;
-    
+
     // Skip mandate notifications
     if (CompiledPatterns.skipMandate.hasMatch(lowerBody)) return true;
-    
+
     // Skip future debit notifications
     if (CompiledPatterns.skipFutureDebit.hasMatch(lowerBody)) return true;
-    
+
     // Skip bill alerts
     if (CompiledPatterns.skipBillAlert.hasMatch(lowerBody)) return true;
-    
+
     // Skip payment requests
     if (CompiledPatterns.skipPaymentRequest.hasMatch(lowerBody)) return true;
-    
+
     return false;
   }
 
-  static ParsedTransaction? _genericParse(String smsBody, String sender, int timestamp) {
+  static ParsedTransaction? _genericParse(
+    String smsBody,
+    String sender,
+    int timestamp, {
+    String? overrideBankName,
+  }) {
     // Extract amount
     double? amount;
     for (var pattern in CompiledPatterns.amountPatterns) {
@@ -909,21 +1580,41 @@ class BankParserFactory {
         if (amount != null && amount > 0) break;
       }
     }
-    
+
     if (amount == null) return null;
 
-    // Determine bank name from sender
-    String bankName = _extractBankName(sender);
+    // Determine bank name
+    String bankName = overrideBankName ?? _extractBankName(sender);
 
     // Determine transaction type
+    // Use instance method logic if possible, but this is static.
+    // Duplicate simplified logic here:
     final lowerBody = smsBody.toLowerCase();
     TransactionType type;
-    
-    if (lowerBody.contains('debited') || lowerBody.contains('spent') || 
-        lowerBody.contains('paid') || lowerBody.contains('sent')) {
+
+    // Check investment
+    bool isInvestment = false;
+    for (var k in CompiledPatterns.investmentKeywords) {
+      if (lowerBody.contains(k)) {
+        isInvestment = true;
+        break;
+      }
+    }
+
+    if (isInvestment) {
+      type = TransactionType.investment;
+    } else if (lowerBody.contains('debited') ||
+        lowerBody.contains('spent') ||
+        lowerBody.contains('paid') ||
+        lowerBody.contains('sent') ||
+        lowerBody.contains('withdrawn') ||
+        lowerBody.contains('purchase')) {
       type = TransactionType.expense;
-    } else if (lowerBody.contains('credited') || lowerBody.contains('received') ||
-               lowerBody.contains('deposited')) {
+    } else if (lowerBody.contains('credited') ||
+        lowerBody.contains('received') ||
+        lowerBody.contains('deposited') ||
+        lowerBody.contains('refund') ||
+        lowerBody.contains('cashback')) {
       type = TransactionType.income;
     } else {
       type = TransactionType.expense;
@@ -931,9 +1622,14 @@ class BankParserFactory {
 
     // Extract merchant
     String? merchant;
+    // ... duplicate logic for merchant extraction ...
+    // To strictly follow DRY, we should make _genericParse calling the helper methods of a Dummy parser instance?
+    // Or just duplicate for static context. Duplication is safer for now.
     for (var pattern in CompiledPatterns.merchantPatterns) {
       final match = pattern.firstMatch(smsBody);
       if (match != null) {
+        // Use clean logic from existing static context if any? No static clean.
+        // Simplified clean:
         merchant = match.group(1)?.trim();
         if (merchant != null && merchant.isNotEmpty) break;
       }
@@ -975,7 +1671,7 @@ class BankParserFactory {
 
   static String _extractBankName(String sender) {
     final upperSender = sender.toUpperCase();
-    
+
     if (upperSender.contains('HDFC')) return 'HDFC Bank';
     if (upperSender.contains('ICICI')) return 'ICICI Bank';
     if (upperSender.contains('SBI')) return 'SBI';
@@ -985,13 +1681,42 @@ class BankParserFactory {
     if (upperSender.contains('PNB')) return 'PNB';
     if (upperSender.contains('CANARA')) return 'Canara Bank';
     if (upperSender.contains('UNION')) return 'Union Bank';
-    if (upperSender.contains('BOB') || upperSender.contains('BARODA')) return 'Bank of Baroda';
+    if (upperSender.contains('BOB') || upperSender.contains('BARODA'))
+      return 'Bank of Baroda';
     if (upperSender.contains('YES')) return 'Yes Bank';
     if (upperSender.contains('IDFC')) return 'IDFC First Bank';
     if (upperSender.contains('INDUS')) return 'IndusInd Bank';
     if (upperSender.contains('BANDHAN')) return 'Bandhan Bank';
     if (upperSender.contains('FEDERAL')) return 'Federal Bank';
-    
+
+    // New Banks
+    if (upperSender.contains('AIR')) return 'Airtel Payments Bank';
+    if (upperSender.contains('JIO')) return 'Jio Payments Bank';
+    if (upperSender.contains('PAYTM')) return 'Paytm Payments Bank';
+    if (upperSender.contains('IPPB')) return 'IPPB';
+    if (upperSender.contains('SC') || upperSender.contains('STAN'))
+      return 'Standard Chartered';
+    if (upperSender.contains('CITI')) return 'Citi Bank';
+    if (upperSender.contains('HSBC')) return 'HSBC';
+    if (upperSender.contains('DBS')) return 'DBS Bank';
+    if (upperSender.contains('AMEX')) return 'American Express';
+    if (upperSender.contains('AU')) return 'AU Small Finance Bank';
+    if (upperSender.contains('EQ')) return 'Equitas Bank';
+    if (upperSender.contains('RBL')) return 'RBL Bank';
+    if (upperSender.contains('IDBI')) return 'IDBI Bank';
+    if (upperSender.contains('JK')) return 'J&K Bank';
+    if (upperSender.contains('SIB')) return 'South Indian Bank';
+    if (upperSender.contains('KAR')) return 'Karnataka Bank';
+    if (upperSender.contains('SAR')) return 'Saraswat Bank';
+    if (upperSender.contains('CUB')) return 'City Union Bank';
+    if (upperSender.contains('DHAN')) return 'Dhanlaxmi Bank';
+    if (upperSender.contains('MAH') || upperSender.contains('BOM'))
+      return 'Bank of Maharashtra';
+    if (upperSender.contains('IOB')) return 'Indian Overseas Bank';
+    if (upperSender.contains('UCO')) return 'UCO Bank';
+    if (upperSender.contains('CBI') || upperSender.contains('CENT'))
+      return 'Central Bank of India';
+
     return 'Unknown Bank';
   }
 
