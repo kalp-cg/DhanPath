@@ -219,7 +219,7 @@ class CompiledPatterns {
   // =====================================
   // YES BANK PATTERNS
   // =====================================
-  static final yesSenders = ['YESBK', 'YESBNK', 'YESBANK'];
+  static final yesSenders = ['YESBK', 'YESBNK', 'YESBANK', 'YES', 'YESB'];
   static final yesDltPatterns = [
     RegExp(r'^[A-Z]{2}-YESBK'),
     RegExp(r'^[A-Z]{2}-YESB'),
@@ -237,7 +237,7 @@ class CompiledPatterns {
   // =====================================
   // INDUSIND PATTERNS
   // =====================================
-  static final indusindSenders = ['INDUSB', 'INDBNK', 'INDUS'];
+  static final indusindSenders = ['INDUSB', 'INDBNK', 'INDUS', 'INDB'];
   static final indusindDltPatterns = [
     RegExp(r'^[A-Z]{2}-INDUSB'),
     RegExp(r'^[A-Z]{2}-INDBNK'),
@@ -246,7 +246,7 @@ class CompiledPatterns {
   // =====================================
   // BANDHAN PATTERNS
   // =====================================
-  static final bandhanSenders = ['BANDHN', 'BANDHAN'];
+  static final bandhanSenders = ['BANDHN', 'BANDHAN', 'BANDBN'];
   static final bandhanDltPatterns = [RegExp(r'^[A-Z]{2}-BANDHN')];
 
   // =====================================
@@ -263,7 +263,7 @@ class CompiledPatterns {
   // =====================================
   static final phonepeSenders = ['PHONPE', 'PHONEPE'];
   static final gpaySenders = ['GPAY', 'GOOGLEPAY', 'GOOGLE'];
-  static final paytmSenders = ['PAYTM', 'PYTM'];
+  static final paytmSenders = ['PAYTM', 'PYTM', 'PAYTMB'];
   static final bhimSenders = ['BHIMUPI', 'BHIM'];
 
   // =====================================
@@ -316,7 +316,6 @@ class CompiledPatterns {
   // =====================================
   static final airtelSenders = ['AIRBNK', 'AIRTEL', 'AIRPRB'];
   static final jioSenders = ['JIOPAY', 'JIOBNK', 'JIO'];
-  static final paytmSenders = ['PAYTMB', 'PAYTM'];
   static final ippbSenders = ['IPPB', 'IPPBNK'];
 
   static final scSenders = ['SCBEST', 'SCBL', 'SCBANK', 'STANCB'];
@@ -342,11 +341,6 @@ class CompiledPatterns {
   static final punjabSindSenders = ['PSB', 'PSBANK'];
   static final bomSenders = ['MAHB', 'BOM']; // Bank of Maharashtra
   static final rblSenders = ['RBL', 'RBLBNK', 'RATNAKAR'];
-  static final indusIndSenders = ['INDUS', 'INDB', 'INDUSB'];
-  static final idfcSenders = ['IDFC', 'IDFCFB'];
-  static final yesSenders = ['YESBNK', 'YES', 'YESB'];
-  static final bandhanSenders = ['BANDHAN', 'BANDBN'];
-  static final federalSenders = ['FEDBNK', 'FEDERAL'];
   static final idbiSenders = ['IDBIBK', 'IDBI'];
 
   // DLT Patterns for generic matching (e.g. BZ-AIRBNK)
