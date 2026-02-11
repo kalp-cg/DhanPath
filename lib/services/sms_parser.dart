@@ -191,15 +191,67 @@ class SmsParser {
       return ParseResult(isIgnored: true, failureReason: 'Investment');
     }
 
-    // Ignore OTPs, promotional messages, and non-transaction SMS
+    // Skip OTP messages (like Kotlin code)
     if (lowerBody.contains('otp') ||
-        lowerBody.contains('verification code') ||
-        lowerBody.contains('offer') ||
-        lowerBody.contains('click here') ||
-        lowerBody.contains('download app')) {
-      return ParseResult(isIgnored: true, failureReason: 'Spam/OTP');
+        lowerBody.contains('one time password') ||
+        lowerBody.contains('verification code')) {
+      return ParseResult(isIgnored: true, failureReason: 'OTP');
     }
 
+    // Skip recharge promotional messages (CRITICAL FIX)
+    // Pattern: "Recharge your..." or "Recharge family member..." without actual account debit
+    if (lowerBody.contains('recharge') && 
+        !lowerBody.contains('a/c') && 
+        !lowerBody.contains('account') &&
+        !lowerBody.contains('debited') &&
+        !lowerBody.contains('credited')) {
+      return ParseResult(isIgnored: true, failureReason: 'Recharge promotional');
+    }
+
+    // Skip promotional messages (like Kotlin code)
+    if (lowerBody.contains('offer') ||
+        lowerBody.contains('discount') ||
+        lowerBody.contains('cashback offer') ||
+        lowerBody.contains('win ') ||
+        lowerBody.contains('show that you care') ||
+        lowerBody.contains('enjoy special benefits') ||
+        lowerBody.contains('click here') ||
+        lowerBody.contains('tap here') ||
+        lowerBody.contains('download') ||
+        body.contains('p.paytm.me') ||
+        body.contains('bit.ly') ||
+        body.contains('http://') ||
+        body.contains('https://')) {
+      return ParseResult(isIgnored: true, failureReason: 'Promotional');
+    }
+
+    // Skip payment request messages (like Kotlin code)
+    if (lowerBody.contains('has requested') ||
+        lowerBody.contains('payment request') ||
+        lowerBody.contains('collect request') ||
+        lowerBody.contains('requesting payment') ||
+        lowerBody.contains('requests rs') ||
+        lowerBody.contains('ignore if already paid')) {
+      return ParseResult(isIgnored: true, failureReason: 'Payment request');
+    }
+
+    // Skip merchant payment acknowledgments (like Kotlin code)
+    if (lowerBody.contains('have received payment')) {
+      return ParseResult(isIgnored: true, failureReason: 'Payment acknowledgment');
+    }
+
+    // Skip payment reminder/due messages (like Kotlin code)
+    if (lowerBody.contains('is due') ||
+        lowerBody.contains('min amount due') ||
+        lowerBody.contains('minimum amount due') ||
+        lowerBody.contains('in arrears') ||
+        lowerBody.contains('is overdue') ||
+        lowerBody.contains('ignore if paid') ||
+        (lowerBody.contains('pls pay') && lowerBody.contains('min of'))) {
+      return ParseResult(isIgnored: true, failureReason: 'Payment reminder');
+    }
+
+    // Must contain transaction keywords (like Kotlin code)
     bool isCredit = _creditKeywords.any(
       (keyword) => lowerBody.contains(keyword),
     );
@@ -256,10 +308,13 @@ class SmsParser {
     // 5. Extract Account Info
     String? accountLast4 = _extractAccountNumber(body);
 
-    // 6. Determine Category based on merchant and body
+    // 6. Extract UPI/Transaction Reference (optional, like Kotlin code)
+    String? reference = _extractReference(body);
+
+    // 7. Determine Category based on merchant and body
     String category = _categorizeTransaction(merchant, lowerBody);
 
-    // 7. Determine Type (handle special cases)
+    // 8. Determine Type (handle special cases)
     TransactionType type = _determineTransactionType(
       isCredit,
       isDebit,
@@ -277,6 +332,7 @@ class SmsParser {
       bankName: bankName,
       accountNumber: accountLast4,
       isRecurring: _detectRecurring(lowerBody),
+      reference: reference, // Include transaction reference
     );
 
     return ParseResult(transaction: transaction);
@@ -461,6 +517,25 @@ class SmsParser {
       RegExp(r'account\s*(?:X+|x+|\*+)?(\d{4})', caseSensitive: false),
       RegExp(r'card\s*(?:X+|x+|\*+)?(\d{4})', caseSensitive: false),
       RegExp(r'XX(\d{4})', caseSensitive: false),
+    ];
+
+    for (var pattern in patterns) {
+      final match = pattern.firstMatch(body);
+      if (match != null) {
+        return match.group(1);
+      }
+    }
+
+    return null;
+  }
+
+  String? _extractReference(String body) {
+    // Extract UPI reference number or transaction ID
+    final patterns = [
+      RegExp(r'UPI\s*(?:Ref|Reference|ID|Trans)\.?\s*(?:No\.?|Number)?\s*:?\s*([A-Z0-9]{8,16})', caseSensitive: false),
+      RegExp(r'(?:Ref|Reference|Trans(?:action)?)\s*(?:No\.?|Number|ID)?\s*:?\s*([A-Z0-9]{6,20})', caseSensitive: false),
+      RegExp(r'(?:UTR|RRN)\s*:?\s*([A-Z0-9]{10,16})', caseSensitive: false),
+      RegExp(r'Transaction\s*ID\s*:?\s*([A-Z0-9]{8,20})', caseSensitive: false),
     ];
 
     for (var pattern in patterns) {
