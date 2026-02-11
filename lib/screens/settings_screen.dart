@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:local_auth/local_auth.dart';
 import '../screens/manage_accounts_screen.dart';
-import '../screens/subscriptions_screen.dart';
+import '../screens/ipo_mandates_screen.dart';
 import '../widgets/export_dialog.dart';
 import 'package:provider/provider.dart';
 import '../providers/theme_provider.dart';
@@ -13,6 +13,9 @@ import '../screens/rules_screen.dart';
 import '../screens/unrecognized_sms_screen.dart';
 import '../screens/app_lock_screen.dart';
 import '../screens/help_faq_screen.dart';
+import '../screens/privacy_policy_screen.dart';
+import '../screens/notification_settings_screen.dart';
+import '../theme/app_theme.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -38,7 +41,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final enabled = await _secureStorage.isAppLockEnabled();
     final biometricEnabled = await _secureStorage.isBiometricEnabled();
 
-    // Check if biometric is available on device
     bool bioAvailable = false;
     try {
       final localAuth = LocalAuthentication();
@@ -59,35 +61,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _handleAppLockToggle(bool enable) async {
     if (enable) {
-      // Navigate to AppLockScreen to set up PIN
       final result = await Navigator.push(
         context,
         MaterialPageRoute(
           builder: (_) => const AppLockScreen(isSettingUp: true),
         ),
       );
-
       if (result == true) {
-        // PIN was set successfully
         await _secureStorage.setAppLockEnabled(true);
         setState(() => _appLockEnabled = true);
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('App Lock enabled successfully!')),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('App Lock enabled')));
         }
       }
     } else {
-      // Verify current PIN before disabling
       final verified = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
           builder: (_) => const AppLockScreen(isSettingUp: false),
         ),
       );
-
       if (verified == true) {
-        // Disable app lock
         await _secureStorage.setAppLockEnabled(false);
         await _secureStorage.deletePin();
         setState(() => _appLockEnabled = false);
@@ -100,356 +96,557 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  void _showClearDataDialog() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        final cs = Theme.of(context).colorScheme;
+        return AlertDialog(
+          icon: Icon(Icons.warning_rounded, color: cs.error, size: 32),
+          title: const Text('Clear All Transactions?'),
+          content: const Text(
+            'This will permanently delete ALL transactions. '
+            'You can rescan your inbox to re-import them.\n\n'
+            'This action cannot be undone!',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: FilledButton.styleFrom(
+                backgroundColor: cs.error,
+                foregroundColor: cs.onError,
+              ),
+              child: const Text('Clear All'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed == true && mounted) {
+      try {
+        await Provider.of<TransactionProvider>(
+          context,
+          listen: false,
+        ).clearAllTransactions();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('All transactions cleared')),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('Error: $e')));
+        }
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final cs = theme.colorScheme;
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: AppBar(
-        title: const Text('Settings'),
-        backgroundColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
-        elevation: 0,
-      ),
+      appBar: AppBar(title: const Text('Settings')),
       body: ListView(
+        padding: const EdgeInsets.symmetric(vertical: AppTheme.spacingSm),
         children: [
-          const SizedBox(height: 8),
-          _buildSection('Account Management'),
-          _buildTile(
-            context,
-            icon: Icons.auto_fix_high,
-            title: 'Automation Rules',
-            subtitle: 'Auto-categorize transactions',
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const RulesScreen()),
-            ),
-          ),
-          _buildTile(
-            context,
-            icon: Icons.sms_failed_outlined,
-            title: 'Unrecognized SMS',
-            subtitle: 'View SMS that failed parsing',
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const UnrecognizedSmsScreen()),
-            ),
-          ),
-          _buildTile(
-            context,
-            icon: Icons.category_outlined,
-            title: 'Categories',
-            subtitle: 'Manage expense & income categories',
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const ManageCategoriesScreen()),
-            ),
-          ),
-          _buildTile(
-            context,
-            icon: Icons.account_balance,
-            title: 'Manage Accounts',
-            subtitle: 'Add and manage your bank accounts',
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const ManageAccountsScreen()),
-            ),
-          ),
-
-          const SizedBox(height: 16),
-          _buildSection('Data'),
-          _buildTile(
-            context,
-            icon: Icons.file_download,
-            title: 'Export Transactions',
-            subtitle: 'Export to CSV or PDF',
-            onTap: () {
-              showDialog(
-                context: context,
-                builder: (context) => const ExportDialog(),
-              );
-            },
-          ),
-          _buildTile(
-            context,
-            icon: Icons.backup_outlined,
-            title: 'Backup Data',
-            subtitle: 'Save a copy of your data',
-            onTap: () async {
-              try {
-                await BackupService().createBackup();
-              } catch (e) {
-                if (mounted) {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(SnackBar(content: Text('Backup failed: $e')));
-                }
-              }
-            },
-          ),
-          _buildTile(
-            context,
-            icon: Icons.restore_outlined,
-            title: 'Restore Data',
-            subtitle: 'Restore from a backup file',
-            onTap: () async {
-              try {
-                bool success = await BackupService().restoreBackup();
-                if (success && mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Restore successful! Restarting app recommended.',
-                      ),
-                    ),
-                  );
-                  Provider.of<TransactionProvider>(
-                    context,
-                    listen: false,
-                  ).loadTransactions();
-                }
-              } catch (e) {
-                if (mounted) {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(SnackBar(content: Text('Restore failed: $e')));
-                }
-              }
-            },
-          ),
-          _buildTile(
-            context,
-            icon: Icons.delete_forever_outlined,
-            title: 'Clear All Transactions',
-            subtitle: 'Delete all data and rescan inbox',
-            textColor: Colors.red,
-            onTap: () async {
-              final confirmed = await showDialog<bool>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: const Text('Clear All Transactions?'),
-                  content: const Text(
-                    'This will delete ALL transactions from the app. '
-                    'You can then scan your inbox to re-import them with improved parsing.\n\n'
-                    'This action cannot be undone!',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context, false),
-                      child: const Text('Cancel'),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.pop(context, true),
-                      style: TextButton.styleFrom(foregroundColor: Colors.red),
-                      child: const Text('Clear All'),
-                    ),
-                  ],
+          // ── Account Management ──
+          _SectionHeader(title: 'Account Management'),
+          _SettingsCard(
+            children: [
+              _SettingsTile(
+                icon: Icons.auto_fix_high_rounded,
+                iconColor: cs.primary,
+                title: 'Automation Rules',
+                subtitle: 'Auto-categorize transactions',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const RulesScreen()),
                 ),
-              );
-
-              if (confirmed == true && mounted) {
-                try {
-                  // Clear all transactions
-                  await Provider.of<TransactionProvider>(
-                    context,
-                    listen: false,
-                  ).clearAllTransactions();
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'All transactions cleared! Go to Scan Inbox to re-import.',
-                        ),
-                      ),
-                    );
-                  }
-                } catch (e) {
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Error clearing data: $e')),
-                    );
-                  }
-                }
-              }
-            },
-          ),
-
-          const SizedBox(height: 16),
-          _buildSection('Preferences'),
-          _buildTile(
-            context,
-            icon: Icons.dark_mode_outlined,
-            title: 'Theme',
-            subtitle: 'Choose app appearance',
-            trailing: Consumer<ThemeProvider>(
-              builder: (context, themeProvider, child) {
-                return DropdownButton<ThemeMode>(
-                  value: themeProvider.themeMode,
-                  underline: const SizedBox(),
-                  onChanged: (ThemeMode? newValue) {
-                    if (newValue != null) {
-                      themeProvider.setThemeMode(newValue);
-                    }
-                  },
-                  items: const [
-                    DropdownMenuItem(
-                      value: ThemeMode.system,
-                      child: Text('System'),
-                    ),
-                    DropdownMenuItem(
-                      value: ThemeMode.light,
-                      child: Text('Light'),
-                    ),
-                    DropdownMenuItem(
-                      value: ThemeMode.dark,
-                      child: Text('Dark'),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-          _buildTile(
-            context,
-            icon: Icons.lock_outline,
-            title: 'App Lock',
-            subtitle: _appLockEnabled
-                ? 'PIN enabled - Tap to disable'
-                : 'PIN or fingerprint security',
-            trailing: _isLoadingLock
-                ? const SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Switch(
-                    value: _appLockEnabled,
-                    activeColor: const Color(0xFF1976D2),
-                    onChanged: _handleAppLockToggle,
+              ),
+              const _TileDivider(),
+              _SettingsTile(
+                icon: Icons.sms_failed_outlined,
+                iconColor: cs.secondary,
+                title: 'Unrecognized SMS',
+                subtitle: 'View SMS that failed parsing',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const UnrecognizedSmsScreen(),
                   ),
+                ),
+              ),
+              const _TileDivider(),
+              _SettingsTile(
+                icon: Icons.category_rounded,
+                iconColor: const Color(0xFF7C4DFF),
+                title: 'Categories',
+                subtitle: 'Manage expense & income categories',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const ManageCategoriesScreen(),
+                  ),
+                ),
+              ),
+              const _TileDivider(),
+              _SettingsTile(
+                icon: Icons.account_balance_rounded,
+                iconColor: const Color(0xFF00897B),
+                title: 'Manage Accounts',
+                subtitle: 'Add and manage bank accounts',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const ManageAccountsScreen(),
+                  ),
+                ),
+              ),
+              const _TileDivider(),
+              _SettingsTile(
+                icon: Icons.receipt_long_rounded,
+                iconColor: const Color(0xFFE65100),
+                title: 'IPO Mandates',
+                subtitle: 'Track share market IPO applications',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => IpoMandatesScreen()),
+                ),
+              ),
+            ],
           ),
 
-          // Biometric toggle (only show if app lock is enabled and biometric available)
-          if (_appLockEnabled && _biometricAvailable)
-            _buildTile(
-              context,
-              icon: Icons.fingerprint,
-              title: 'Fingerprint Unlock',
-              subtitle: 'Use fingerprint to unlock app',
-              trailing: Switch(
-                value: _biometricEnabled,
-                activeColor: const Color(0xFF1976D2),
-                onChanged: (val) async {
-                  await _secureStorage.setBiometricEnabled(val);
-                  setState(() => _biometricEnabled = val);
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          val
-                              ? 'Fingerprint unlock enabled'
-                              : 'Fingerprint unlock disabled',
-                        ),
-                      ),
-                    );
+          // ── Data ──
+          _SectionHeader(title: 'Data'),
+          _SettingsCard(
+            children: [
+              _SettingsTile(
+                icon: Icons.file_download_rounded,
+                iconColor: cs.primary,
+                title: 'Export Transactions',
+                subtitle: 'Export to CSV or PDF',
+                onTap: () {
+                  showDialog(
+                    context: context,
+                    builder: (context) => const ExportDialog(),
+                  );
+                },
+              ),
+              const _TileDivider(),
+              _SettingsTile(
+                icon: Icons.backup_rounded,
+                iconColor: const Color(0xFF43A047),
+                title: 'Backup Data',
+                subtitle: 'Save a copy of your data',
+                onTap: () async {
+                  try {
+                    await BackupService().createBackup();
+                  } catch (e) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Backup failed: $e')),
+                      );
+                    }
                   }
                 },
               ),
-            ),
-          const SizedBox(height: 16),
-          _buildSection('About'),
-          _buildTile(
-            context,
-            icon: Icons.info_outline,
-            title: 'Version',
-            subtitle: '1.0.0',
+              const _TileDivider(),
+              _SettingsTile(
+                icon: Icons.restore_rounded,
+                iconColor: Theme.of(context).colorScheme.primary,
+                title: 'Restore Data',
+                subtitle: 'Restore from a backup file',
+                onTap: () async {
+                  try {
+                    bool success = await BackupService().restoreBackup();
+                    if (success && mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Restore successful!')),
+                      );
+                      Provider.of<TransactionProvider>(
+                        context,
+                        listen: false,
+                      ).loadTransactions();
+                    }
+                  } catch (e) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Restore failed: $e')),
+                      );
+                    }
+                  }
+                },
+              ),
+              const _TileDivider(),
+              _SettingsTile(
+                icon: Icons.delete_forever_rounded,
+                iconColor: cs.error,
+                title: 'Clear All Transactions',
+                subtitle: 'Delete all data and rescan inbox',
+                isDestructive: true,
+                onTap: _showClearDataDialog,
+              ),
+            ],
           ),
-          _buildTile(
-            context,
-            icon: Icons.help_outline,
-            title: 'Help & FAQ',
-            subtitle: 'Get help using PennyWise',
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const HelpFaqScreen()),
-            ),
+
+          // ── Preferences ──
+          _SectionHeader(title: 'Preferences'),
+          _SettingsCard(
+            children: [
+              // Theme selector
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTheme.spacingMd,
+                  vertical: AppTheme.spacingMd,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(AppTheme.spacingSm),
+                      decoration: BoxDecoration(
+                        color: cs.primary.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                      ),
+                      child: Icon(
+                        Icons.palette_rounded,
+                        color: cs.primary,
+                        size: AppTheme.iconSizeSm,
+                      ),
+                    ),
+                    const SizedBox(width: AppTheme.spacingMd),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Theme',
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Choose app appearance',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppTheme.spacingMd,
+                  0,
+                  AppTheme.spacingMd,
+                  AppTheme.spacingMd,
+                ),
+                child: Consumer<ThemeProvider>(
+                  builder: (context, themeProvider, _) {
+                    return SegmentedButton<ThemeMode>(
+                      segments: const [
+                        ButtonSegment(
+                          value: ThemeMode.system,
+                          icon: Icon(Icons.brightness_auto_rounded, size: 18),
+                          label: Text('Auto'),
+                        ),
+                        ButtonSegment(
+                          value: ThemeMode.light,
+                          icon: Icon(Icons.light_mode_rounded, size: 18),
+                          label: Text('Light'),
+                        ),
+                        ButtonSegment(
+                          value: ThemeMode.dark,
+                          icon: Icon(Icons.dark_mode_rounded, size: 18),
+                          label: Text('Dark'),
+                        ),
+                      ],
+                      selected: {themeProvider.themeMode},
+                      onSelectionChanged: (set) {
+                        themeProvider.setThemeMode(set.first);
+                      },
+                      style: SegmentedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const _TileDivider(),
+              // App Lock
+              _SettingsTile(
+                icon: Icons.lock_rounded,
+                iconColor: const Color(0xFFF4511E),
+                title: 'App Lock',
+                subtitle: _appLockEnabled
+                    ? 'PIN enabled'
+                    : 'PIN or fingerprint security',
+                trailing: _isLoadingLock
+                    ? const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Switch.adaptive(
+                        value: _appLockEnabled,
+                        onChanged: _handleAppLockToggle,
+                      ),
+              ),
+              // Biometric toggle
+              if (_appLockEnabled && _biometricAvailable) ...[
+                const _TileDivider(),
+                _SettingsTile(
+                  icon: Icons.fingerprint_rounded,
+                  iconColor: const Color(0xFF00897B),
+                  title: 'Fingerprint Unlock',
+                  subtitle: 'Use fingerprint to unlock app',
+                  trailing: Switch.adaptive(
+                    value: _biometricEnabled,
+                    onChanged: (val) async {
+                      await _secureStorage.setBiometricEnabled(val);
+                      setState(() => _biometricEnabled = val);
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              val
+                                  ? 'Fingerprint unlock enabled'
+                                  : 'Fingerprint unlock disabled',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ],
           ),
+
+          // ── Notifications ──
+          _SectionHeader(title: 'Notifications'),
+          _SettingsCard(
+            children: [
+              _SettingsTile(
+                icon: Icons.notifications_rounded,
+                iconColor: const Color(0xFFBB86FC),
+                title: 'Notification Settings',
+                subtitle: 'Alerts, reminders & smart tips',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const NotificationSettingsScreen(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          // ── About ──
+          _SectionHeader(title: 'About'),
+          _SettingsCard(
+            children: [
+              _SettingsTile(
+                icon: Icons.info_outline_rounded,
+                iconColor: cs.onSurfaceVariant,
+                title: 'Version',
+                subtitle: '1.0.0',
+                trailing: Text(
+                  'DhanPath',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: cs.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const _TileDivider(),
+              _SettingsTile(
+                icon: Icons.help_outline_rounded,
+                iconColor: cs.primary,
+                title: 'Help & FAQ',
+                subtitle: 'Get help using DhanPath',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const HelpFaqScreen()),
+                ),
+              ),
+              const _TileDivider(),
+              _SettingsTile(
+                icon: Icons.shield_outlined,
+                iconColor: cs.secondary,
+                title: 'Privacy Policy',
+                subtitle: 'How we protect your data',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const PrivacyPolicyScreen(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: AppTheme.spacingXxl),
         ],
       ),
     );
   }
+}
 
-  Widget _buildSection(String title) {
+// ━━━ Section Header ━━━
+class _SectionHeader extends StatelessWidget {
+  final String title;
+  const _SectionHeader({required this.title});
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      padding: const EdgeInsets.fromLTRB(
+        AppTheme.spacingLg,
+        AppTheme.spacingLg,
+        AppTheme.spacingLg,
+        AppTheme.spacingSm,
+      ),
       child: Text(
-        title,
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w600,
-          color: theme.textTheme.bodySmall?.color ?? const Color(0xFF757575),
+        title.toUpperCase(),
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: theme.colorScheme.primary,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 1.2,
         ),
       ),
     );
   }
+}
 
-  Widget _buildTile(
-    BuildContext context, {
-    required IconData icon,
-    required String title,
-    String? subtitle,
-    VoidCallback? onTap,
-    Widget? trailing,
-    Color? textColor,
-  }) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final titleColor = textColor ?? theme.textTheme.bodyLarge?.color;
-    final iconColor = textColor ?? const Color(0xFF1976D2);
+// ━━━ Settings Card (grouped container) ━━━
+class _SettingsCard extends StatelessWidget {
+  final List<Widget> children;
+  const _SettingsCard({required this.children});
 
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      margin: const EdgeInsets.symmetric(horizontal: AppTheme.spacingMd),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: isDark ? Border.all(color: Colors.white10) : null,
+        color: cs.surface,
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        border: Border.all(color: cs.outlineVariant.withOpacity(0.5)),
       ),
-      child: ListTile(
-        leading: Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: (textColor ?? const Color(0xFF1976D2)).withOpacity(
-              isDark ? 0.2 : 0.1,
+      child: Column(children: children),
+    );
+  }
+}
+
+// ━━━ Single Settings Tile ━━━
+class _SettingsTile extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String? subtitle;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+  final bool isDestructive;
+
+  const _SettingsTile({
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    this.subtitle,
+    this.onTap,
+    this.trailing,
+    this.isDestructive = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final color = isDestructive ? cs.error : iconColor;
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppTheme.spacingMd,
+          vertical: AppTheme.spacingMd,
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(AppTheme.spacingSm),
+              decoration: BoxDecoration(
+                color: color.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+              ),
+              child: Icon(icon, color: color, size: AppTheme.iconSizeSm),
             ),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Icon(icon, color: iconColor, size: 20),
-        ),
-        title: Text(
-          title,
-          style: TextStyle(fontWeight: FontWeight.w500, color: titleColor),
-        ),
-        subtitle: subtitle != null
-            ? Text(
-                subtitle,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: theme.textTheme.bodySmall?.color,
-                ),
-              )
-            : null,
-        trailing:
+            const SizedBox(width: AppTheme.spacingMd),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w500,
+                      color: isDestructive ? cs.error : null,
+                    ),
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
             trailing ??
-            (onTap != null
-                ? Icon(
-                    Icons.chevron_right,
-                    color: theme.textTheme.bodySmall?.color,
-                  )
-                : null),
-        onTap: onTap,
+                (onTap != null
+                    ? Icon(
+                        Icons.chevron_right_rounded,
+                        color: cs.onSurfaceVariant,
+                        size: 20,
+                      )
+                    : const SizedBox.shrink()),
+          ],
+        ),
       ),
+    );
+  }
+}
+
+// ━━━ Divider between tiles ━━━
+class _TileDivider extends StatelessWidget {
+  const _TileDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Divider(
+      height: 1,
+      indent:
+          AppTheme.spacingMd + 36 + AppTheme.spacingMd, // icon container + gap
+      endIndent: AppTheme.spacingMd,
+      color: Theme.of(context).colorScheme.outlineVariant.withOpacity(0.3),
     );
   }
 }
