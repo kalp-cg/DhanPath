@@ -1,71 +1,210 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
+import 'package:timezone/data/latest_all.dart' as tz;
+import 'package:timezone/timezone.dart' as tz;
 import 'theme/app_theme.dart';
 import 'providers/transaction_provider.dart';
 import 'providers/theme_provider.dart';
+import 'providers/student_budget_provider.dart';
 import 'screens/home_screen.dart';
 import 'screens/transactions_screen.dart';
 import 'screens/analytics_screen.dart';
-import 'screens/add_transaction_screen.dart';
+import 'screens/student_dashboard_screen.dart';
+import 'screens/document_vault_screen.dart';
 import 'screens/app_lock_screen.dart';
+import 'screens/onboarding_screen.dart';
+import 'screens/splash_screen.dart';
 import 'services/secure_storage_service.dart';
 import 'services/notification_service.dart';
+import 'services/smart_notification_engine.dart';
+import 'services/user_preferences_service.dart';
 import 'widgets/bottom_nav_bar.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize notification service
-  await NotificationService().initialize();
+  // Performance: Enable GPU rendering optimizations
+  debugProfileBuildsEnabled = false;
+  debugProfilePaintsEnabled = false;
+
+  // Initialize timezone data for notifications
+  try {
+    tz.initializeTimeZones();
+    tz.setLocalLocation(tz.getLocation('Asia/Kolkata'));
+  } catch (e) {
+    debugPrint('⚠️ Timezone init error: $e');
+  }
+
+  // Initialize notification service (non-blocking)
+  try {
+    await NotificationService().initialize();
+    final engine = SmartNotificationEngine();
+    await engine.scheduleRecurringNotifications();
+    engine.runAllChecks(); // fire-and-forget
+  } catch (e) {
+    debugPrint('⚠️ Notification init error: $e');
+  }
+
+  // Initialize currency preferences
+  try {
+    await CurrencyHelper.initialize();
+  } catch (e) {
+    debugPrint('⚠️ Currency init error: $e');
+  }
+
+  // Edge-to-edge transparent status bar with smooth transitions
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarDividerColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark,
+    ),
+  );
+
+  // Smooth portrait orientation
+  SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+    DeviceOrientation.portraitDown,
+  ]);
 
   runApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => TransactionProvider()),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider(create: (_) => StudentBudgetProvider()),
       ],
-      child: const PennywiseApp(),
+      child: const DhanPathApp(),
     ),
   );
 }
 
-class PennywiseApp extends StatelessWidget {
-  const PennywiseApp({super.key});
+class DhanPathApp extends StatelessWidget {
+  const DhanPathApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     final themeProvider = Provider.of<ThemeProvider>(context);
 
     return MaterialApp(
-      title: 'PennyWise Tracker',
+      title: 'DhanPath',
       debugShowCheckedModeBanner: false,
+      // Buttery smooth scrolling
+      scrollBehavior: const _SmoothScrollBehavior(),
       builder: (context, child) {
+        // Prevent text scaling from breaking layout
         return MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: const TextScaler.linear(1.0)),
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.noScaling,
+            // Ensure smooth animations
+            boldText: false,
+          ),
           child: child!,
         );
       },
       theme: AppTheme.lightTheme.copyWith(
         pageTransitionsTheme: const PageTransitionsTheme(
           builders: {
-            TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+            TargetPlatform.android: _SmoothPageTransitionBuilder(),
             TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
           },
         ),
+        splashFactory: InkRipple.splashFactory,
       ),
       darkTheme: AppTheme.darkTheme.copyWith(
         pageTransitionsTheme: const PageTransitionsTheme(
           builders: {
-            TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+            TargetPlatform.android: _SmoothPageTransitionBuilder(),
             TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
           },
         ),
+        splashFactory: InkRipple.splashFactory,
       ),
       themeMode: themeProvider.themeMode,
-      home: const AppLockGuard(),
+      home: const SplashScreenWrapper(),
     );
+  }
+}
+
+/// Wrapper that shows splash screen first, then navigates to OnboardingGuard
+class SplashScreenWrapper extends StatefulWidget {
+  const SplashScreenWrapper({super.key});
+
+  @override
+  State<SplashScreenWrapper> createState() => _SplashScreenWrapperState();
+}
+
+class _SplashScreenWrapperState extends State<SplashScreenWrapper> {
+  bool _showSplash = true;
+
+  void _onSplashComplete() {
+    setState(() => _showSplash = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_showSplash) {
+      return SplashScreen(onComplete: _onSplashComplete);
+    }
+    return const OnboardingGuard();
+  }
+}
+
+/// Checks if user has completed onboarding, shows it if not
+class OnboardingGuard extends StatefulWidget {
+  const OnboardingGuard({super.key});
+
+  @override
+  State<OnboardingGuard> createState() => _OnboardingGuardState();
+}
+
+class _OnboardingGuardState extends State<OnboardingGuard> {
+  bool _isLoading = true;
+  bool _needsOnboarding = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _check();
+  }
+
+  Future<void> _check() async {
+    try {
+      final done = await UserPreferencesService().isOnboardingComplete();
+      if (mounted) {
+        setState(() {
+          _needsOnboarding = !done;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      debugPrint('⚠️ Onboarding check error: $e');
+      if (mounted) {
+        setState(() {
+          _needsOnboarding = true;
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  void _onOnboardingComplete() {
+    setState(() => _needsOnboarding = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_needsOnboarding) {
+      return OnboardingScreen(onComplete: _onOnboardingComplete);
+    }
+    return const AppLockGuard();
   }
 }
 
@@ -105,13 +244,24 @@ class _AppLockGuardState extends State<AppLockGuard>
   }
 
   Future<void> _checkLockStatus() async {
-    final lockEnabled = await _secureStorage.isAppLockEnabled();
-    final pinSet = await _secureStorage.isPinSet();
-
-    setState(() {
-      _isLocked = lockEnabled && pinSet;
-      _isLoading = false;
-    });
+    try {
+      final lockEnabled = await _secureStorage.isAppLockEnabled();
+      final pinSet = await _secureStorage.isPinSet();
+      if (mounted) {
+        setState(() {
+          _isLocked = lockEnabled && pinSet;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      debugPrint('⚠️ App lock check error: $e');
+      if (mounted) {
+        setState(() {
+          _isLocked = false;
+          _isLoading = false;
+        });
+      }
+    }
   }
 
   Future<void> _checkAndLock() async {
@@ -151,11 +301,13 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   int _currentIndex = 0;
 
-  // Use AutomaticKeepAliveClientMixin compatible screens or simple caching
-  final List<Widget> _screens = const [
-    HomeScreen(),
-    TransactionsScreen(),
-    AnalyticsScreen(),
+  // Screens cached in IndexedStack — instant switching
+  final List<Widget> _screens = [
+    const HomeScreen(),
+    const TransactionsScreen(),
+    const AnalyticsScreen(),
+    const StudentDashboardScreen(),
+    const DocumentVaultScreen(),
   ];
 
   @override
@@ -167,11 +319,80 @@ class _MainScreenState extends State<MainScreen> {
         currentIndex: _currentIndex,
         onTap: (index) {
           if (index != _currentIndex) {
+            HapticFeedback.selectionClick();
             setState(() {
               _currentIndex = index;
             });
           }
         },
+      ),
+    );
+  }
+}
+
+/// Buttery smooth scroll physics for the entire app
+class _SmoothScrollBehavior extends ScrollBehavior {
+  const _SmoothScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    // ClampingScrollPhysics + StretchingOverscrollIndicator = Android 12+ standard.
+    // BouncingScrollPhysics conflicts with StretchingOverscrollIndicator causing
+    // visual jitter where sections appear to change size during scroll.
+    return const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
+  }
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
+    // Use standard Material glow — StretchingOverscrollIndicator distorts
+    // section sizes visually during overscroll, making widgets appear to
+    // resize ("jitter"). GlowingOverscrollIndicator adds a subtle glow
+    // without distorting content.
+    return GlowingOverscrollIndicator(
+      axisDirection: details.direction,
+      color: Theme.of(context).colorScheme.primary.withOpacity(0.15),
+      child: child,
+    );
+  }
+}
+
+/// Smooth custom page transitions — fast and responsive
+class _SmoothPageTransitionBuilder extends PageTransitionsBuilder {
+  const _SmoothPageTransitionBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    // Snappy Material 3 curve — fast start, smooth deceleration
+    final curvedAnimation = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+
+    // Subtle slide + fade for perceived speed
+    return FadeTransition(
+      opacity: Tween<double>(begin: 0.0, end: 1.0).animate(
+        CurvedAnimation(
+          parent: animation,
+          curve: const Interval(0.0, 0.6, curve: Curves.easeOut),
+        ),
+      ),
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0.03, 0),
+          end: Offset.zero,
+        ).animate(curvedAnimation),
+        child: child,
       ),
     );
   }
