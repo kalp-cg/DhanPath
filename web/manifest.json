@@ -1,11 +1,11 @@
 {
-    "name": "pennywise_flutter",
-    "short_name": "pennywise_flutter",
+    "name": "DhanPath",
+    "short_name": "DhanPath",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "DhanPath - Smart expense tracker with AI-powered insights.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
