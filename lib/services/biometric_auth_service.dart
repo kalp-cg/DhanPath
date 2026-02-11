@@ -43,7 +43,7 @@ class BiometricAuthService {
 
   /// Authenticate using biometrics
   Future<bool> authenticate({
-    String localizedReason = 'Please authenticate to access PennyWise',
+    String localizedReason = 'Please authenticate to access DhanPath',
     bool useErrorDialogs = true,
     bool stickyAuth = true,
   }) async {
