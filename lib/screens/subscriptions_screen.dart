@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/subscription_model.dart';
 import '../services/database_helper.dart';
+import '../services/user_preferences_service.dart';
 import '../widgets/subscription_card.dart';
 
 class SubscriptionsScreen extends StatefulWidget {
@@ -127,7 +128,10 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
               ],
             ),
             const SizedBox(height: 24),
-            _detailRow('Amount', '₹${sub.amount.toStringAsFixed(2)}'),
+            _detailRow(
+              'Amount',
+              '${CurrencyHelper.symbol}${sub.amount.toStringAsFixed(2)}',
+            ),
             _detailRow(
               'Next Payment',
               '${sub.dueDate.day}/${sub.dueDate.month}/${sub.dueDate.year}',
@@ -182,9 +186,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
       appBar: AppBar(
-        backgroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
@@ -262,7 +264,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        '₹${_totalMonthly.toStringAsFixed(2)}',
+                        '${CurrencyHelper.symbol}${_totalMonthly.toStringAsFixed(2)}',
                         style: const TextStyle(
                           fontSize: 32,
                           fontWeight: FontWeight.bold,
