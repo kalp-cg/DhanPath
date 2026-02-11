@@ -1,18 +1,36 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:intl/intl.dart';
+import 'package:permission_handler/permission_handler.dart';
 import '../providers/transaction_provider.dart';
 import '../models/transaction_model.dart';
 import '../services/sms_service.dart';
-import '../services/database_helper.dart';
-import '../widgets/transaction_card.dart';
-import '../widgets/summary_card.dart';
-import '../widgets/budget_summary_widget.dart';
-import '../widgets/accounts_list_widget.dart';
+import '../widgets/pennywise_components.dart';
+import '../theme/app_theme.dart';
+import '../utils/category_icons.dart';
+import '../services/user_preferences_service.dart';
 import 'transaction_detail_screen.dart';
-import 'subscriptions_screen.dart';
 import 'transactions_screen.dart';
 import 'add_transaction_screen.dart';
 import 'settings_screen.dart';
+import 'split_bills_screen.dart';
+import 'financial_health_screen.dart';
+import 'spending_heatmap_screen.dart';
+import 'bill_prediction_screen.dart';
+import 'money_flow_screen.dart';
+import 'impulse_buy_screen.dart';
+import 'ghost_subscription_screen.dart';
+import 'savings_goals_screen.dart';
+import 'net_worth_screen.dart';
+import 'emi_tracking_screen.dart';
+import 'quick_expense_screen.dart';
+import 'monthly_report_screen.dart';
+import 'credit_cards_screen.dart';
+import 'recurring_expense_screen.dart';
+import 'subscriptions_screen.dart';
+import 'cash_flow_screen.dart';
+import 'merchant_analytics_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -22,14 +40,117 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  // ─── Static data — created once, never rebuilt on scroll ───
+  static const _smartToolItems = [
+    _ToolItem(
+      icon: Icons.favorite_rounded,
+      label: 'Health Score',
+      color: Color(0xFF2ECC71),
+      screen: FinancialHealthScreen(),
+    ),
+    _ToolItem(
+      icon: Icons.flash_on_rounded,
+      label: 'Impulse Check',
+      color: Color(0xFFE74C3C),
+      screen: ImpulseBuyScreen(),
+    ),
+    _ToolItem(
+      icon: Icons.calendar_month_rounded,
+      label: 'Heatmap',
+      color: Color(0xFFF39C12),
+      screen: SpendingHeatmapScreen(),
+    ),
+    _ToolItem(
+      icon: Icons.receipt_long_rounded,
+      label: 'Bill Predict',
+      color: Color(0xFF3498DB),
+      screen: BillPredictionScreen(),
+    ),
+    _ToolItem(
+      icon: Icons.auto_awesome_rounded,
+      label: 'Ghost Subs',
+      color: Color(0xFF9B59B6),
+      screen: GhostSubscriptionScreen(),
+    ),
+    _ToolItem(
+      icon: Icons.account_tree_rounded,
+      label: 'Money Flow',
+      color: Color(0xFF1ABC9C),
+      screen: MoneyFlowScreen(),
+    ),
+  ];
+
+  static const _exploreFeatureItems = [
+    _ToolItem(
+      icon: Icons.assessment_rounded,
+      label: 'Monthly Report',
+      color: Color(0xFF6C5CE7),
+      screen: MonthlyReportScreen(),
+    ),
+    _ToolItem(
+      icon: Icons.savings_rounded,
+      label: 'Savings Goals',
+      color: Color(0xFF2ECC71),
+      screen: SavingsGoalsScreen(),
+    ),
+    _ToolItem(
+      icon: Icons.account_balance_wallet_rounded,
+      label: 'Net Worth',
+      color: Color(0xFF3498DB),
+      screen: NetWorthScreen(),
+    ),
+    _ToolItem(
+      icon: Icons.credit_card_rounded,
+      label: 'Credit Cards',
+      color: Color(0xFFE67E22),
+      screen: CreditCardsScreen(),
+    ),
+    _ToolItem(
+      icon: Icons.payment_rounded,
+      label: 'EMI Tracker',
+      color: Color(0xFFE74C3C),
+      screen: EmiTrackingScreen(),
+    ),
+    _ToolItem(
+      icon: Icons.repeat_rounded,
+      label: 'Recurring',
+      color: Color(0xFF9B59B6),
+      screen: RecurringExpenseScreen(),
+    ),
+    _ToolItem(
+      icon: Icons.subscriptions_rounded,
+      label: 'Subscriptions',
+      color: Color(0xFFE91E63),
+      screen: SubscriptionsScreen(),
+    ),
+    _ToolItem(
+      icon: Icons.waterfall_chart_rounded,
+      label: 'Cash Flow',
+      color: Color(0xFF00BCD4),
+      screen: CashFlowScreen(),
+    ),
+    _ToolItem(
+      icon: Icons.store_rounded,
+      label: 'Merchants',
+      color: Color(0xFF795548),
+      screen: MerchantAnalyticsScreen(),
+    ),
+  ];
+
   final SmsService _smsService = SmsService();
+  final PageController _pageController = PageController(viewportFraction: 0.92);
+  int _currentPage = 0;
+  bool _isSyncing = false;
+  late String _greeting;
+  late String _userName;
 
   @override
   void initState() {
     super.initState();
     _smsService.requestPermissions();
     _smsService.init();
-
+    _updateGreeting();
+    _userName = CurrencyHelper.userName;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Provider.of<TransactionProvider>(
         context,
@@ -38,498 +159,1025 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  // Calculate daily usage (excluding recurring/autopay/investments)
-  double _calculateDailyUsage(List<Transaction> transactions) {
-    final now = DateTime.now();
-    final thisMonth = transactions.where(
-      (t) =>
-          t.date.year == now.year &&
-          t.date.month == now.month &&
-          t.type == TransactionType.expense && // ONLY count expenses
-          !t.isRecurring &&
-          !t.category.contains('IPO') &&
-          t.category != 'Investment' &&
-          !t.merchantName.toLowerCase().contains('ipo') &&
-          !t.merchantName.toLowerCase().contains('sip') &&
-          !t.merchantName.toLowerCase().contains('mutual') &&
-          !_isAutoPayOrIpo(t),
-    );
-
-    double total = 0;
-    for (var t in thisMonth) {
-      total += t.amount;
-    }
-    return total;
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
   }
 
-  // Calculate daily usage for transactions under 5k (excluding investments/SIPs)
-  double _calculateDailyUsageUnder5k(List<Transaction> transactions) {
-    final now = DateTime.now();
-
-    // Filter transactions:
-    // 1. Current month & year
-    // 2. ONLY expense type
-    // 3. Not recurring/IPO/Investment/SIP
-    // 4. Amount <= 5000
-    final validTransactions = transactions.where(
-      (t) =>
-          t.date.year == now.year &&
-          t.date.month == now.month &&
-          t.amount <= 5000 &&
-          t.type == TransactionType.expense && // ONLY count expenses
-          !t.isRecurring &&
-          !t.category.contains('IPO') &&
-          t.category != 'Investment' &&
-          !t.merchantName.toLowerCase().contains('ipo') &&
-          !t.merchantName.toLowerCase().contains('sip') &&
-          !t.merchantName.toLowerCase().contains('mutual') &&
-          !_isAutoPayOrIpo(t),
-    );
-
-    double total = 0;
-    for (var t in validTransactions) {
-      total += t.amount;
+  void _updateGreeting() {
+    final hour = DateTime.now().hour;
+    if (hour >= 5 && hour < 12) {
+      _greeting = 'Good Morning';
+    } else if (hour >= 12 && hour < 17) {
+      _greeting = 'Good Afternoon';
+    } else if (hour >= 17 && hour < 21) {
+      _greeting = 'Good Evening';
+    } else {
+      _greeting = 'Good Night';
     }
-    return total;
   }
 
-  bool _isAutoPayOrIpo(Transaction t) {
-    final body = (t.smsBody ?? '').toLowerCase();
-    final merchant = t.merchantName.toLowerCase();
-
-    if (body.contains('ipo') ||
-        body.contains('mandate') ||
-        body.contains('auto pay') ||
-        body.contains('autopay') ||
-        body.contains('recurring') ||
-        body.contains('subscription') ||
-        body.contains('si for') ||
-        body.contains('standing instruction')) {
-      return true;
-    }
-
-    if (merchant.contains('ipo') ||
-        merchant.contains('mutual fund') ||
-        merchant.contains('sip') ||
-        merchant.contains('mandate')) {
-      return true;
-    }
-
-    return false;
+  String _formatAmount(double amount) {
+    if (amount >= 10000000)
+      return '${CurrencyHelper.symbol}${(amount / 10000000).toStringAsFixed(1)}Cr';
+    if (amount >= 100000)
+      return '${CurrencyHelper.symbol}${(amount / 100000).toStringAsFixed(1)}L';
+    if (amount >= 1000)
+      return '${CurrencyHelper.symbol}${NumberFormat('#,##,###').format(amount.round())}';
+    return '${CurrencyHelper.symbol}${amount.toStringAsFixed(amount == amount.roundToDouble() ? 0 : 2)}';
   }
 
-  // Calculate recurring/autopay spending this month
-  double _calculateRecurringSpending(List<Transaction> transactions) {
-    final now = DateTime.now();
-    final thisMonthRecurring = transactions.where(
-      (t) =>
-          t.date.year == now.year &&
-          t.date.month == now.month &&
-          t.isRecurring &&
-          (t.type == TransactionType.expense ||
-              t.type == TransactionType.credit),
-    );
+  Future<void> _syncSms() async {
+    if (_isSyncing) return;
+    setState(() => _isSyncing = true);
 
-    return thisMonthRecurring.fold(0.0, (sum, t) => sum + t.amount);
+    try {
+      bool hasPermission = await _smsService.requestPermissions();
+      if (!hasPermission) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text('SMS permission required to scan messages'),
+              action: SnackBarAction(
+                label: 'Settings',
+                onPressed: () {
+                  // Open device app settings so user can grant SMS permission
+                  openAppSettings();
+                },
+              ),
+            ),
+          );
+        }
+        return;
+      }
+
+      int count = await _smsService.scanInbox();
+      if (mounted) {
+        Provider.of<TransactionProvider>(
+          context,
+          listen: false,
+        ).loadTransactions();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Found $count transactions'),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error: ${e.toString()}')));
+      }
+    } finally {
+      if (mounted) setState(() => _isSyncing = false);
+    }
   }
 
-  Future<Map<String, dynamic>> _loadSubscriptionData() async {
-    final subscriptionsData = await DatabaseHelper.instance
-        .readActiveSubscriptions();
-    final count = subscriptionsData.length;
-    final total = subscriptionsData.fold<double>(
-      0.0,
-      (sum, sub) => sum + (sub['amount'] as num).toDouble(),
+  Future<void> _fullResync() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Full Resync'),
+        content: const Text(
+          'This will reprocess all SMS messages from scratch. '
+          'Use this to fix issues caused by updated bank parsers.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Resync All'),
+          ),
+        ],
+      ),
     );
-    return {'count': count, 'total': total};
+
+    if (confirmed == true) {
+      setState(() => _isSyncing = true);
+      try {
+        bool hasPermission = await _smsService.requestPermissions();
+        if (!hasPermission) return;
+        int count = await _smsService.scanInbox();
+        if (mounted) {
+          Provider.of<TransactionProvider>(
+            context,
+            listen: false,
+          ).loadTransactions();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Resynced $count transactions')),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('Error: ${e.toString()}')));
+        }
+      } finally {
+        if (mounted) setState(() => _isSyncing = false);
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
-      appBar: AppBar(
-        title: const Text('PennyWise'),
-        backgroundColor: Colors.white,
-        elevation: 0,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => SettingsScreen()),
-              );
-            },
-          ),
-        ],
-      ),
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: Consumer<TransactionProvider>(
         builder: (context, provider, child) {
           if (provider.isLoading) {
             return const Center(child: CircularProgressIndicator());
           }
 
-          final dailyUsage = _calculateDailyUsage(provider.transactions);
-          final dailyUsageUnder5k = _calculateDailyUsageUnder5k(
-            provider.transactions,
-          );
-          final recurringSpending = _calculateRecurringSpending(
-            provider.transactions,
-          );
-          final recentTransactions = provider.transactions.take(3).toList();
+          final breakdown = provider.currentMonthBreakdown;
+          final recentTransactions = provider.transactions.take(5).toList();
+          final now = DateTime.now();
 
-          return Stack(
-            children: [
-              SingleChildScrollView(
-                padding: const EdgeInsets.only(bottom: 140),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Accounts List
-                    const AccountsListWidget(),
+          // Calculate stats
+          final todayExpenses = provider.transactions
+              .where(
+                (t) =>
+                    t.type == TransactionType.expense &&
+                    t.date.year == now.year &&
+                    t.date.month == now.month &&
+                    t.date.day == now.day,
+              )
+              .fold(0.0, (sum, t) => sum + t.amount);
 
-                    // Daily Usage Cards Row
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                      child: Row(
-                        children: [
-                          // 1. Original Daily Usage (All expenses - exclusions)
-                          SizedBox(
-                            width: MediaQuery.of(context).size.width * 0.85,
-                            child: SummaryCard(
-                              title: 'Daily Usage (This Month)',
-                              amount: '₹${dailyUsage.abs().toStringAsFixed(2)}',
-                              subtitle: 'Excludes IPO, AutoPay, Inv.',
-                              backgroundColor: const Color(0xFFE3F2FD),
-                              amountColor: const Color(
-                                0xFFF44336,
-                              ), // Spending is red usually
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) =>
-                                        const TransactionsScreen(),
-                                  ),
-                                );
-                              },
+          final weekExpenses = provider.transactions
+              .where(
+                (t) =>
+                    t.type == TransactionType.expense &&
+                    t.date.isAfter(now.subtract(const Duration(days: 7))),
+              )
+              .fold(0.0, (sum, t) => sum + t.amount);
+
+          final thisMonthExpenses = provider.transactions
+              .where(
+                (t) =>
+                    t.type == TransactionType.expense &&
+                    t.date.year == now.year &&
+                    t.date.month == now.month,
+              )
+              .fold(0.0, (sum, t) => sum + t.amount);
+
+          return SafeArea(
+            child: CustomScrollView(
+              // Inherits ClampingScrollPhysics from global _SmoothScrollBehavior
+              slivers: [
+                // ─── Greeting Header ───
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                    child: Row(
+                      children: [
+                        // Avatar
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(
+                              colors: [cs.primary.withOpacity(0.8), cs.primary],
                             ),
                           ),
-                          const SizedBox(width: 12),
-
-                          // 2. Small Spends (< 5k)
-                          SizedBox(
-                            width: MediaQuery.of(context).size.width * 0.85,
-                            child: SummaryCard(
-                              title: 'Small Spends (< 5k)',
-                              amount:
-                                  '₹${dailyUsageUnder5k.abs().toStringAsFixed(2)}',
-                              subtitle: 'Daily expenses under ₹5000',
-                              backgroundColor: const Color(
-                                0xFFE8F5E9,
-                              ), // Light Green bg
-                              amountColor: const Color(
-                                0xFF2E7D32,
-                              ), // Dark Green text
-                              onTap: () {
-                                // Navigate to transactions with filter pre-set to "Daily (< 5k)" (index 3)
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) =>
-                                        const TransactionsScreen(
-                                          initialFilterIndex: 3,
-                                        ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // Recurring/AutoPay Spending Card
-                    // Removed Recurring/AutoPay Card as requested
-                    const SizedBox(height: 8),
-
-                    // Budget Summary
-                    const BudgetSummaryWidget(),
-
-                    // Active Subscriptions Card
-                    // Subscriptions Card (only show if there are subscriptions)
-                    // Removed Active Subscriptions Card as requested
-                    const SizedBox(height: 16),
-
-                    // Recent Transactions Header
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Recent Transactions',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF212121),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) =>
-                                      const TransactionsScreen(),
-                                ),
-                              );
-                            },
-                            child: const Text('View All'),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    // Recent Transactions List
-                    if (recentTransactions.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.all(32),
-                        child: Center(
-                          child: Text(
-                            'No transactions yet.\nTap the sync button to scan your SMS.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Color(0xFF757575),
-                              fontSize: 14,
+                          child: Center(
+                            child: Text(
+                              _userName.isNotEmpty
+                                  ? _userName[0].toUpperCase()
+                                  : 'U',
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                                color: cs.onPrimary,
+                              ),
                             ),
                           ),
                         ),
-                      )
-                    else
-                      ...recentTransactions.map(
-                        (transaction) => TransactionCard(
-                          transaction: transaction,
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => TransactionDetailScreen(
-                                  transaction: transaction,
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Hey',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                  color: cs.outline,
+                                  letterSpacing: 0.5,
                                 ),
                               ),
-                            );
-                          },
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-
-              // Floating Action Buttons
-              Positioned(
-                bottom: 16,
-                right: 16,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    // Add Transaction FAB (Small)
-                    FloatingActionButton.small(
-                      heroTag: 'add',
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const AddTransactionScreen(),
-                          ),
-                        );
-                      },
-                      backgroundColor: Theme.of(
-                        context,
-                      ).colorScheme.secondaryContainer,
-                      foregroundColor: Theme.of(
-                        context,
-                      ).colorScheme.onSecondaryContainer,
-                      child: const Icon(Icons.add),
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Sync FAB (Standard)
-                    GestureDetector(
-                      onLongPress: () {
-                        // Show full resync dialog
-                        showDialog(
-                          context: context,
-                          builder: (context) => AlertDialog(
-                            title: const Text("Full Resync"),
-                            content: const Text(
-                              "This will reprocess all SMS messages from scratch. "
-                              "Use this to fix issues caused by updated bank parsers.",
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(context),
-                                child: const Text("Cancel"),
-                              ),
-                              FilledButton(
-                                onPressed: () async {
-                                  Navigator.pop(context);
-
-                                  // Check permissions first
-                                  bool hasPermission = await _smsService
-                                      .requestPermissions();
-
-                                  if (!hasPermission) {
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                            'SMS permission required',
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                    return;
-                                  }
-
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          'Starting full resync...',
-                                        ),
-                                      ),
-                                    );
-                                  }
-
-                                  try {
-                                    // Trigger scan and replace
-                                    int count = await _smsService.scanInbox();
-                                    if (context.mounted) {
-                                      Provider.of<TransactionProvider>(
-                                        context,
-                                        listen: false,
-                                      ).loadTransactions();
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            'Resynced $count transactions',
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                  } catch (e) {
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            'Error: ${e.toString()}',
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                  }
-                                },
-                                child: const Text("Resync All"),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${_getGreeting()}${_userName.isNotEmpty ? ', $_userName' : ''}',
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ],
                           ),
-                        );
-                      },
-                      child: FloatingActionButton(
-                        heroTag: 'sync',
-                        onPressed: () async {
-                          // Check permissions first
-                          bool hasPermission = await _smsService
-                              .requestPermissions();
-
-                          if (!hasPermission) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'SMS permission required to scan messages',
-                                  ),
-                                  duration: Duration(seconds: 3),
+                        ),
+                        // Sync + Settings
+                        if (_isSyncing)
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: isDark
+                                  ? Colors.white.withOpacity(0.06)
+                                  : cs.surfaceContainerHighest.withOpacity(0.5),
+                            ),
+                            child: const Center(
+                              child: SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
                                 ),
-                              );
-                            }
-                            return;
-                          }
-
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Scanning inbox...'),
                               ),
-                            );
-                          }
+                            ),
+                          )
+                        else
+                          GestureDetector(
+                            onTap: _syncSms,
+                            onLongPress: () {
+                              HapticFeedback.heavyImpact();
+                              _fullResync();
+                            },
+                            child: Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: isDark
+                                    ? Colors.white.withOpacity(0.06)
+                                    : cs.surfaceContainerHighest.withOpacity(
+                                        0.5,
+                                      ),
+                              ),
+                              child: Icon(
+                                Icons.sync_rounded,
+                                size: 20,
+                                color: cs.onSurface.withOpacity(0.6),
+                              ),
+                            ),
+                          ),
+                        const SizedBox(width: 8),
+                        // Settings
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: isDark
+                                ? Colors.white.withOpacity(0.06)
+                                : cs.surfaceContainerHighest.withOpacity(0.5),
+                          ),
+                          child: IconButton(
+                            icon: Icon(
+                              Icons.settings_outlined,
+                              size: 22,
+                              color: cs.onSurface,
+                            ),
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const SettingsScreen(),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
 
-                          try {
-                            int count = await _smsService.scanInbox();
-                            if (context.mounted) {
-                              Provider.of<TransactionProvider>(
-                                context,
-                                listen: false,
-                              ).loadTransactions();
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('Scanned $count transactions'),
-                                  duration: const Duration(seconds: 2),
-                                ),
-                              );
-                            }
-                          } catch (e, stackTrace) {
-                            print('SMS Scan Error: $e');
-                            print('Stack trace: $stackTrace');
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Error scanning SMS: ${e.toString()}',
-                                  ),
-                                  duration: const Duration(seconds: 4),
-                                  action: SnackBarAction(
-                                    label: 'Details',
-                                    onPressed: () {
-                                      print('Full error: $e\n$stackTrace');
-                                    },
-                                  ),
-                                ),
-                              );
-                            }
-                          }
-                        },
-                        backgroundColor: Theme.of(
-                          context,
-                        ).colorScheme.primaryContainer,
-                        foregroundColor: Theme.of(
-                          context,
-                        ).colorScheme.onPrimaryContainer,
-                        child: const Icon(Icons.sync),
+                // ─── Balance Card ───
+                SliverToBoxAdapter(
+                  child: RepaintBoundary(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                      child: _buildBalanceCard(breakdown, cs, isDark),
+                    ),
+                  ),
+                ),
+
+                // ─── Summary Section ───
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+                    child: Text(
+                      'Overview',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: cs.onSurface.withOpacity(0.5),
+                      ),
+                    ),
+                  ),
+                ),
+
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 0, 0),
+                    child: SizedBox(
+                      height: 96,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          _buildSummaryChip(
+                            icon: Icons.coffee_rounded,
+                            label: 'Today',
+                            amount: _formatAmount(todayExpenses),
+                            color: cs.primary,
+                            isDark: isDark,
+                          ),
+                          const SizedBox(width: 10),
+                          _buildSummaryChip(
+                            icon: Icons.date_range_rounded,
+                            label: 'This Week',
+                            amount: _formatAmount(weekExpenses),
+                            color: cs.secondary,
+                            isDark: isDark,
+                          ),
+                          const SizedBox(width: 10),
+                          _buildSummaryChip(
+                            icon: Icons.calendar_today_rounded,
+                            label: 'This Month',
+                            amount: _formatAmount(thisMonthExpenses),
+                            color: cs.error,
+                            isDark: isDark,
+                          ),
+                          const SizedBox(width: 20),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
+                // ─── Quick Actions ───
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+                    child: Text(
+                      'Quick Actions',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: cs.onSurface.withOpacity(0.5),
+                      ),
+                    ),
+                  ),
+                ),
+
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                    child: Row(
+                      children: [
+                        _buildQuickActionCard(
+                          icon: Icons.bolt_rounded,
+                          label: 'Quick Expense',
+                          subtitle: 'Log in 2 taps',
+                          color: cs.primary,
+                          isDark: isDark,
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const QuickExpenseScreen(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        _buildQuickActionCard(
+                          icon: Icons.call_split_rounded,
+                          label: 'Split Bill',
+                          subtitle: 'Divide shared costs',
+                          color: cs.secondary,
+                          isDark: isDark,
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const SplitBillsScreen(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // ─── Smart Tools ───
+                SliverToBoxAdapter(child: _buildSmartTools()),
+                const SliverToBoxAdapter(child: SizedBox(height: 8)),
+
+                // ─── Explore Features ───
+                SliverToBoxAdapter(child: _buildExploreFeatures()),
+
+                // ─── Recent Transactions ───
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Recent',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: cs.onSurface.withOpacity(0.5),
+                          ),
+                        ),
+                        GestureDetector(
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const TransactionsScreen(),
+                            ),
+                          ),
+                          child: Text(
+                            'View All',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: cs.primary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                if (recentTransactions.isEmpty)
+                  SliverToBoxAdapter(
+                    child: EmptyStateWidget(
+                      icon: Icons.receipt_long_outlined,
+                      title: 'No transactions yet',
+                      subtitle:
+                          'Tap the sync button to scan your SMS\nor add a transaction manually',
+                      actionText: 'Scan Inbox',
+                      onAction: _syncSms,
+                    ),
+                  )
+                else
+                  SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) =>
+                          _buildTransactionItem(recentTransactions[index]),
+                      childCount: recentTransactions.length,
+                    ),
+                  ),
+
+                const SliverToBoxAdapter(child: SizedBox(height: 100)),
+              ],
+            ),
+          );
+        },
+      ),
+      // ─── FAB ───
+      floatingActionButton: FloatingActionButton(
+        heroTag: 'add',
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const AddTransactionScreen()),
+        ),
+        elevation: 2,
+        child: const Icon(Icons.add_rounded, size: 28),
+      ),
+    );
+  }
+
+  String _getGreeting() {
+    // Pure computation — no state mutation during build
+    final hour = DateTime.now().hour;
+    if (hour >= 5 && hour < 12) return 'Good Morning';
+    if (hour >= 12 && hour < 17) return 'Good Afternoon';
+    if (hour >= 17 && hour < 21) return 'Good Evening';
+    return 'Good Night';
+  }
+
+  // ─── Balance Card (like screenshot: Total Balance with green accent) ───
+  Widget _buildBalanceCard(
+    MonthlyBreakdown breakdown,
+    ColorScheme cs,
+    bool isDark,
+  ) {
+    final theme = Theme.of(context);
+    final netBalance = breakdown.total;
+    final percentChange = breakdown.income > 0
+        ? ((breakdown.income - breakdown.expenses) / breakdown.income * 100)
+        : 0.0;
+
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isDark
+              ? [const Color(0xFF1A2E1A), const Color(0xFF0D1F14)]
+              : [cs.primary.withOpacity(0.08), cs.primary.withOpacity(0.03)],
+        ),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: isDark
+              ? cs.primary.withOpacity(0.2)
+              : cs.primary.withOpacity(0.15),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Total Balance',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: cs.onSurface.withOpacity(0.6),
+                ),
+              ),
+              // Percentage badge
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: percentChange >= 0
+                      ? cs.primary.withOpacity(0.15)
+                      : cs.expense.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      percentChange >= 0
+                          ? Icons.trending_up_rounded
+                          : Icons.trending_down_rounded,
+                      size: 14,
+                      color: percentChange >= 0 ? cs.primary : cs.expense,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${percentChange >= 0 ? '+' : ''}${percentChange.toStringAsFixed(1)}%',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: percentChange >= 0 ? cs.primary : cs.expense,
                       ),
                     ),
                   ],
                 ),
               ),
             ],
-          );
-        },
+          ),
+          const SizedBox(height: 12),
+          Text(
+            _formatAmount(netBalance.abs()),
+            style: TextStyle(
+              fontSize: 36,
+              fontWeight: FontWeight.w800,
+              color: cs.onSurface,
+              letterSpacing: -1,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'MONTHLY LIMIT',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: cs.onSurface.withOpacity(0.4),
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _formatAmount(breakdown.income),
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: cs.onSurface.withOpacity(0.7),
+                    ),
+                  ),
+                ],
+              ),
+              GestureDetector(
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const CashFlowScreen()),
+                ),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cs.primary,
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Text(
+                    'View Details',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: cs.onPrimary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
+
+  // ─── Summary Chip (Today / This Week / This Month) ───
+  Widget _buildSummaryChip({
+    required IconData icon,
+    required String label,
+    required String amount,
+    required Color color,
+    required bool isDark,
+  }) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+
+    return Container(
+      width: 130,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? cs.surface : color.withOpacity(0.04),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withOpacity(0.05)
+              : color.withOpacity(0.08),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 20, color: color.withOpacity(0.7)),
+          const Spacer(),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+              color: cs.onSurface.withOpacity(0.45),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            amount,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: cs.onSurface,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ─── Quick Action Card ───
+  Widget _buildQuickActionCard({
+    required IconData icon,
+    required String label,
+    required String subtitle,
+    required Color color,
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+
+    return Expanded(
+      child: GestureDetector(
+        onTap: () {
+          HapticFeedback.lightImpact();
+          onTap();
+        },
+        child: Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: isDark ? cs.surface : color.withOpacity(0.05),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isDark
+                  ? Colors.white.withOpacity(0.06)
+                  : color.withOpacity(0.12),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(isDark ? 0.2 : 0.12),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(icon, color: color, size: 22),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                label,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: cs.onSurface.withOpacity(0.4),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ─── Smart Tools (AI-Powered) ───
+  Widget _buildSmartTools() {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 24),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Text(
+            'Insights',
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: cs.onSurface.withOpacity(0.5),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 90,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            itemCount: _smartToolItems.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            itemBuilder: (context, index) {
+              final tool = _smartToolItems[index];
+              return GestureDetector(
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => tool.screen),
+                  );
+                },
+                child: Container(
+                  width: 80,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? theme.colorScheme.surface
+                        : tool.color.withOpacity(0.06),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                    border: Border.all(
+                      color: isDark
+                          ? Colors.white.withOpacity(0.06)
+                          : tool.color.withOpacity(0.12),
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: tool.color.withOpacity(isDark ? 0.2 : 0.12),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(tool.icon, color: tool.color, size: 18),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        tool.label,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.onSurface,
+                          fontSize: 10,
+                        ),
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ─── Explore Features ───
+  Widget _buildExploreFeatures() {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Text(
+            'Explore',
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: cs.onSurface.withOpacity(0.5),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 90,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            itemCount: _exploreFeatureItems.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            itemBuilder: (context, index) {
+              final f = _exploreFeatureItems[index];
+              return GestureDetector(
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => f.screen),
+                  );
+                },
+                child: Container(
+                  width: 80,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? theme.colorScheme.surface
+                        : f.color.withOpacity(0.06),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                    border: Border.all(
+                      color: isDark
+                          ? Colors.white.withOpacity(0.06)
+                          : f.color.withOpacity(0.12),
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: f.color.withOpacity(isDark ? 0.2 : 0.12),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(f.icon, color: f.color, size: 18),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        f.label,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.onSurface,
+                          fontSize: 10,
+                        ),
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ─── Transaction Item (like Kotlin SimpleTransactionItem) ───
+  Widget _buildTransactionItem(Transaction t) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
+    final isIncome = t.type == TransactionType.income;
+    final color = _getTransactionColor(t.type, cs);
+    final prefix = isIncome ? '+' : '-';
+    final emoji = CategoryIcons.getIcon(t.category);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        children: [
+          ListItemCard(
+            leading: BrandIcon(
+              emoji: emoji,
+              backgroundColor: color.withOpacity(isDark ? 0.2 : 0.1),
+              size: 44,
+            ),
+            title: t.merchantName.isNotEmpty
+                ? t.merchantName
+                : (t.bankName ?? 'Unknown'),
+            subtitle:
+                '${DateFormat('MMM d, h:mm a').format(t.date)} • ${t.category}',
+            trailing: Text(
+              '$prefix${_formatAmount(t.amount)}',
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => TransactionDetailScreen(transaction: t),
+              ),
+            ),
+          ),
+          Divider(
+            height: 1,
+            indent: 60,
+            color: isDark
+                ? Colors.white.withOpacity(0.05)
+                : const Color(0xFFF0F0F0),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Color _getTransactionColor(TransactionType type, ColorScheme cs) {
+    switch (type) {
+      case TransactionType.income:
+        return cs.income;
+      case TransactionType.expense:
+        return cs.expense;
+      case TransactionType.credit:
+        return cs.credit;
+      case TransactionType.transfer:
+        return cs.transfer;
+      case TransactionType.investment:
+        return cs.investment;
+      default:
+        return cs.outline;
+    }
+  }
+}
+
+class _ToolItem {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final Widget screen;
+
+  const _ToolItem({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.screen,
+  });
 }
