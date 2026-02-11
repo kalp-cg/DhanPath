@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/account_model.dart';
 import '../services/database_helper.dart';
+import '../services/user_preferences_service.dart';
 
 class ManageAccountsScreen extends StatefulWidget {
   const ManageAccountsScreen({super.key});
@@ -38,12 +39,7 @@ class _ManageAccountsScreenState extends State<ManageAccountsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
-      appBar: AppBar(
-        title: const Text('Manage Accounts'),
-        backgroundColor: Colors.white,
-        elevation: 0,
-      ),
+      appBar: AppBar(title: const Text('Manage Accounts'), elevation: 0),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _accounts.isEmpty
@@ -66,9 +62,6 @@ class _ManageAccountsScreenState extends State<ManageAccountsScreen> {
                     onPressed: _addAccount,
                     icon: const Icon(Icons.add),
                     label: const Text('Add Account'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF1976D2),
-                    ),
                   ),
                 ],
               ),
@@ -82,10 +75,12 @@ class _ManageAccountsScreenState extends State<ManageAccountsScreen> {
                   margin: const EdgeInsets.only(bottom: 12),
                   child: ListTile(
                     leading: CircleAvatar(
-                      backgroundColor: const Color(0xFF1976D2).withOpacity(0.1),
-                      child: const Icon(
+                      backgroundColor: Theme.of(
+                        context,
+                      ).colorScheme.primary.withValues(alpha: 0.15),
+                      child: Icon(
                         Icons.account_balance,
-                        color: Color(0xFF1976D2),
+                        color: Theme.of(context).colorScheme.primary,
                       ),
                     ),
                     title: Text(
@@ -97,7 +92,7 @@ class _ManageAccountsScreenState extends State<ManageAccountsScreen> {
                     ),
                     trailing: account.currentBalance != null
                         ? Text(
-                            '₹${account.currentBalance!.toStringAsFixed(2)}',
+                            '${CurrencyHelper.symbol}${account.currentBalance!.toStringAsFixed(2)}',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 16,
@@ -113,7 +108,6 @@ class _ManageAccountsScreenState extends State<ManageAccountsScreen> {
             ),
       floatingActionButton: FloatingActionButton(
         onPressed: _addAccount,
-        backgroundColor: const Color(0xFF1976D2),
         child: const Icon(Icons.add),
       ),
     );
@@ -177,9 +171,9 @@ class _AddAccountDialogState extends State<AddAccountDialog> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _balanceController,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Current Balance (Optional)',
-                  prefixText: '₹',
+                  prefixText: CurrencyHelper.symbol,
                 ),
                 keyboardType: TextInputType.number,
               ),
@@ -208,9 +202,7 @@ class _AddAccountDialogState extends State<AddAccountDialog> {
               if (mounted) Navigator.pop(context);
             }
           },
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF1976D2),
-          ),
+          style: ElevatedButton.styleFrom(),
           child: const Text('Add'),
         ),
       ],
