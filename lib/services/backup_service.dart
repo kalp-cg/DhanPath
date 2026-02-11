@@ -29,7 +29,7 @@ class BackupService {
     // Share the backup file
     await Share.shareXFiles([
       XFile(backupPath),
-    ], text: 'PennyWise Database Backup');
+    ], text: 'DhanPath Database Backup');
   }
 
   Future<bool> restoreBackup() async {
