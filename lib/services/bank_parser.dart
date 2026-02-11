@@ -41,7 +41,7 @@ class ParsedTransaction {
   Transaction toTransaction() {
     return Transaction(
       amount: amount,
-      merchantName: merchant ?? "Unknown Merchant",
+      merchantName: _displayMerchantName(merchant, bankName, type),
       category: _getDefaultCategory(),
       type: type,
       date: DateTime.fromMillisecondsSinceEpoch(timestamp),
@@ -57,6 +57,32 @@ class ParsedTransaction {
       toAccount: toAccount,
       transactionHash: transactionHash ?? _generateTransactionHash(),
     );
+  }
+
+  /// Build a meaningful display name for the merchant
+  /// Falls back to type-based names instead of "Unknown Merchant"
+  String _displayMerchantName(
+    String? merchant,
+    String bankName,
+    TransactionType txnType,
+  ) {
+    if (merchant != null && merchant.isNotEmpty) return merchant;
+
+    // Contextual fallback based on transaction type
+    switch (txnType) {
+      case TransactionType.income:
+        return 'Income - $bankName';
+      case TransactionType.transfer:
+        return 'Transfer - $bankName';
+      case TransactionType.investment:
+        return 'Investment - $bankName';
+      case TransactionType.credit:
+        return 'Credit - $bankName';
+      case TransactionType.balance_update:
+        return 'Balance Update';
+      case TransactionType.expense:
+        return 'Payment - $bankName';
+    }
   }
 
   String _getDefaultCategory() {
@@ -91,6 +117,87 @@ abstract class BankParser {
   String getBankName();
   bool canHandle(String sender);
   ParsedTransaction? parse(String smsBody, String sender, int timestamp);
+
+  // Helper method to check if SMS should be ignored
+  bool shouldIgnoreSms(String smsBody) {
+    final lowerBody = smsBody.toLowerCase();
+
+    // Skip OTP messages
+    if (lowerBody.contains('otp') ||
+        lowerBody.contains('one time password') ||
+        lowerBody.contains('verification code')) {
+      return true;
+    }
+
+    // Skip recharge promotional messages (CRITICAL)
+    if (lowerBody.contains('recharge') &&
+        !lowerBody.contains('a/c') &&
+        !lowerBody.contains('account') &&
+        !lowerBody.contains('debited') &&
+        !lowerBody.contains('credited')) {
+      return true;
+    }
+
+    // Skip promotional messages
+    if (lowerBody.contains('offer') ||
+        lowerBody.contains('discount') ||
+        lowerBody.contains('cashback offer') ||
+        lowerBody.contains('win ') ||
+        lowerBody.contains('show that you care') ||
+        lowerBody.contains('enjoy special benefits') ||
+        lowerBody.contains('click here') ||
+        lowerBody.contains('tap here') ||
+        lowerBody.contains('download') ||
+        smsBody.contains('p.paytm.me') ||
+        smsBody.contains('bit.ly') ||
+        smsBody.contains('http://') ||
+        smsBody.contains('https://')) {
+      return true;
+    }
+
+    // Skip payment requests
+    if (lowerBody.contains('has requested') ||
+        lowerBody.contains('payment request') ||
+        lowerBody.contains('collect request') ||
+        lowerBody.contains('requesting payment') ||
+        lowerBody.contains('requests rs') ||
+        lowerBody.contains('ignore if already paid')) {
+      return true;
+    }
+
+    // Skip payment acknowledgments
+    if (lowerBody.contains('have received payment')) {
+      return true;
+    }
+
+    // Skip payment reminders
+    if (lowerBody.contains('is due') ||
+        lowerBody.contains('min amount due') ||
+        lowerBody.contains('minimum amount due') ||
+        lowerBody.contains('in arrears') ||
+        lowerBody.contains('is overdue') ||
+        lowerBody.contains('ignore if paid') ||
+        (lowerBody.contains('pls pay') && lowerBody.contains('min of'))) {
+      return true;
+    }
+
+    // Must contain transaction keywords
+    final hasTransactionKeyword =
+        lowerBody.contains('debited') ||
+        lowerBody.contains('credited') ||
+        lowerBody.contains('withdrawn') ||
+        lowerBody.contains('deposited') ||
+        lowerBody.contains('spent') ||
+        lowerBody.contains('received') ||
+        lowerBody.contains('transferred') ||
+        lowerBody.contains('paid');
+
+    if (!hasTransactionKeyword) {
+      return true;
+    }
+
+    return false; // Don't ignore - it's a valid transaction SMS
+  }
 
   // Check if sender matches any of the known patterns
   bool matchesSender(
@@ -232,7 +339,9 @@ abstract class BankParser {
     String? check(Match? match) {
       if (match != null) {
         final raw = match.group(1)!;
-        final cleaned = _cleanMerchantName(raw);
+        // Extract merchant from UPI VPA if present
+        final extracted = _extractMerchantFromUpiVpa(raw);
+        final cleaned = _cleanMerchantName(extracted);
         if (_isValidMerchantName(cleaned)) {
           return cleaned;
         }
@@ -263,6 +372,71 @@ abstract class BankParser {
     if (merchant != null) return merchant;
 
     return null;
+  }
+
+  /// Extracts merchant name from UPI VPA (Virtual Payment Address).
+  /// Examples:
+  /// - "paytmqr123@paytm" -> "Paytm"
+  /// - "merchant@ybl" -> "Merchant"
+  /// - "phonepe.12345@ybl" -> "PhonePe"
+  /// - "swiggy.order@paytm" -> "Swiggy"
+  /// - "Regular Merchant" -> "Regular Merchant"
+  String _extractMerchantFromUpiVpa(String merchant) {
+    if (!merchant.contains('@')) {
+      return merchant;
+    }
+
+    // Extract the part before @ (the UPI handle)
+    final upiHandle = merchant.split('@')[0].trim();
+
+    if (upiHandle.isEmpty) {
+      return merchant;
+    }
+
+    // Clean up common UPI prefixes/suffixes
+    String cleanedName = upiHandle;
+
+    // Remove common UPI QR suffixes (case insensitive)
+    final qrSuffixes = ['qr', 'merchant', 'pay', 'payment', 'store', 'shop'];
+    for (var suffix in qrSuffixes) {
+      if (cleanedName.toLowerCase().endsWith(suffix) &&
+          cleanedName.length > suffix.length) {
+        // Only remove if there's something before the suffix
+        final withoutSuffix = cleanedName.substring(
+          0,
+          cleanedName.length - suffix.length,
+        );
+        if (withoutSuffix.isNotEmpty &&
+            RegExp(r'[a-zA-Z]').hasMatch(withoutSuffix)) {
+          cleanedName = withoutSuffix;
+          break;
+        }
+      }
+    }
+
+    // Remove trailing numbers (like qr codes: paytmqr12345 -> paytm)
+    cleanedName = cleanedName.replaceAll(RegExp(r'\d+$'), '');
+
+    // Replace dots and underscores with spaces for better readability
+    cleanedName = cleanedName.replaceAll('.', ' ').replaceAll('_', ' ').trim();
+    // Collapse multiple spaces
+    cleanedName = cleanedName.replaceAll(RegExp(r'\s+'), ' ');
+
+    // If the cleaned name is too short or has no letters, return the original handle
+    if (cleanedName.length < 3 || !RegExp(r'[a-zA-Z]').hasMatch(cleanedName)) {
+      return upiHandle;
+    }
+
+    // Capitalize first letter of each word for better display
+    cleanedName = cleanedName
+        .split(' ')
+        .map((word) {
+          if (word.isEmpty) return word;
+          return word[0].toUpperCase() + word.substring(1).toLowerCase();
+        })
+        .join(' ');
+
+    return cleanedName;
   }
 
   // Determine transaction type
@@ -326,16 +500,26 @@ abstract class BankParser {
     return merchant; // Validation is done in extractMerchant/check
   }
 
-  // Merchant Name Validator (Ported from Kotlin)
+  // Merchant Name Validator (Ported from Kotlin — enhanced)
   bool _isValidMerchantName(String name) {
     if (name.length < 3) return false;
 
     // Reject pure numbers
     if (RegExp(r'^\d+$').hasMatch(name)) return false;
 
-    // Reject common invalid keywords
+    // Reject names containing @ (UPI IDs, not merchant names)
+    if (name.contains('@')) return false;
+
+    // Must contain at least one letter
+    if (!RegExp(r'[a-zA-Z]').hasMatch(name)) return false;
+
+    // Reject if starts with "UPI" followed by numbers (like UPI123, UPI 456)
+    if (RegExp(r'^UPI\s*\d', caseSensitive: false).hasMatch(name)) {
+      return false;
+    }
+
+    // Reject common invalid keywords (single words that are not merchant names)
     final invalid = {
-      'upi',
       'via',
       'through',
       'by',
@@ -353,8 +537,61 @@ abstract class BankParser {
       'transfer',
       'payment',
       'sent',
+      'upi',
+      'ref',
+      'reference',
+      'transaction',
+      'using',
+      'card',
+      'account',
+      'a c',
+      // Reject bank names — not useful as merchant names
+      'bank',
+      'hdfc',
+      'hdfc bank',
+      'sbi',
+      'state bank',
+      'icici',
+      'icici bank',
+      'axis',
+      'axis bank',
+      'kotak',
+      'kotak bank',
+      'yes bank',
+      'pnb',
+      'bob',
+      'canara',
+      'idbi',
+      'rbl',
+      'indusind',
+      'bandhan',
+      'federal',
+      'iob',
+      'union bank',
+      'boi',
+      'uco',
+      'credit card',
+      'debit card',
+      'savings',
+      'current',
     };
-    if (invalid.contains(name.toLowerCase())) return false;
+    if (invalid.contains(name.toLowerCase().trim())) return false;
+
+    // Reject names that are just "XXX Bank" / "Bank XXX"
+    final lower = name.toLowerCase().trim();
+    if (RegExp(
+          r'^[\w\s]*\bbank\b[\w\s]*$',
+          caseSensitive: false,
+        ).hasMatch(lower) &&
+        lower.split(' ').length <= 3) {
+      return false;
+    }
+
+    // Reject account number patterns (X1234, XX5678, etc.)
+    if (RegExp(r'^[xX*]+\d+$').hasMatch(name.replaceAll(' ', ''))) return false;
+
+    // Reject A/c patterns
+    if (RegExp(r'^a/?c\s', caseSensitive: false).hasMatch(name)) return false;
 
     return true;
   }
@@ -383,11 +620,17 @@ class HDFCBankParser extends BankParser {
 
   @override
   ParsedTransaction? parse(String smsBody, String sender, int timestamp) {
+    // Filter promotional/spam messages FIRST
+    if (shouldIgnoreSms(smsBody)) return null;
+
     final amount = extractAmount(smsBody);
     if (amount == null) return null;
 
-    // HDFC-specific merchant extraction
+    // HDFC-specific merchant extraction, validated through common filter
     String? merchant = _extractHDFCMerchant(smsBody);
+    if (merchant != null && !_isValidMerchantName(merchant)) {
+      merchant = null; // Reject invalid names from HDFC-specific patterns
+    }
     merchant ??= extractMerchant(smsBody);
 
     return ParsedTransaction(
@@ -406,15 +649,52 @@ class HDFCBankParser extends BankParser {
   }
 
   String? _extractHDFCMerchant(String smsBody) {
-    // Pattern: "To [MERCHANT] On" or "To [MERCHANT]\nOn"
+    // Pattern 1: "To [MERCHANT NAME]" followed by newline or end
+    // Handles: "To YADAV   KALPESHBHAI\nOn 08/02/26"
+    // This is the MOST SPECIFIC pattern for HDFC UPI sends, so check it FIRST
+    final toNamePattern = RegExp(
+      r'To\s+([A-Z][A-Za-z\s]+?)\s*\n',
+      caseSensitive: false,
+      multiLine: true,
+    );
+    var match = toNamePattern.firstMatch(smsBody);
+    if (match != null) {
+      final merchant = match
+          .group(1)!
+          .trim()
+          .replaceAll(RegExp(r'\s+'), ' '); // Collapse multiple spaces
+      if (merchant.isNotEmpty &&
+          merchant.length > 2 &&
+          !merchant.toLowerCase().contains('hdfc') &&
+          !merchant.toLowerCase().contains('bank')) {
+        return _cleanMerchantName(merchant);
+      }
+    }
+
+    // Pattern 2: "from VPA [name]@[provider]" for credit alerts
+    // Handles: "from VPA aryaunjha@okhdfcbank"
+    final vpaPattern = RegExp(
+      r'from\s+VPA\s+([a-z0-9\-\.]+)@',
+      caseSensitive: false,
+    );
+    match = vpaPattern.firstMatch(smsBody);
+    if (match != null) {
+      final vpaName = match.group(1)!;
+      // Clean up the VPA name (remove numbers, capitalize)
+      final cleaned = _extractMerchantFromUpiVpa('$vpaName@temp');
+      if (cleaned.isNotEmpty && cleaned.length > 2) {
+        return cleaned;
+      }
+    }
+
+    // Pattern 3: Original "To [MERCHANT] On" pattern (fallback)
     // SMS format: "Sent Rs.1000.00\nFrom HDFC Bank A/C *5410\nTo M S BLENDORA SERVICES PRI\nOn 31/01/26"
-    // Use multiLine and dotAll to handle newlines
     final toOnPattern = RegExp(
       r'To\s+(.+?)(?:\s+On\s+\d|\nOn\s+\d)',
       caseSensitive: false,
       multiLine: true,
     );
-    var match = toOnPattern.firstMatch(smsBody);
+    match = toOnPattern.firstMatch(smsBody);
     if (match != null) {
       final merchant = match
           .group(1)!
@@ -483,6 +763,9 @@ class ICICIBankParser extends BankParser {
 
   @override
   ParsedTransaction? parse(String smsBody, String sender, int timestamp) {
+    // Filter promotional/spam messages FIRST
+    if (shouldIgnoreSms(smsBody)) return null;
+
     final amount = extractAmount(smsBody);
     if (amount == null) return null;
 
@@ -520,6 +803,9 @@ class SBIBankParser extends BankParser {
 
   @override
   ParsedTransaction? parse(String smsBody, String sender, int timestamp) {
+    // Filter promotional/spam messages FIRST
+    if (shouldIgnoreSms(smsBody)) return null;
+
     final amount = extractAmount(smsBody);
     if (amount == null) return null;
 
@@ -557,6 +843,9 @@ class AxisBankParser extends BankParser {
 
   @override
   ParsedTransaction? parse(String smsBody, String sender, int timestamp) {
+    // Filter promotional/spam messages FIRST
+    if (shouldIgnoreSms(smsBody)) return null;
+
     final amount = extractAmount(smsBody);
     if (amount == null) return null;
 
@@ -594,6 +883,9 @@ class KotakBankParser extends BankParser {
 
   @override
   ParsedTransaction? parse(String smsBody, String sender, int timestamp) {
+    // Filter promotional/spam messages FIRST
+    if (shouldIgnoreSms(smsBody)) return null;
+
     final amount = extractAmount(smsBody);
     if (amount == null) return null;
 
@@ -636,6 +928,9 @@ class BOIBankParser extends BankParser {
 
     // BOI-specific merchant extraction
     String? merchant = _extractBOIMerchant(smsBody);
+    if (merchant != null && !_isValidMerchantName(merchant)) {
+      merchant = null;
+    }
     merchant ??= extractMerchant(smsBody);
 
     return ParsedTransaction(
@@ -1564,12 +1859,78 @@ class BankParserFactory {
     return false;
   }
 
+  /// Static version of spam filter for use in _genericParse
+  static bool _shouldIgnoreSmsStatic(String smsBody) {
+    final lowerBody = smsBody.toLowerCase();
+
+    // Skip OTP messages
+    if (lowerBody.contains('otp') ||
+        lowerBody.contains('one time password') ||
+        lowerBody.contains('verification code')) {
+      return true;
+    }
+
+    // Skip recharge promotional messages
+    if (lowerBody.contains('recharge') &&
+        !lowerBody.contains('a/c') &&
+        !lowerBody.contains('account') &&
+        !lowerBody.contains('debited') &&
+        !lowerBody.contains('credited')) {
+      return true;
+    }
+
+    // Skip promotional messages
+    if (lowerBody.contains('offer') ||
+        lowerBody.contains('discount') ||
+        lowerBody.contains('cashback offer') ||
+        lowerBody.contains('win ') ||
+        lowerBody.contains('show that you care') ||
+        lowerBody.contains('enjoy special benefits') ||
+        lowerBody.contains('click here') ||
+        lowerBody.contains('tap here') ||
+        lowerBody.contains('download') ||
+        smsBody.contains('p.paytm.me') ||
+        smsBody.contains('bit.ly') ||
+        smsBody.contains('http://') ||
+        smsBody.contains('https://')) {
+      return true;
+    }
+
+    // Skip payment requests
+    if (lowerBody.contains('has requested') ||
+        lowerBody.contains('payment request') ||
+        lowerBody.contains('collect request')) {
+      return true;
+    }
+
+    // Must contain transaction keywords
+    final hasTransactionKeyword =
+        lowerBody.contains('debited') ||
+        lowerBody.contains('credited') ||
+        lowerBody.contains('withdrawn') ||
+        lowerBody.contains('deposited') ||
+        lowerBody.contains('spent') ||
+        lowerBody.contains('received') ||
+        lowerBody.contains('transferred') ||
+        lowerBody.contains('paid') ||
+        lowerBody.contains('sent');
+
+    if (!hasTransactionKeyword) {
+      return true;
+    }
+
+    return false;
+  }
+
   static ParsedTransaction? _genericParse(
     String smsBody,
     String sender,
     int timestamp, {
     String? overrideBankName,
   }) {
+    // Filter promotional/spam messages using static spam check
+    if (_shouldIgnoreSmsStatic(smsBody)) return null;
+
     // Extract amount
     double? amount;
     for (var pattern in CompiledPatterns.amountPatterns) {
