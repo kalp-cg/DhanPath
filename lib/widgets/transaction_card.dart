@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/transaction_model.dart';
+import '../utils/category_icons.dart';
+import '../theme/app_theme.dart';
+import '../services/user_preferences_service.dart';
 
 class TransactionCard extends StatelessWidget {
   final Transaction transaction;
@@ -8,95 +11,85 @@ class TransactionCard extends StatelessWidget {
 
   const TransactionCard({super.key, required this.transaction, this.onTap});
 
-  Color _getBankColor() {
-    switch (transaction.bankName?.toLowerCase()) {
-      case 'hdfc bank':
-        return const Color(0xFF004B8D);
-      case 'icici bank':
-        return const Color(0xFFFF6B35);
-      case 'axis bank':
-        return const Color(0xFF8B1538);
-      case 'state bank of india':
-        return const Color(0xFF00695C);
-      case 'kotak bank':
-        return const Color(0xFF00739D);
+  Color _getTypeColor(ColorScheme cs) {
+    switch (transaction.type) {
+      case TransactionType.income:
+        return cs.income;
+      case TransactionType.expense:
+        return cs.expense;
+      case TransactionType.credit:
+        return cs.credit;
+      case TransactionType.transfer:
+        return cs.transfer;
+      case TransactionType.investment:
+        return cs.investment;
       default:
-        return const Color(0xFF1976D2);
+        return cs.outline;
     }
   }
 
-  String _getTransactionTypeIcon() {
+  IconData _getTypeIcon() {
     switch (transaction.type) {
       case TransactionType.income:
-        return '↓';
+        return Icons.arrow_downward_rounded;
       case TransactionType.expense:
-        return '↑';
+        return Icons.arrow_upward_rounded;
       case TransactionType.credit:
-        return '↔';
+        return Icons.credit_card_rounded;
       case TransactionType.transfer:
-        return '⇄';
+        return Icons.swap_horiz_rounded;
       case TransactionType.investment:
-        return '📈';
-      case TransactionType.balance_update:
-        return '⚖';
+        return Icons.show_chart_rounded;
       default:
-        return '●';
+        return Icons.circle;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
 
-    // Only income type should show as positive (green with +)
-    // Credit, expense, and other types are outflows (red with -)
     final isIncome = transaction.type == TransactionType.income;
-    final amountColor = isIncome
-        ? const Color(0xFF4CAF50)
-        : const Color(0xFFF44336);
+    final color = _getTypeColor(cs);
     final amountPrefix = isIncome ? '+' : '-';
+    final emoji = CategoryIcons.getIcon(transaction.category);
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      elevation: isDark ? 0 : 1,
-      color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+      elevation: 0,
+      color: theme.cardTheme.color,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: isDark
-            ? BorderSide(color: Colors.white.withOpacity(0.05))
-            : BorderSide.none,
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        side: BorderSide(
+          color: isDark
+              ? Colors.white.withOpacity(0.06)
+              : const Color(0xFFF0F0F0),
+        ),
       ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             children: [
-              // Bank Icon with type indicator
+              // Category icon with colored background
               Container(
-                width: 48,
-                height: 48,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  color: _getBankColor().withOpacity(0.1),
+                  color: color.withOpacity(isDark ? 0.2 : 0.1),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: _getBankColor().withOpacity(0.3),
-                    width: 1,
-                  ),
                 ),
-                child: transaction.isFromCard
-                    ? Icon(Icons.credit_card, color: _getBankColor(), size: 24)
-                    : Icon(
-                        Icons.account_balance_wallet_outlined,
-                        color: _getBankColor(),
-                        size: 24,
-                      ),
+                child: Center(
+                  child: Text(emoji, style: const TextStyle(fontSize: 22)),
+                ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 14),
 
-              // Transaction Details
+              // Title + subtitle
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -104,58 +97,27 @@ class TransactionCard extends StatelessWidget {
                     Text(
                       transaction.merchantName.isNotEmpty
                           ? transaction.merchantName
-                          : (transaction.bankName ?? 'Unknown Merchant'),
-                      style: TextStyle(
-                        fontSize: 14,
+                          : (transaction.bankName ?? 'Unknown'),
+                      style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
-                        color: theme.textTheme.bodyLarge?.color,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     Row(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _getBankColor().withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
+                        Icon(_getTypeIcon(), size: 12, color: color),
+                        const SizedBox(width: 4),
+                        Flexible(
                           child: Text(
-                            transaction.category,
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: _getBankColor(),
-                              fontWeight: FontWeight.w600,
-                            ),
+                            '${DateFormat('MMM d').format(transaction.date)} • ${transaction.category}',
+                            style: theme.textTheme.bodySmall,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        if (transaction.bankName != null) ...[
-                          const SizedBox(width: 6),
-                          Text(
-                            '• ${transaction.bankName!}',
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: theme.textTheme.bodySmall?.color,
-                              fontWeight: FontWeight.w400,
-                            ),
-                          ),
-                        ],
                       ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      DateFormat('MMM d, h:mm a').format(transaction.date),
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: theme.textTheme.bodySmall?.color?.withOpacity(
-                          0.7,
-                        ),
-                      ),
                     ),
                   ],
                 ),
@@ -163,11 +125,10 @@ class TransactionCard extends StatelessWidget {
 
               // Amount
               Text(
-                '$amountPrefix₹${transaction.amount.toStringAsFixed(2)}',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: amountColor,
+                '$amountPrefix${CurrencyHelper.symbol}${_formatAmount(transaction.amount)}',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: color,
                 ),
               ),
             ],
@@ -175,5 +136,12 @@ class TransactionCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  String _formatAmount(double amount) {
+    if (amount >= 100000) return '${(amount / 100000).toStringAsFixed(1)}L';
+    if (amount >= 1000)
+      return NumberFormat('#,##,###').format(amount.round()).toString();
+    return amount.toStringAsFixed(amount == amount.roundToDouble() ? 0 : 2);
   }
 }
