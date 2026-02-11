@@ -14,7 +14,16 @@ class CompiledPatterns {
     caseSensitive: false,
   );
   static final amountRupee = RegExp(r'₹\s*([0-9,]+(?:\.[0-9]{1,2})?)');
-  static final amountPatterns = [amountRs, amountINR, amountRupee];
+  static final amountDebitedBy = RegExp(
+    r'debited\s+by\s+([0-9,]+(?:\.[0-9]{1,2})?)',
+    caseSensitive: false,
+  );
+  static final amountPatterns = [
+    amountRs,
+    amountINR,
+    amountRupee,
+    amountDebitedBy,
+  ];
 
   // =====================================
   // REFERENCE PATTERNS
@@ -32,13 +41,14 @@ class CompiledPatterns {
     r'Ref\s+No\.?\s+([A-Z0-9]+)',
     caseSensitive: false,
   );
-  static final refPatterns = [refGeneric, refUPI, refNumber, refNo];
+  static final refRefno = RegExp(r'Refno\s+([A-Z0-9]+)', caseSensitive: false);
+  static final refPatterns = [refGeneric, refUPI, refNumber, refNo, refRefno];
 
   // =====================================
   // ACCOUNT PATTERNS
   // =====================================
   static final accountWithMask = RegExp(
-    r'(?:A/c|Account|Acct)(?:\s+No)?\.?\s+(?:XX+|\*+)?(\d{3,4})',
+    r'(?:A/c|Account|Acct)(?:\s+No)?(?:\s+ending)?\.?\s+(?:XX+|\*+)?(\d{3,4})',
     caseSensitive: false,
   );
   static final cardWithMask = RegExp(
@@ -71,16 +81,17 @@ class CompiledPatterns {
   // =====================================
   // MERCHANT PATTERNS (Generic)
   // =====================================
+  // Updated patterns to catch UPI VPAs better
   static final merchantTo = RegExp(
-    r'(?:credited\s+to|paid\s+to|sent\s+to|transferred\s+to)\s+([A-Za-z\s]+?)(?:\s+via|\s+on|\s+Ref|\s+UPI|\.)',
+    r'to\s+([^(\n]+?)(?:\s+\(UPI|\s+on\s+\d{2}|\.\s+Ref|\.\s*$)',
     caseSensitive: false,
   );
   static final merchantFrom = RegExp(
-    r'(?:from|by)\s+([A-Za-z\s]+?)(?:\s+on|\s+Ref|\s+UPI|\.)',
+    r'from\s+([^(\n]+?)(?:\s+\(UPI|\s+on\s+\d{2})',
     caseSensitive: false,
   );
   static final merchantAt = RegExp(
-    r'\bat\s+([A-Za-z0-9\s&\-\.]+?)(?:\s+on|\s+Ref|\.)',
+    r'at\s+([^\.\n]+?)(?:\s+on|\s+Ref)',
     caseSensitive: false,
   );
   static final merchantVPA = RegExp(r'VPA\s+([^@\s]+)@', caseSensitive: false);
@@ -88,12 +99,18 @@ class CompiledPatterns {
     r'VPA\s+[^@]+@[^\s]+\s*\(([^)]+)\)',
     caseSensitive: false,
   );
+  static final merchantTrfTo = RegExp(
+    r'trf\s+to\s+([A-Za-z\s]+?)(?:\s+Ref|\s+UPI|\.|$|\s+Refno)',
+    caseSensitive: false,
+  );
+
   static final merchantPatterns = [
     merchantTo,
     merchantFrom,
     merchantAt,
     merchantVPA,
     merchantVPAWithName,
+    merchantTrfTo,
   ];
 
   // =====================================
@@ -123,6 +140,20 @@ class CompiledPatterns {
   );
   static final hdfcDebitFor = RegExp(
     r'debited\s+for\s+([^\.]+?)\s+on\s+\d{2}',
+    caseSensitive: false,
+  );
+
+  // VPA patterns ported from Kotlin
+  static final hdfcFromVpa = RegExp(
+    r'from\s+VPA\s*([^@\s]+)@[^\s]+\s*\(UPI\s+\d+\)',
+    caseSensitive: false,
+  );
+  static final hdfcVpaWithName = RegExp(
+    r'VPA\s+[^@\s]+@[^\s]+\s*\(([^)]+)\)',
+    caseSensitive: false,
+  );
+  static final hdfcVpaPattern = RegExp(
+    r'VPA\s+([^@\s]+)@',
     caseSensitive: false,
   );
 
@@ -383,7 +414,7 @@ class CompiledPatterns {
     caseSensitive: false,
   );
   static final skipPromo = RegExp(
-    r'offer|discount|cashback\s+offer|win\s+',
+    r'offer|discount|cashback\s+offer|win\s+|click\s+link|click\s+here|tap\s+here|show\s+that\s+you\s+care|enjoy\s+special\s+benefits|download|p\.paytm\.me|bit\.ly|http|https',
     caseSensitive: false,
   );
   static final skipMandate = RegExp(
