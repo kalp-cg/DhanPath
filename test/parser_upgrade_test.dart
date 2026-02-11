@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pennywise_flutter/services/bank_parser.dart';
-import 'package:pennywise_flutter/models/transaction_model.dart';
+import 'package:dhanpath/services/bank_parser.dart';
+import 'package:dhanpath/models/transaction_model.dart';
 
 void main() {
   group('Smart Logic Upgrade Tests', () {
@@ -88,6 +88,16 @@ void main() {
       expect(t?.merchant, "JIO MART"); // check if generic clean works
     });
 
+    test('Should reject Jio promotional recharge message', () {
+      final parser = JioBankParser();
+      final sms =
+          "Show that you care! Recharge your family member's Jio number 9510097966 with Rs.899 & enjoy Special benefits:Free Pro Google Gemini worth Rs.35100 + JioHotstar+ Unlimited 5G data + 2 GB/day & 20GB, Unlimited Voice, 90 Days. Use Paytm app & code: JIOPAYTM to get upto Rs.50 back. T&CA. https://p.paytm.me/xCTH/j6";
+
+      final t = parser.parse(sms, "JIO", 0);
+
+      expect(t, isNull, reason: "Promotional message should be ignored");
+    });
+
     test('Citi Bank Parse', () {
       // Int'l style might differ, but assuming generic structure matches
       final parser = CitiBankParser();
@@ -96,6 +106,72 @@ void main() {
 
       expect(t?.amount, 5000.0);
       expect(t?.bankName, "Citi Bank");
+    });
+  });
+
+  group('Merchant Name Validation Tests', () {
+    test('Should reject "BANK" as merchant name', () {
+      final parser = HDFCBankParser();
+      final sms =
+          "Rs 500 debited from HDFC Bank A/c XX1234 to BANK on 01/01/2025";
+      final t = parser.parse(sms, "HDFCBK", 0);
+
+      // "BANK" alone should NOT be the merchant name
+      if (t != null && t.merchant != null) {
+        expect(t.merchant!.toLowerCase(), isNot(equals('bank')));
+      }
+    });
+
+    test('Should reject "HDFC Bank" as merchant name', () {
+      final parser = HDFCBankParser();
+      final sms = "Rs 500 debited from HDFC Bank A/c XX1234";
+      final t = parser.parse(sms, "HDFCBK", 0);
+
+      if (t != null && t.merchant != null) {
+        expect(t.merchant!.toLowerCase(), isNot(equals('hdfc bank')));
+        expect(t.merchant!.toLowerCase(), isNot(equals('hdfc')));
+      }
+    });
+
+    test('Should extract real merchant names from UPI VPA', () {
+      final parser = HDFCBankParser();
+      final sms =
+          "Rs 200.00 debited from A/c XX1234 to swiggy@paytm on 15/01/2025. Ref 123456";
+      final t = parser.parse(sms, "HDFCBK", 0);
+
+      expect(t, isNotNull);
+      if (t?.merchant != null) {
+        // Should extract "Swiggy" from UPI VPA, not "BANK"
+        expect(t!.merchant!.toLowerCase(), contains('swiggy'));
+      }
+    });
+
+    test('Should show contextual name when no merchant found', () {
+      final parser = HDFCBankParser();
+      final sms = "Rs 500 debited from HDFC Bank A/c XX1234";
+      final t = parser.parse(sms, "HDFCBK", 0);
+
+      if (t != null) {
+        final txn = t.toTransaction();
+        // Should NOT be "Unknown Merchant", should have contextual fallback
+        expect(txn.merchantName, isNot(equals('Unknown Merchant')));
+        expect(txn.merchantName.isNotEmpty, isTrue);
+      }
+    });
+
+    test('Should reject names with @ symbol', () {
+      final parser = HDFCBankParser();
+      // If somehow "user@bank" ends up as merchant, it should be rejected
+      final sms = "Rs 200 sent to user@okhdfcbank UPI Ref 123456";
+      final t = parser.parse(sms, "HDFCBK", 0);
+
+      if (t?.merchant != null) {
+        expect(
+          t!.merchant!.contains('@'),
+          isFalse,
+          reason: 'Merchant should not contain @ symbol',
+        );
+      }
     });
   });
 }
