@@ -28,7 +28,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 13, // Final bump to fix schema for all scenarios
+      version: 17, // Fix unrecognized_sms schema
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -66,17 +66,9 @@ class DatabaseHelper {
       currency TEXT DEFAULT 'INR',
       from_account TEXT,
       to_account TEXT,
-      transaction_hash TEXT UNIQUE
+      transaction_hash TEXT
     )
     ''');
-
-    // Index for faster queries
-    await db.execute(
-      'CREATE INDEX idx_transactions_date ON transactions(date)',
-    );
-    await db.execute(
-      'CREATE INDEX idx_transactions_hash ON transactions(transaction_hash)',
-    );
 
     // Holdings table removed for parity with Kotlin app
 
@@ -172,11 +164,277 @@ class DatabaseHelper {
       sender TEXT NOT NULL,
       body TEXT NOT NULL,
       reason TEXT,
-      received_at TEXT NOT NULL,
+      received_at TEXT NOT NULL DEFAULT '',
       is_processed INTEGER DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT ''
+    )
+    ''');
+
+    // IPO Mandates table
+    await db.execute('''
+    CREATE TABLE ipo_mandates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      company_name TEXT NOT NULL,
+      amount REAL NOT NULL,
+      status TEXT NOT NULL,
+      applied_date TEXT NOT NULL,
+      revoked_date TEXT,
+      account_number TEXT,
+      upi_id TEXT,
+      bank_name TEXT NOT NULL,
+      sms_body TEXT UNIQUE,
+      is_deleted INTEGER DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+    ''');
+
+    await db.execute('CREATE INDEX idx_ipo_status ON ipo_mandates(status)');
+    await db.execute('CREATE INDEX idx_ipo_date ON ipo_mandates(applied_date)');
+
+    // Bill Reminders table
+    await db.execute('''
+    CREATE TABLE bill_reminders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      bill_name TEXT NOT NULL,
+      category TEXT NOT NULL,
+      amount REAL NOT NULL,
+      frequency TEXT NOT NULL,
+      day_of_month INTEGER NOT NULL,
+      next_due_date TEXT,
+      last_paid_date TEXT,
+      status TEXT NOT NULL,
+      notes TEXT,
+      is_active INTEGER DEFAULT 1,
+      auto_detected INTEGER DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+    ''');
+    await db.execute('CREATE INDEX idx_bill_status ON bill_reminders(status)');
+    await db.execute(
+      'CREATE INDEX idx_bill_due ON bill_reminders(next_due_date)',
+    );
+
+    // EMI table
+    await db.execute('''
+    CREATE TABLE emis (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      lender_name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      principal_amount REAL NOT NULL,
+      emi_amount REAL NOT NULL,
+      interest_rate REAL NOT NULL,
+      tenure_months INTEGER NOT NULL,
+      paid_months INTEGER DEFAULT 0,
+      start_date TEXT NOT NULL,
+      end_date TEXT,
+      account_number TEXT,
+      current_outstanding REAL,
+      is_active INTEGER DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+    ''');
+    await db.execute('CREATE INDEX idx_emi_active ON emis(is_active)');
+
+    // Expense Tags table
+    await db.execute('''
+    CREATE TABLE expense_tags (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      color TEXT NOT NULL,
+      icon TEXT,
+      is_tax_deductible INTEGER DEFAULT 0,
+      is_business_expense INTEGER DEFAULT 0,
       created_at TEXT NOT NULL
     )
     ''');
+
+    // Transaction Tags junction table
+    await db.execute('''
+    CREATE TABLE transaction_tags (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      transaction_id INTEGER NOT NULL,
+      tag_id INTEGER NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (transaction_id) REFERENCES transactions(id) ON DELETE CASCADE,
+      FOREIGN KEY (tag_id) REFERENCES expense_tags(id) ON DELETE CASCADE,
+      UNIQUE(transaction_id, tag_id)
+    )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_transaction_tags ON transaction_tags(transaction_id)',
+    );
+
+    // Add receipt_path column to transactions
+    await db.execute('ALTER TABLE transactions ADD COLUMN receipt_path TEXT');
+
+    // Split Bills table
+    await db.execute('''
+    CREATE TABLE split_bills (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      bill_name TEXT NOT NULL,
+      total_amount REAL NOT NULL,
+      transaction_id INTEGER NOT NULL,
+      bill_date TEXT NOT NULL,
+      notes TEXT,
+      is_paid_by_me INTEGER DEFAULT 1,
+      status TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (transaction_id) REFERENCES transactions(id) ON DELETE CASCADE
+    )
+    ''');
+
+    // Split Persons table
+    await db.execute('''
+    CREATE TABLE split_persons (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      split_bill_id INTEGER NOT NULL,
+      person_name TEXT NOT NULL,
+      share_amount REAL NOT NULL,
+      is_paid INTEGER DEFAULT 0,
+      paid_date TEXT,
+      payment_method TEXT,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (split_bill_id) REFERENCES split_bills(id) ON DELETE CASCADE
+    )
+    ''');
+    await db.execute('CREATE INDEX idx_split_status ON split_bills(status)');
+
+    // Savings Goals table
+    await db.execute('''
+    CREATE TABLE savings_goals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      goal_name TEXT NOT NULL,
+      target_amount REAL NOT NULL,
+      current_amount REAL DEFAULT 0,
+      monthly_contribution REAL DEFAULT 0,
+      target_date TEXT NOT NULL,
+      start_date TEXT NOT NULL,
+      description TEXT,
+      icon TEXT,
+      color TEXT DEFAULT 'FF4CAF50',
+      status TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+    ''');
+    await db.execute('CREATE INDEX idx_goal_status ON savings_goals(status)');
+
+    // Assets table
+    await db.execute('''
+    CREATE TABLE assets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      current_value REAL NOT NULL,
+      valuation_date TEXT NOT NULL,
+      notes TEXT,
+      is_active INTEGER DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+    ''');
+
+    // Liabilities table
+    await db.execute('''
+    CREATE TABLE liabilities (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      current_balance REAL NOT NULL,
+      balance_date TEXT NOT NULL,
+      notes TEXT,
+      is_active INTEGER DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+    ''');
+
+    // Net Worth Snapshots table
+    await db.execute('''
+    CREATE TABLE net_worth_snapshots (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      snapshot_date TEXT NOT NULL UNIQUE,
+      total_assets REAL NOT NULL,
+      total_liabilities REAL NOT NULL,
+      net_worth REAL NOT NULL,
+      created_at TEXT NOT NULL
+    )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_networth_date ON net_worth_snapshots(snapshot_date)',
+    );
+
+    // Credit Cards table
+    await db.execute('''
+    CREATE TABLE credit_cards (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      card_name TEXT NOT NULL,
+      bank_name TEXT NOT NULL,
+      last_4_digits TEXT NOT NULL,
+      card_type TEXT NOT NULL,
+      credit_limit REAL NOT NULL,
+      current_balance REAL DEFAULT 0,
+      statement_date TEXT,
+      due_date TEXT,
+      minimum_due REAL,
+      reward_points REAL,
+      is_active INTEGER DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+    ''');
+    await db.execute('CREATE INDEX idx_card_active ON credit_cards(is_active)');
+    await db.execute('CREATE INDEX idx_card_due ON credit_cards(due_date)');
+
+    // Income table
+    await db.execute('''
+    CREATE TABLE income (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      amount REAL NOT NULL,
+      source TEXT NOT NULL,
+      category TEXT NOT NULL,
+      date TEXT NOT NULL,
+      description TEXT,
+      sms_body TEXT,
+      bank_name TEXT,
+      account_number TEXT,
+      reference TEXT,
+      is_recurring INTEGER DEFAULT 0,
+      recurring_frequency TEXT,
+      next_expected_date TEXT,
+      currency TEXT DEFAULT 'INR',
+      is_deleted INTEGER DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+    ''');
+    await db.execute('CREATE INDEX idx_income_date ON income(date)');
+    await db.execute('CREATE INDEX idx_income_category ON income(category)');
+
+    // Receipts table
+    await db.execute('''
+    CREATE TABLE receipts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      image_path TEXT NOT NULL,
+      amount REAL,
+      merchant_name TEXT,
+      receipt_date TEXT,
+      extracted_text TEXT,
+      category TEXT,
+      linked_transaction_id INTEGER,
+      is_processed INTEGER DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (linked_transaction_id) REFERENCES transactions(id) ON DELETE SET NULL
+    )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_receipt_processed ON receipts(is_processed)',
+    );
   }
 
   Future _upgradeDB(Database db, int oldVersion, int newVersion) async {
@@ -465,59 +723,418 @@ class DatabaseHelper {
       }
     }
 
+    if (oldVersion < 11) {
+      // Add missing indexes from version 10
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_budgets_month ON budgets(month)',
+      );
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_budgets_category ON budgets(category)',
+      );
+    }
+
+    if (oldVersion < 12) {
+      // Add IPO Mandates table
+      await db.execute('''
+      CREATE TABLE IF NOT EXISTS ipo_mandates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        company_name TEXT NOT NULL,
+        amount REAL NOT NULL,
+        status TEXT NOT NULL,
+        applied_date TEXT NOT NULL,
+        revoked_date TEXT,
+        account_number TEXT,
+        upi_id TEXT,
+        bank_name TEXT NOT NULL,
+        sms_body TEXT UNIQUE,
+        is_deleted INTEGER DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+      ''');
+
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_ipo_status ON ipo_mandates(status)',
+      );
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_ipo_date ON ipo_mandates(applied_date)',
+      );
+    }
+
     if (oldVersion < 13) {
-      // Re-run column additions for users who might be stuck on v10/11 with missing columns
-      // due to previous migration failures or development iterations.
-      final columnsToAdd = [
-        'reference TEXT',
-        'balance REAL',
-        'credit_limit REAL',
-        'is_from_card INTEGER DEFAULT 0',
-        'currency TEXT DEFAULT \'INR\'',
-        'from_account TEXT',
-        'to_account TEXT',
-        'transaction_hash TEXT',
-      ];
+      // Clean bad IPO data from overly broad parser
+      // Delete Amazon Pay, applno entries, and other subscriptions wrongly marked as IPOs
+      await db.delete(
+        'ipo_mandates',
+        where: '''
+          company_name LIKE ? 
+          OR company_name LIKE ? 
+          OR company_name LIKE ?
+          OR company_name LIKE ?
+          OR company_name LIKE ?
+        ''',
+        whereArgs: [
+          '%Amazon Pay%',
+          'applno%',
+          'aplno%',
+          '%subscription%',
+          'application for%',
+        ],
+      );
 
-      for (var colDef in columnsToAdd) {
-        try {
-          // Extract column name to check/log (simple split)
-          final colName = colDef.split(' ')[0];
-          await db.execute('ALTER TABLE transactions ADD COLUMN $colDef');
-          print('Successfully added missing column: $colName');
-        } catch (e) {
-          // Ignore if exists, but log it
-          // print('Column $colDef might already exist or error: $e');
-        }
-      }
+      print('🧹 Cleaned up bad IPO mandate data from database');
+    }
 
-      // Also check for unrecognized_sms columns (received_at, reason, is_processed) which might be missing
-      final unrecognizedColsToAdd = [
-        'reason TEXT',
-        'received_at TEXT DEFAULT \'2024-01-01T00:00:00Z\'', // Add default to avoid null issues on existing rows
-        'is_processed INTEGER DEFAULT 0',
-      ];
+    if (oldVersion < 14) {
+      // Add new feature tables
+      print(
+        '📦 Adding new feature tables (bills, EMIs, tags, splits, goals, net worth)...',
+      );
 
-      for (var colDef in unrecognizedColsToAdd) {
-        try {
-          final colName = colDef.split(' ')[0];
-          await db.execute('ALTER TABLE unrecognized_sms ADD COLUMN $colDef');
-          print(
-            'Successfully added missing column to unrecognized_sms: $colName',
-          );
-        } catch (e) {
-          // Ignore if exists
-        }
-      }
+      // Bill Reminders
+      await db.execute('''
+      CREATE TABLE IF NOT EXISTS bill_reminders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        bill_name TEXT NOT NULL,
+        category TEXT NOT NULL,
+        amount REAL NOT NULL,
+        frequency TEXT NOT NULL,
+        day_of_month INTEGER NOT NULL,
+        next_due_date TEXT,
+        last_paid_date TEXT,
+        status TEXT NOT NULL,
+        notes TEXT,
+        is_active INTEGER DEFAULT 1,
+        auto_detected INTEGER DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+      ''');
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_bill_status ON bill_reminders(status)',
+      );
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_bill_due ON bill_reminders(next_due_date)',
+      );
 
-      // Force UNIQUE constraint via index for deduplication
+      // EMIs
+      await db.execute('''
+      CREATE TABLE IF NOT EXISTS emis (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        lender_name TEXT NOT NULL,
+        type TEXT NOT NULL,
+        principal_amount REAL NOT NULL,
+        emi_amount REAL NOT NULL,
+        interest_rate REAL NOT NULL,
+        tenure_months INTEGER NOT NULL,
+        paid_months INTEGER DEFAULT 0,
+        start_date TEXT NOT NULL,
+        end_date TEXT,
+        account_number TEXT,
+        current_outstanding REAL,
+        is_active INTEGER DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+      ''');
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_emi_active ON emis(is_active)',
+      );
+
+      // Expense Tags
+      await db.execute('''
+      CREATE TABLE IF NOT EXISTS expense_tags (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        color TEXT NOT NULL,
+        icon TEXT,
+        is_tax_deductible INTEGER DEFAULT 0,
+        is_business_expense INTEGER DEFAULT 0,
+        created_at TEXT NOT NULL
+      )
+      ''');
+
+      // Transaction Tags
+      await db.execute('''
+      CREATE TABLE IF NOT EXISTS transaction_tags (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        transaction_id INTEGER NOT NULL,
+        tag_id INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (transaction_id) REFERENCES transactions(id) ON DELETE CASCADE,
+        FOREIGN KEY (tag_id) REFERENCES expense_tags(id) ON DELETE CASCADE,
+        UNIQUE(transaction_id, tag_id)
+      )
+      ''');
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_transaction_tags ON transaction_tags(transaction_id)',
+      );
+
+      // Add receipt_path to transactions
       try {
         await db.execute(
-          'CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_unique_hash ON transactions(transaction_hash)',
+          'ALTER TABLE transactions ADD COLUMN receipt_path TEXT',
         );
-        print('Created unique index on transaction_hash');
       } catch (e) {
-        print('Error creating unique index: $e');
+        print('receipt_path column may already exist: $e');
+      }
+
+      // Split Bills
+      await db.execute('''
+      CREATE TABLE IF NOT EXISTS split_bills (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        bill_name TEXT NOT NULL,
+        total_amount REAL NOT NULL,
+        transaction_id INTEGER NOT NULL,
+        bill_date TEXT NOT NULL,
+        notes TEXT,
+        is_paid_by_me INTEGER DEFAULT 1,
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (transaction_id) REFERENCES transactions(id) ON DELETE CASCADE
+      )
+      ''');
+
+      await db.execute('''
+      CREATE TABLE IF NOT EXISTS split_persons (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        split_bill_id INTEGER NOT NULL,
+        person_name TEXT NOT NULL,
+        share_amount REAL NOT NULL,
+        is_paid INTEGER DEFAULT 0,
+        paid_date TEXT,
+        payment_method TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (split_bill_id) REFERENCES split_bills(id) ON DELETE CASCADE
+      )
+      ''');
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_split_status ON split_bills(status)',
+      );
+
+      // Savings Goals
+      await db.execute('''
+      CREATE TABLE IF NOT EXISTS savings_goals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        goal_name TEXT NOT NULL,
+        target_amount REAL NOT NULL,
+        current_amount REAL DEFAULT 0,
+        monthly_contribution REAL DEFAULT 0,
+        target_date TEXT NOT NULL,
+        start_date TEXT NOT NULL,
+        description TEXT,
+        icon TEXT,
+        color TEXT DEFAULT 'FF4CAF50',
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+      ''');
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_goal_status ON savings_goals(status)',
+      );
+
+      // Assets
+      await db.execute('''
+      CREATE TABLE IF NOT EXISTS assets (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL,
+        current_value REAL NOT NULL,
+        valuation_date TEXT NOT NULL,
+        notes TEXT,
+        is_active INTEGER DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+      ''');
+
+      // Liabilities
+      await db.execute('''
+      CREATE TABLE IF NOT EXISTS liabilities (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL,
+        current_balance REAL NOT NULL,
+        balance_date TEXT NOT NULL,
+        notes TEXT,
+        is_active INTEGER DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+      ''');
+
+      // Net Worth Snapshots
+      await db.execute('''
+      CREATE TABLE IF NOT EXISTS net_worth_snapshots (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        snapshot_date TEXT NOT NULL UNIQUE,
+        total_assets REAL NOT NULL,
+        total_liabilities REAL NOT NULL,
+        net_worth REAL NOT NULL,
+        created_at TEXT NOT NULL
+      )
+      ''');
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_networth_date ON net_worth_snapshots(snapshot_date)',
+      );
+
+      // Add default tags
+      final now = DateTime.now().toIso8601String();
+      await db.insert('expense_tags', {
+        'name': 'Tax Deductible',
+        'color': 'FF4CAF50',
+        'icon': '📋',
+        'is_tax_deductible': 1,
+        'is_business_expense': 0,
+        'created_at': now,
+      });
+      await db.insert('expense_tags', {
+        'name': 'Business',
+        'color': 'FF2196F3',
+        'icon': '💼',
+        'is_tax_deductible': 0,
+        'is_business_expense': 1,
+        'created_at': now,
+      });
+      await db.insert('expense_tags', {
+        'name': 'Personal',
+        'color': 'FFFF9800',
+        'icon': '👤',
+        'is_tax_deductible': 0,
+        'is_business_expense': 0,
+        'created_at': now,
+      });
+
+      print('✅ New feature tables added successfully');
+    }
+
+    if (oldVersion < 15) {
+      // Nuclear fix: drop and recreate unrecognized_sms with correct schema
+      // This is safe because unrecognized SMS data is non-critical and regenerated on next scan
+      print('🔧 Recreating unrecognized_sms with correct schema...');
+      try {
+        await db.execute('DROP TABLE IF EXISTS unrecognized_sms');
+        await db.execute('''
+        CREATE TABLE unrecognized_sms (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          sender TEXT NOT NULL,
+          body TEXT NOT NULL,
+          reason TEXT,
+          received_at TEXT NOT NULL DEFAULT '',
+          is_processed INTEGER DEFAULT 0,
+          created_at TEXT NOT NULL DEFAULT ''
+        )
+        ''');
+        print('✅ unrecognized_sms table recreated successfully');
+      } catch (e) {
+        print('⚠️ unrecognized_sms recreation error: $e');
+      }
+    }
+
+    // Version 16: Add Credit Cards, Income, and Receipts tables
+    if (oldVersion < 16) {
+      print('🔧 Adding Credit Cards, Income, and Receipts tables...');
+
+      // Credit Cards table
+      await db.execute('''
+      CREATE TABLE IF NOT EXISTS credit_cards (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        card_name TEXT NOT NULL,
+        bank_name TEXT NOT NULL,
+        last_4_digits TEXT NOT NULL,
+        card_type TEXT NOT NULL,
+        credit_limit REAL NOT NULL,
+        current_balance REAL DEFAULT 0,
+        statement_date TEXT,
+        due_date TEXT,
+        minimum_due REAL,
+        reward_points REAL,
+        is_active INTEGER DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+      ''');
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_card_active ON credit_cards(is_active)',
+      );
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_card_due ON credit_cards(due_date)',
+      );
+
+      // Income table
+      await db.execute('''
+      CREATE TABLE IF NOT EXISTS income (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        amount REAL NOT NULL,
+        source TEXT NOT NULL,
+        category TEXT NOT NULL,
+        date TEXT NOT NULL,
+        description TEXT,
+        sms_body TEXT,
+        bank_name TEXT,
+        account_number TEXT,
+        reference TEXT,
+        is_recurring INTEGER DEFAULT 0,
+        recurring_frequency TEXT,
+        next_expected_date TEXT,
+        currency TEXT DEFAULT 'INR',
+        is_deleted INTEGER DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+      ''');
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_income_date ON income(date)',
+      );
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_income_category ON income(category)',
+      );
+
+      // Receipts table
+      await db.execute('''
+      CREATE TABLE IF NOT EXISTS receipts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        image_path TEXT NOT NULL,
+        amount REAL,
+        merchant_name TEXT,
+        receipt_date TEXT,
+        extracted_text TEXT,
+        category TEXT,
+        linked_transaction_id INTEGER,
+        is_processed INTEGER DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (linked_transaction_id) REFERENCES transactions(id) ON DELETE SET NULL
+      )
+      ''');
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_receipt_processed ON receipts(is_processed)',
+      );
+
+      print('✅ Credit Cards, Income, and Receipts tables added successfully');
+    }
+
+    // Version 17: Fix unrecognized_sms schema (missing reason/received_at/is_processed columns)
+    if (oldVersion < 17) {
+      print('🔧 v17: Fixing unrecognized_sms schema...');
+      try {
+        await db.execute('DROP TABLE IF EXISTS unrecognized_sms');
+        await db.execute('''
+        CREATE TABLE unrecognized_sms (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          sender TEXT NOT NULL,
+          body TEXT NOT NULL,
+          reason TEXT,
+          received_at TEXT NOT NULL DEFAULT '',
+          is_processed INTEGER DEFAULT 0,
+          created_at TEXT NOT NULL DEFAULT ''
+        )
+        ''');
+        print('✅ unrecognized_sms schema fixed');
+      } catch (e) {
+        print('⚠️ v17 migration error: $e');
       }
     }
   }
@@ -695,11 +1312,6 @@ class DatabaseHelper {
     );
   }
 
-  Future<int> deleteAllTransactions() async {
-    final db = await instance.database;
-    return await db.delete('transactions');
-  }
-
   Future<List<Map<String, dynamic>>> getUnrecognizedSMS() async {
     final db = await instance.database;
     return await db.query('unrecognized_sms', orderBy: 'created_at DESC');
@@ -743,6 +1355,106 @@ class DatabaseHelper {
     }
   }
 
+  // IPO Mandates methods
+  Future<int> insertIpoMandate(Map<String, dynamic> mandate) async {
+    final db = await instance.database;
+    return await db.insert(
+      'ipo_mandates',
+      mandate,
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getIpoMandatesByStatus(
+    String status,
+  ) async {
+    final db = await instance.database;
+    return await db.query(
+      'ipo_mandates',
+      where: 'status = ? AND is_deleted = 0',
+      whereArgs: [status],
+      orderBy: 'applied_date DESC',
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getAllIpoMandates() async {
+    final db = await instance.database;
+    return await db.query(
+      'ipo_mandates',
+      where: 'is_deleted = 0',
+      orderBy: 'applied_date DESC',
+    );
+  }
+
+  Future<Map<String, dynamic>?> findActiveMandate(
+    String companyName,
+    double amount,
+  ) async {
+    final db = await instance.database;
+    final result = await db.query(
+      'ipo_mandates',
+      where:
+          'company_name = ? AND amount = ? AND status = ? AND is_deleted = 0',
+      whereArgs: [companyName, amount, 'ACTIVE'],
+      limit: 1,
+    );
+    return result.isNotEmpty ? result.first : null;
+  }
+
+  Future<int> updateMandateStatus(
+    int id,
+    String status,
+    String? revokedDate,
+  ) async {
+    final db = await instance.database;
+    final now = DateTime.now().toIso8601String();
+    return await db.update(
+      'ipo_mandates',
+      {'status': status, 'revoked_date': revokedDate, 'updated_at': now},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<double> getTotalBlockedAmount() async {
+    final db = await instance.database;
+
+    // Debug: Show all IPO mandates
+    final allMandates = await db.rawQuery(
+      'SELECT company_name, amount, status FROM ipo_mandates WHERE is_deleted = 0',
+    );
+    print('🔍 All IPO Mandates in DB:');
+    for (var mandate in allMandates) {
+      print(
+        '   ${mandate['company_name']}: ₹${mandate['amount']} [${mandate['status']}]',
+      );
+    }
+
+    final result = await db.rawQuery(
+      'SELECT SUM(amount) as total FROM ipo_mandates WHERE status = ? AND is_deleted = 0',
+      ['ACTIVE'],
+    );
+
+    final total = result.isNotEmpty && result.first['total'] != null
+        ? (result.first['total'] as num).toDouble()
+        : 0.0;
+
+    print('💰 Total ACTIVE IPO Amount: ₹$total');
+
+    return total;
+  }
+
+  Future<int> softDeleteMandate(int id) async {
+    final db = await instance.database;
+    final now = DateTime.now().toIso8601String();
+    return await db.update(
+      'ipo_mandates',
+      {'is_deleted': 1, 'updated_at': now},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
   Future<List<Map<String, dynamic>>> getCustomCategories() async {
     final db = await instance.database;
     return await db.query('custom_categories', orderBy: 'name ASC');
@@ -771,5 +1483,326 @@ class DatabaseHelper {
   Future<int> deleteRule(int id) async {
     final db = await instance.database;
     return await db.delete('rules', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ==================== Bill Reminders ====================
+  Future<int> insertBillReminder(Map<String, dynamic> bill) async {
+    final db = await instance.database;
+    return await db.insert('bill_reminders', bill);
+  }
+
+  Future<List<Map<String, dynamic>>> getAllBillReminders() async {
+    final db = await instance.database;
+    return await db.query(
+      'bill_reminders',
+      where: 'is_active = 1',
+      orderBy: 'next_due_date ASC',
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getUpcomingBills(int days) async {
+    final db = await instance.database;
+    final futureDate = DateTime.now()
+        .add(Duration(days: days))
+        .toIso8601String();
+    return await db.query(
+      'bill_reminders',
+      where: 'is_active = 1 AND status = ? AND next_due_date <= ?',
+      whereArgs: ['pending', futureDate],
+      orderBy: 'next_due_date ASC',
+    );
+  }
+
+  Future<int> updateBillReminder(int id, Map<String, dynamic> bill) async {
+    final db = await instance.database;
+    return await db.update(
+      'bill_reminders',
+      bill,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<int> deleteBillReminder(int id) async {
+    final db = await instance.database;
+    return await db.delete('bill_reminders', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ==================== EMIs ====================
+  Future<int> insertEmi(Map<String, dynamic> emi) async {
+    final db = await instance.database;
+    return await db.insert('emis', emi);
+  }
+
+  Future<List<Map<String, dynamic>>> getAllEmis() async {
+    final db = await instance.database;
+    return await db.query(
+      'emis',
+      where: 'is_active = 1',
+      orderBy: 'start_date DESC',
+    );
+  }
+
+  Future<int> updateEmi(int id, Map<String, dynamic> emi) async {
+    final db = await instance.database;
+    return await db.update('emis', emi, where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<int> deleteEmi(int id) async {
+    final db = await instance.database;
+    return await db.delete('emis', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ==================== Expense Tags ====================
+  Future<int> insertExpenseTag(Map<String, dynamic> tag) async {
+    final db = await instance.database;
+    return await db.insert('expense_tags', tag);
+  }
+
+  Future<List<Map<String, dynamic>>> getAllExpenseTags() async {
+    final db = await instance.database;
+    return await db.query('expense_tags', orderBy: 'name ASC');
+  }
+
+  Future<int> addTagToTransaction(int transactionId, int tagId) async {
+    final db = await instance.database;
+    return await db.insert('transaction_tags', {
+      'transaction_id': transactionId,
+      'tag_id': tagId,
+      'created_at': DateTime.now().toIso8601String(),
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  }
+
+  Future<int> removeTagFromTransaction(int transactionId, int tagId) async {
+    final db = await instance.database;
+    return await db.delete(
+      'transaction_tags',
+      where: 'transaction_id = ? AND tag_id = ?',
+      whereArgs: [transactionId, tagId],
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getTransactionTags(
+    int transactionId,
+  ) async {
+    final db = await instance.database;
+    return await db.rawQuery(
+      '''
+      SELECT et.* FROM expense_tags et
+      INNER JOIN transaction_tags tt ON et.id = tt.tag_id
+      WHERE tt.transaction_id = ?
+    ''',
+      [transactionId],
+    );
+  }
+
+  Future<Map<String, double>> getTaggedExpensesSummary() async {
+    final db = await instance.database;
+    final results = await db.rawQuery('''
+      SELECT et.name, SUM(t.amount) as total
+      FROM transactions t
+      INNER JOIN transaction_tags tt ON t.id = tt.transaction_id
+      INNER JOIN expense_tags et ON tt.tag_id = et.id
+      WHERE t.type = 'expense' AND t.is_deleted = 0
+      GROUP BY et.id, et.name
+    ''');
+
+    return Map.fromEntries(
+      results.map(
+        (row) =>
+            MapEntry(row['name'] as String, (row['total'] as num).toDouble()),
+      ),
+    );
+  }
+
+  // ==================== Split Bills ====================
+  Future<int> insertSplitBill(Map<String, dynamic> bill) async {
+    final db = await instance.database;
+    return await db.insert('split_bills', bill);
+  }
+
+  Future<int> insertSplitPerson(Map<String, dynamic> person) async {
+    final db = await instance.database;
+    return await db.insert('split_persons', person);
+  }
+
+  Future<List<Map<String, dynamic>>> getAllSplitBills() async {
+    final db = await instance.database;
+    return await db.query('split_bills', orderBy: 'bill_date DESC');
+  }
+
+  Future<List<Map<String, dynamic>>> getSplitPersons(int splitBillId) async {
+    final db = await instance.database;
+    return await db.query(
+      'split_persons',
+      where: 'split_bill_id = ?',
+      whereArgs: [splitBillId],
+    );
+  }
+
+  Future<double> getTotalOwedToMe() async {
+    final db = await instance.database;
+    final result = await db.rawQuery('''
+      SELECT SUM(sp.share_amount) as total
+      FROM split_persons sp
+      INNER JOIN split_bills sb ON sp.split_bill_id = sb.id
+      WHERE sb.is_paid_by_me = 1 AND sp.is_paid = 0
+    ''');
+    return (result.first['total'] as num?)?.toDouble() ?? 0.0;
+  }
+
+  Future<double> getTotalIOweToOthers() async {
+    final db = await instance.database;
+    final result = await db.rawQuery('''
+      SELECT SUM(sb.total_amount) as total
+      FROM split_bills sb
+      WHERE sb.is_paid_by_me = 0 AND sb.status != 'fullPaid'
+    ''');
+    return (result.first['total'] as num?)?.toDouble() ?? 0.0;
+  }
+
+  Future<int> updateSplitPerson(int id, Map<String, dynamic> person) async {
+    final db = await instance.database;
+    return await db.update(
+      'split_persons',
+      person,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<int> updateSplitBill(int id, Map<String, dynamic> bill) async {
+    final db = await instance.database;
+    return await db.update(
+      'split_bills',
+      bill,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  // ==================== Savings Goals ====================
+  Future<int> insertSavingsGoal(Map<String, dynamic> goal) async {
+    final db = await instance.database;
+    return await db.insert('savings_goals', goal);
+  }
+
+  Future<List<Map<String, dynamic>>> getAllSavingsGoals() async {
+    final db = await instance.database;
+    return await db.query(
+      'savings_goals',
+      where: 'status = ?',
+      whereArgs: ['active'],
+      orderBy: 'target_date ASC',
+    );
+  }
+
+  Future<int> updateSavingsGoal(int id, Map<String, dynamic> goal) async {
+    final db = await instance.database;
+    return await db.update(
+      'savings_goals',
+      goal,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<int> deleteSavingsGoal(int id) async {
+    final db = await instance.database;
+    return await db.delete('savings_goals', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ==================== Net Worth ====================
+  Future<int> insertAsset(Map<String, dynamic> asset) async {
+    final db = await instance.database;
+    return await db.insert('assets', asset);
+  }
+
+  Future<int> insertLiability(Map<String, dynamic> liability) async {
+    final db = await instance.database;
+    return await db.insert('liabilities', liability);
+  }
+
+  Future<List<Map<String, dynamic>>> getAllAssets() async {
+    final db = await instance.database;
+    return await db.query(
+      'assets',
+      where: 'is_active = 1',
+      orderBy: 'current_value DESC',
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getAllLiabilities() async {
+    final db = await instance.database;
+    return await db.query(
+      'liabilities',
+      where: 'is_active = 1',
+      orderBy: 'current_balance DESC',
+    );
+  }
+
+  Future<double> getTotalAssets() async {
+    final db = await instance.database;
+    final result = await db.rawQuery(
+      'SELECT SUM(current_value) as total FROM assets WHERE is_active = 1',
+    );
+    return (result.first['total'] as num?)?.toDouble() ?? 0.0;
+  }
+
+  Future<double> getTotalLiabilities() async {
+    final db = await instance.database;
+    final result = await db.rawQuery(
+      'SELECT SUM(current_balance) as total FROM liabilities WHERE is_active = 1',
+    );
+    return (result.first['total'] as num?)?.toDouble() ?? 0.0;
+  }
+
+  Future<int> createNetWorthSnapshot() async {
+    final db = await instance.database;
+    final assets = await getTotalAssets();
+    final liabilities = await getTotalLiabilities();
+    final netWorth = assets - liabilities;
+
+    return await db.insert('net_worth_snapshots', {
+      'snapshot_date': DateTime.now().toIso8601String().split('T')[0],
+      'total_assets': assets,
+      'total_liabilities': liabilities,
+      'net_worth': netWorth,
+      'created_at': DateTime.now().toIso8601String(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<List<Map<String, dynamic>>> getNetWorthHistory(int months) async {
+    final db = await instance.database;
+    return await db.query(
+      'net_worth_snapshots',
+      orderBy: 'snapshot_date DESC',
+      limit: months,
+    );
+  }
+
+  Future<int> updateAsset(int id, Map<String, dynamic> asset) async {
+    final db = await instance.database;
+    return await db.update('assets', asset, where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<int> updateLiability(int id, Map<String, dynamic> liability) async {
+    final db = await instance.database;
+    return await db.update(
+      'liabilities',
+      liability,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<int> deleteAsset(int id) async {
+    final db = await instance.database;
+    return await db.delete('assets', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<int> deleteLiability(int id) async {
+    final db = await instance.database;
+    return await db.delete('liabilities', where: 'id = ?', whereArgs: [id]);
   }
 }
