@@ -187,7 +187,9 @@ class SmsParser {
 
     // Check for investment/mandate SMS (should be holdings, not transactions)
     if (_isInvestmentSMS(lowerBody)) {
-      _parseInvestmentSMS(sender, body, timestamp);
+      _parseInvestmentSMS(sender, body, timestamp).catchError((e) {
+        if (kDebugMode) print('❌ Error parsing investment SMS: $e');
+      });
       return ParseResult(isIgnored: true, failureReason: 'Investment');
     }
 
@@ -646,7 +648,7 @@ class SmsParser {
         (lowerBody.contains('upi') && lowerBody.contains('mandate'));
   }
 
-  void _parseInvestmentSMS(String sender, String body, int timestamp) async {
+  Future<void> _parseInvestmentSMS(String sender, String body, int timestamp) async {
     final lowerBody = body.toLowerCase();
 
     // Extract investment details - inline amount extraction
