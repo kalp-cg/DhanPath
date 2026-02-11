@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ThemeProvider extends ChangeNotifier {
-  ThemeMode _themeMode = ThemeMode.light;
+  ThemeMode _themeMode = ThemeMode.dark;
 
   ThemeMode get themeMode => _themeMode;
 
@@ -21,12 +21,13 @@ class ThemeProvider extends ChangeNotifier {
   Future<void> _loadTheme() async {
     final prefs = await SharedPreferences.getInstance();
     final axis = prefs.getString('theme_mode');
-    if (axis == 'light')
+    if (axis == 'light') {
       _themeMode = ThemeMode.light;
-    else if (axis == 'dark')
+    } else if (axis == 'dark') {
       _themeMode = ThemeMode.dark;
-    else
-      _themeMode = ThemeMode.light;
+    } else {
+      _themeMode = ThemeMode.dark; // Default to dark
+    }
     notifyListeners();
   }
 
@@ -34,11 +35,12 @@ class ThemeProvider extends ChangeNotifier {
     _themeMode = mode;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
-    if (mode == ThemeMode.light)
+    if (mode == ThemeMode.light) {
       await prefs.setString('theme_mode', 'light');
-    else if (mode == ThemeMode.dark)
+    } else if (mode == ThemeMode.dark) {
       await prefs.setString('theme_mode', 'dark');
-    else
+    } else {
       await prefs.remove('theme_mode');
+    }
   }
 }
