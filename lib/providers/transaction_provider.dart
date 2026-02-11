@@ -1,18 +1,70 @@
 import 'package:flutter/material.dart';
 import '../models/transaction_model.dart';
+import '../core/di/service_locator.dart';
+import '../domain/usecases/get_all_transactions_usecase.dart';
+import '../domain/usecases/add_transaction_usecase.dart';
+import '../domain/usecases/delete_transaction_usecase.dart';
+import '../domain/usecases/search_transactions_usecase.dart';
 import '../services/database_helper.dart';
 import '../services/sms_parser.dart';
+import '../core/utils/result.dart';
 
+/// Monthly breakdown model matching Kotlin implementation
+class MonthlyBreakdown {
+  final double total;
+  final double income;
+  final double expenses;
+
+  MonthlyBreakdown({
+    required this.total,
+    required this.income,
+    required this.expenses,
+  });
+}
+
+/// ViewModel for managing transaction state
+/// Follows MVVM pattern similar to Kotlin's HomeViewModel
 class TransactionProvider extends ChangeNotifier {
+  // Use cases - injected via service locator
+  final GetAllTransactionsUseCase _getAllTransactionsUseCase;
+  final AddTransactionUseCase _addTransactionUseCase;
+  final DeleteTransactionUseCase _deleteTransactionUseCase;
+  final SearchTransactionsUseCase _searchTransactionsUseCase;
+
   List<Transaction> _transactions = [];
   List<Transaction> _filteredTransactions = [];
   bool _isLoading = false;
+  bool _hasLoadedOnce = false;
   String _searchQuery = '';
+  String? _errorMessage;
 
+  // Cached breakdowns — invalidated on data change
+  MonthlyBreakdown? _cachedCurrentMonthBreakdown;
+  MonthlyBreakdown? _cachedLastMonthBreakdown;
+  int _lastTransactionHash = 0;
+
+  TransactionProvider({
+    GetAllTransactionsUseCase? getAllTransactionsUseCase,
+    AddTransactionUseCase? addTransactionUseCase,
+    DeleteTransactionUseCase? deleteTransactionUseCase,
+    SearchTransactionsUseCase? searchTransactionsUseCase,
+  }) : _getAllTransactionsUseCase =
+           getAllTransactionsUseCase ??
+           serviceLocator.getAllTransactionsUseCase,
+       _addTransactionUseCase =
+           addTransactionUseCase ?? serviceLocator.addTransactionUseCase,
+       _deleteTransactionUseCase =
+           deleteTransactionUseCase ?? serviceLocator.deleteTransactionUseCase,
+       _searchTransactionsUseCase =
+           searchTransactionsUseCase ??
+           serviceLocator.searchTransactionsUseCase;
+
+  // Getters
   List<Transaction> get transactions =>
       _filteredTransactions.isEmpty ? _transactions : _filteredTransactions;
   bool get isLoading => _isLoading;
   String get searchQuery => _searchQuery;
+  String? get errorMessage => _errorMessage;
 
   // Advanced getters matching Kotlin version
   double get totalIncome => _getEffectiveTransactions()
@@ -71,76 +123,200 @@ class TransactionProvider extends ChangeNotifier {
     return sourceTransactions.where((t) => !t.isDeleted).toList();
   }
 
-  Future<void> loadTransactions() async {
-    _isLoading = true;
-    notifyListeners();
-
-    try {
-      _transactions = await DatabaseHelper.instance.readAllTransactions();
-      debugPrint('Loaded ${_transactions.length} transactions');
-      for (var t in _transactions.take(5)) {
-        debugPrint(
-          'Transaction: ${t.merchantName} - ₹${t.amount} - ${t.bankName} - ${t.category}',
-        );
-      }
-    } catch (e) {
-      debugPrint('Error loading transactions: $e');
+  /// Calculate current month breakdown (cached, invalidated on data change)
+  MonthlyBreakdown get currentMonthBreakdown {
+    final hash =
+        _transactions.length.hashCode ^
+        _transactions.fold(0, (h, t) => h ^ t.amount.hashCode);
+    if (_cachedCurrentMonthBreakdown != null && hash == _lastTransactionHash) {
+      return _cachedCurrentMonthBreakdown!;
     }
+    _lastTransactionHash = hash;
+
+    final now = DateTime.now();
+    final startDate = DateTime(now.year, now.month, 1);
+    final endDate = DateTime(now.year, now.month + 1, 0, 23, 59, 59);
+
+    final monthTransactions = _getEffectiveTransactions().where((t) {
+      return t.date.isAfter(startDate) && t.date.isBefore(endDate);
+    });
+
+    final income = monthTransactions
+        .where((t) => t.type == TransactionType.income)
+        .fold(0.0, (sum, t) => sum + t.amount);
+
+    final expenses = monthTransactions
+        .where((t) => t.type == TransactionType.expense)
+        .fold(0.0, (sum, t) => sum + t.amount);
+
+    _cachedCurrentMonthBreakdown = MonthlyBreakdown(
+      total: income - expenses,
+      income: income,
+      expenses: expenses,
+    );
+    return _cachedCurrentMonthBreakdown!;
+  }
+
+  /// Calculate last month breakdown (cached, invalidated on data change)
+  MonthlyBreakdown get lastMonthBreakdown {
+    if (_cachedLastMonthBreakdown != null &&
+        _cachedCurrentMonthBreakdown != null) {
+      return _cachedLastMonthBreakdown!;
+    }
+
+    final now = DateTime.now();
+    final lastMonth = DateTime(now.year, now.month - 1, 1);
+    final dayOfMonth = now.day;
+    final lastMonthMaxDay = dayOfMonth < lastMonth.day
+        ? dayOfMonth
+        : DateTime(lastMonth.year, lastMonth.month + 1, 0).day;
+
+    final startDate = DateTime(lastMonth.year, lastMonth.month, 1);
+    final endDate = DateTime(
+      lastMonth.year,
+      lastMonth.month,
+      lastMonthMaxDay,
+      23,
+      59,
+      59,
+    );
+
+    final monthTransactions = _getEffectiveTransactions().where((t) {
+      return t.date.isAfter(startDate) && t.date.isBefore(endDate);
+    });
+
+    final income = monthTransactions
+        .where((t) => t.type == TransactionType.income)
+        .fold(0.0, (sum, t) => sum + t.amount);
+
+    final expenses = monthTransactions
+        .where((t) => t.type == TransactionType.expense)
+        .fold(0.0, (sum, t) => sum + t.amount);
+
+    _cachedLastMonthBreakdown = MonthlyBreakdown(
+      total: income - expenses,
+      income: income,
+      expenses: expenses,
+    );
+    return _cachedLastMonthBreakdown!;
+  }
+
+  /// Load all transactions using use case.
+  /// Shows loading spinner only on first load. Subsequent loads are silent.
+  Future<void> loadTransactions() async {
+    // Only show loading spinner on first load — no flicker on revisits
+    if (!_hasLoadedOnce) {
+      _isLoading = true;
+      _errorMessage = null;
+      notifyListeners();
+    }
+
+    final result = await _getAllTransactionsUseCase.call();
+
+    result.fold(
+      (failure) {
+        _errorMessage = failure.message;
+        debugPrint('❌ Error loading transactions: ${failure.message}');
+      },
+      (transactions) {
+        _transactions = transactions;
+        // Invalidate cached breakdowns
+        _cachedCurrentMonthBreakdown = null;
+        _cachedLastMonthBreakdown = null;
+      },
+    );
 
     _isLoading = false;
+    _hasLoadedOnce = true;
     notifyListeners();
   }
 
-  Future<void> addTransaction(Transaction transaction) async {
-    try {
-      await DatabaseHelper.instance.create(transaction);
-      await loadTransactions();
-    } catch (e) {
-      debugPrint('Error adding transaction: $e');
-    }
+  /// Add a new transaction using use case
+  Future<bool> addTransaction(Transaction transaction) async {
+    debugPrint(
+      '🔵 Adding transaction: ${transaction.merchantName}, amount: ₹${transaction.amount}, type: ${transaction.type}',
+    );
+
+    final result = await _addTransactionUseCase.call(transaction);
+
+    return result.fold(
+      (failure) {
+        _errorMessage = failure.message;
+        debugPrint('❌ Error adding transaction: ${failure.message}');
+        notifyListeners();
+        return false;
+      },
+      (id) async {
+        debugPrint('✅ Transaction added with ID: $id');
+        // Clear filters when adding to show all transactions including new one
+        _filteredTransactions = [];
+        _searchQuery = '';
+        await loadTransactions();
+        debugPrint('✅ Total transactions after add: ${_transactions.length}');
+        return true;
+      },
+    );
   }
 
+  /// Delete a transaction using use case
+  Future<bool> deleteTransaction(int id, {bool permanent = false}) async {
+    // Clear filters when deleting to show updated list
+    _filteredTransactions = [];
+    _searchQuery = '';
+
+    final result = await _deleteTransactionUseCase.call(
+      DeleteTransactionParams(transactionId: id, permanent: permanent),
+    );
+
+    return result.fold(
+      (failure) {
+        _errorMessage = failure.message;
+        debugPrint('Error deleting transaction: ${failure.message}');
+        notifyListeners();
+        return false;
+      },
+      (_) async {
+        await loadTransactions();
+        return true;
+      },
+    );
+  }
+
+  /// Update an existing transaction
   Future<void> updateTransaction(Transaction transaction) async {
     try {
       await DatabaseHelper.instance.update(transaction);
       await loadTransactions();
     } catch (e) {
-      debugPrint('Error updating transaction: $e');
+      _errorMessage = 'Error updating transaction: $e';
+      debugPrint(_errorMessage);
+      notifyListeners();
     }
   }
 
-  Future<void> deleteTransaction(int id) async {
-    try {
-      await DatabaseHelper.instance.delete(id);
-      await loadTransactions();
-    } catch (e) {
-      debugPrint('Error deleting transaction: $e');
-    }
-  }
-
+  /// Soft delete a transaction
   Future<void> softDeleteTransaction(int id) async {
-    try {
-      await DatabaseHelper.instance.softDelete(id);
-      await loadTransactions();
-    } catch (e) {
-      debugPrint('Error soft deleting transaction: $e');
-    }
+    await deleteTransaction(id, permanent: false);
   }
 
+  /// Clear all transactions
   Future<void> clearAllTransactions() async {
     try {
-      await DatabaseHelper.instance.deleteAllTransactions();
+      final db = await DatabaseHelper.instance.database;
+      await db.delete('transactions');
       _transactions = [];
       _filteredTransactions = [];
       notifyListeners();
       debugPrint('All transactions cleared');
     } catch (e) {
-      debugPrint('Error clearing all transactions: $e');
+      _errorMessage = 'Error clearing all transactions: $e';
+      debugPrint(_errorMessage);
+      notifyListeners();
       rethrow;
     }
   }
 
-  // SMS parsing and auto-import
+  /// Parse and import SMS messages
   Future<void> parseAndImportSMS(List<Map<String, dynamic>> smsMessages) async {
     _isLoading = true;
     notifyListeners();
@@ -157,10 +333,9 @@ class TransactionProvider extends ChangeNotifier {
 
         final result = parser.parse(sender, body, timestamp);
         if (result.transaction != null) {
-          await DatabaseHelper.instance.create(result.transaction!);
+          await addTransaction(result.transaction!);
           importedCount++;
         } else if (!result.isIgnored) {
-          // Save to unrecognized SMS for manual review
           await DatabaseHelper.instance.insertUnrecognizedSms({
             'sender': sender,
             'body': body,
@@ -172,17 +347,45 @@ class TransactionProvider extends ChangeNotifier {
         }
       }
 
-      await loadTransactions();
       debugPrint('Imported $importedCount transactions');
     } catch (e) {
-      debugPrint('Error importing SMS: $e');
+      _errorMessage = 'Error importing SMS: $e';
+      debugPrint(_errorMessage);
     }
 
     _isLoading = false;
     notifyListeners();
   }
 
-  // Filtering and search
+  /// Search transactions using use case
+  Future<void> search(String query) async {
+    _searchQuery = query;
+    _isLoading = true;
+    notifyListeners();
+
+    final result = await _searchTransactionsUseCase.call(
+      SearchTransactionsParams(query),
+    );
+
+    result.fold(
+      (failure) {
+        _errorMessage = failure.message;
+        _filteredTransactions = [];
+        debugPrint('Error searching transactions: ${failure.message}');
+      },
+      (transactions) {
+        if (query.isEmpty) {
+          _filteredTransactions = [];
+        } else {
+          _filteredTransactions = transactions;
+        }
+      },
+    );
+
+    _isLoading = false;
+    notifyListeners();
+  }
+
   void setSearchQuery(String query) {
     _searchQuery = query;
     _applyFilters();
@@ -200,30 +403,15 @@ class TransactionProvider extends ChangeNotifier {
     } else {
       _filteredTransactions = _transactions.where((transaction) {
         final query = _searchQuery.toLowerCase();
-        final matchesMerchant = transaction.merchantName.toLowerCase().contains(
-          query,
-        );
-        final matchesCategory = transaction.category.toLowerCase().contains(
-          query,
-        );
-        final matchesBank = (transaction.bankName ?? '').toLowerCase().contains(
-          query,
-        );
-        final matchesDescription = (transaction.description ?? '')
-            .toLowerCase()
-            .contains(query);
-
-        return matchesMerchant ||
-            matchesCategory ||
-            matchesBank ||
-            matchesDescription;
+        return transaction.merchantName.toLowerCase().contains(query) ||
+            transaction.category.toLowerCase().contains(query) ||
+            (transaction.bankName ?? '').toLowerCase().contains(query) ||
+            (transaction.description ?? '').toLowerCase().contains(query);
       }).toList();
     }
-
     notifyListeners();
   }
 
-  // Categories and banks for filters
   List<String> get categories {
     final categorySet = <String>{};
     for (var transaction in _transactions) {
@@ -244,5 +432,10 @@ class TransactionProvider extends ChangeNotifier {
     final bankList = bankSet.toList();
     bankList.sort();
     return bankList;
+  }
+
+  void clearError() {
+    _errorMessage = null;
+    notifyListeners();
   }
 }
