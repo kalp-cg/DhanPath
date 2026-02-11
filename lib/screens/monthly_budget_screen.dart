@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../services/budget_service.dart';
+import '../services/user_preferences_service.dart';
 import '../theme/app_theme.dart';
 
 class MonthlyBudgetScreen extends StatefulWidget {
@@ -99,7 +100,9 @@ class _MonthlyBudgetScreenState extends State<MonthlyBudgetScreen> {
             const SizedBox(height: 16),
             TextField(
               controller: amountController,
-              decoration: const InputDecoration(labelText: 'Amount (₹)'),
+              decoration: InputDecoration(
+                labelText: 'Amount (${CurrencyHelper.symbol})',
+              ),
               keyboardType: TextInputType.number,
             ),
           ],
@@ -196,7 +199,7 @@ class _MonthlyBudgetScreenState extends State<MonthlyBudgetScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        '₹${totalSpent.toStringAsFixed(0)} / ₹${totalBudget.toStringAsFixed(0)}',
+                        '${CurrencyHelper.symbol}${totalSpent.toStringAsFixed(0)} / ${CurrencyHelper.symbol}${totalBudget.toStringAsFixed(0)}',
                         style: const TextStyle(
                           fontSize: 24,
                           fontWeight: FontWeight.bold,
@@ -275,7 +278,7 @@ class _MonthlyBudgetScreenState extends State<MonthlyBudgetScreen> {
                                       ),
                                     ),
                                     Text(
-                                      '₹${spent.toStringAsFixed(0)} / ₹${amount.toStringAsFixed(0)}',
+                                      '${CurrencyHelper.symbol}${spent.toStringAsFixed(0)} / ${CurrencyHelper.symbol}${amount.toStringAsFixed(0)}',
                                       style: TextStyle(
                                         fontWeight: FontWeight.w500,
                                         color: spent > amount
