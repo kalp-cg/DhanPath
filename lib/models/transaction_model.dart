@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
+
 enum TransactionType {
   income,
   expense,
@@ -108,9 +111,11 @@ class Transaction {
   // Generate transaction hash for deduplication (matching Kotlin implementation)
   String generateTransactionId() {
     final normalizedAmount = amount.toStringAsFixed(2);
-    final smsBodyHash = smsBody?.hashCode.abs().toString() ?? '';
-    final data = "$bankName|$normalizedAmount|$smsBodyHash";
-    return data.hashCode.abs().toString();
+    final smsBodyForHash = smsBody ?? '';
+    final data = "$bankName|$normalizedAmount|$smsBodyForHash";
+    final bytes = utf8.encode(data);
+    final digest = sha256.convert(bytes);
+    return digest.toString().substring(0, 16);
   }
 
   /// Creates a copy of this transaction with modified fields
