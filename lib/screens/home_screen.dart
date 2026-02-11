@@ -147,8 +147,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _smsService.requestPermissions();
-    _smsService.init();
+    _initSmsService();
     _updateGreeting();
     _userName = CurrencyHelper.userName;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -157,6 +156,13 @@ class _HomeScreenState extends State<HomeScreen> {
         listen: false,
       ).loadTransactions();
     });
+  }
+
+  Future<void> _initSmsService() async {
+    final hasPermission = await _smsService.requestPermissions();
+    if (hasPermission) {
+      _smsService.init();
+    }
   }
 
   @override
