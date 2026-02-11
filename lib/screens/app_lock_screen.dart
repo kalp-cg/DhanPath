@@ -44,7 +44,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
     if (!_biometricAvailable) return;
 
     final authenticated = await _biometricAuth.authenticate(
-      localizedReason: 'Unlock PennyWise',
+      localizedReason: 'Unlock DhanPath',
     );
 
     if (authenticated && mounted) {
@@ -155,7 +155,6 @@ class _AppLockScreenState extends State<AppLockScreen> {
     final currentPin = _isConfirming ? _confirmPin : _pin;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF1E1E1E),
       body: SafeArea(
         child: Column(
           children: [
