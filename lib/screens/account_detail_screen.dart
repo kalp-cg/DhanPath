@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/database_helper.dart';
+import '../services/user_preferences_service.dart';
 import 'add_account_screen.dart';
 
 class AccountDetailScreen extends StatefulWidget {
@@ -41,11 +42,9 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
       appBar: AppBar(
         title: Text(widget.account['bank_name']),
         elevation: 0,
-        backgroundColor: Colors.white,
         foregroundColor: Colors.black,
         actions: [
           IconButton(
@@ -78,15 +77,20 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
             margin: const EdgeInsets.all(16),
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF1E88E5), Color(0xFF1565C0)],
+              gradient: LinearGradient(
+                colors: [
+                  Theme.of(context).colorScheme.primary,
+                  Theme.of(context).colorScheme.primary.withValues(alpha: 0.7),
+                ],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.blue.withOpacity(0.3),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.primary.withValues(alpha: 0.3),
                   blurRadius: 10,
                   offset: const Offset(0, 4),
                 ),
@@ -116,7 +120,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                 ),
                 const SizedBox(height: 20),
                 Text(
-                  '₹${(widget.account['current_balance'] ?? 0.0).toStringAsFixed(2)}',
+                  '${CurrencyHelper.symbol}${(widget.account['current_balance'] ?? 0.0).toStringAsFixed(2)}',
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 32,
@@ -220,7 +224,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                           ),
                         ),
                         trailing: Text(
-                          '${isCredit ? '+' : '-'}₹${tx['amount']}',
+                          '${isCredit ? '+' : '-'}${CurrencyHelper.symbol}${tx['amount']}',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             color: isCredit ? Colors.green : Colors.black87,
