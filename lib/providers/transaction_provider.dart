@@ -36,12 +36,14 @@ class TransactionProvider extends ChangeNotifier {
   bool _isLoading = false;
   bool _hasLoadedOnce = false;
   String _searchQuery = '';
+  bool _isSearchActive = false;
   String? _errorMessage;
 
   // Cached breakdowns — invalidated on data change
   MonthlyBreakdown? _cachedCurrentMonthBreakdown;
   MonthlyBreakdown? _cachedLastMonthBreakdown;
   int _lastTransactionHash = 0;
+  int _lastMonthTransactionHash = 0;
 
   TransactionProvider({
     GetAllTransactionsUseCase? getAllTransactionsUseCase,
@@ -61,7 +63,7 @@ class TransactionProvider extends ChangeNotifier {
 
   // Getters
   List<Transaction> get transactions =>
-      _filteredTransactions.isEmpty ? _transactions : _filteredTransactions;
+      _isSearchActive ? _filteredTransactions : _transactions;
   bool get isLoading => _isLoading;
   String get searchQuery => _searchQuery;
   String? get errorMessage => _errorMessage;
@@ -101,7 +103,7 @@ class TransactionProvider extends ChangeNotifier {
     final tomorrow = today.add(const Duration(days: 1));
 
     return _getEffectiveTransactions().where((t) {
-      return t.date.isAfter(today) && t.date.isBefore(tomorrow);
+      return !t.date.isBefore(today) && t.date.isBefore(tomorrow);
     }).toList();
   }
 
@@ -111,23 +113,23 @@ class TransactionProvider extends ChangeNotifier {
     final monthEnd = DateTime(now.year, now.month + 1, 0, 23, 59, 59);
 
     return _getEffectiveTransactions().where((t) {
-      return t.date.isAfter(monthStart) && t.date.isBefore(monthEnd);
+      return !t.date.isBefore(monthStart) && t.date.isBefore(monthEnd);
     }).toList();
   }
 
   // Get effective transactions (excluding deleted ones)
   List<Transaction> _getEffectiveTransactions() {
-    final sourceTransactions = _filteredTransactions.isEmpty
-        ? _transactions
-        : _filteredTransactions;
+    final sourceTransactions = _isSearchActive
+        ? _filteredTransactions
+        : _transactions;
     return sourceTransactions.where((t) => !t.isDeleted).toList();
   }
 
   /// Calculate current month breakdown (cached, invalidated on data change)
   MonthlyBreakdown get currentMonthBreakdown {
-    final hash =
-        _transactions.length.hashCode ^
-        _transactions.fold(0, (h, t) => h ^ t.amount.hashCode);
+    // Build a non-commutative hash that includes amount, type, date, and id
+    final hash = _transactions.fold(17, (h, t) =>
+        h * 31 + t.amount.hashCode ^ t.type.hashCode ^ t.date.hashCode ^ (t.id ?? 0));
     if (_cachedCurrentMonthBreakdown != null && hash == _lastTransactionHash) {
       return _cachedCurrentMonthBreakdown!;
     }
@@ -138,7 +140,7 @@ class TransactionProvider extends ChangeNotifier {
     final endDate = DateTime(now.year, now.month + 1, 0, 23, 59, 59);
 
     final monthTransactions = _getEffectiveTransactions().where((t) {
-      return t.date.isAfter(startDate) && t.date.isBefore(endDate);
+      return !t.date.isBefore(startDate) && t.date.isBefore(endDate);
     });
 
     final income = monthTransactions
@@ -159,10 +161,12 @@ class TransactionProvider extends ChangeNotifier {
 
   /// Calculate last month breakdown (cached, invalidated on data change)
   MonthlyBreakdown get lastMonthBreakdown {
-    if (_cachedLastMonthBreakdown != null &&
-        _cachedCurrentMonthBreakdown != null) {
+    final hash = _transactions.fold(17, (h, t) =>
+        h * 31 + t.amount.hashCode ^ t.type.hashCode ^ t.date.hashCode ^ (t.id ?? 0));
+    if (_cachedLastMonthBreakdown != null && hash == _lastMonthTransactionHash) {
       return _cachedLastMonthBreakdown!;
     }
+    _lastMonthTransactionHash = hash;
 
     final now = DateTime.now();
     final lastMonth = DateTime(now.year, now.month - 1, 1);
@@ -182,7 +186,7 @@ class TransactionProvider extends ChangeNotifier {
     );
 
     final monthTransactions = _getEffectiveTransactions().where((t) {
-      return t.date.isAfter(startDate) && t.date.isBefore(endDate);
+      return !t.date.isBefore(startDate) && t.date.isBefore(endDate);
     });
 
     final income = monthTransactions
@@ -251,6 +255,7 @@ class TransactionProvider extends ChangeNotifier {
         // Clear filters when adding to show all transactions including new one
         _filteredTransactions = [];
         _searchQuery = '';
+        _isSearchActive = false;
         await loadTransactions();
         debugPrint('✅ Total transactions after add: ${_transactions.length}');
         return true;
@@ -263,6 +268,7 @@ class TransactionProvider extends ChangeNotifier {
     // Clear filters when deleting to show updated list
     _filteredTransactions = [];
     _searchQuery = '';
+    _isSearchActive = false;
 
     final result = await _deleteTransactionUseCase.call(
       DeleteTransactionParams(transactionId: id, permanent: permanent),
@@ -339,9 +345,9 @@ class TransactionProvider extends ChangeNotifier {
           await DatabaseHelper.instance.insertUnrecognizedSms({
             'sender': sender,
             'body': body,
-            'timestamp': timestamp,
             'reason': result.failureReason ?? 'Unknown',
-            'status': 'PENDING',
+            'received_at': DateTime.fromMillisecondsSinceEpoch(timestamp).toIso8601String(),
+            'is_processed': 0,
             'created_at': DateTime.now().toIso8601String(),
           });
         }
@@ -376,8 +382,10 @@ class TransactionProvider extends ChangeNotifier {
       (transactions) {
         if (query.isEmpty) {
           _filteredTransactions = [];
+          _isSearchActive = false;
         } else {
           _filteredTransactions = transactions;
+          _isSearchActive = true;
         }
       },
     );
@@ -393,6 +401,7 @@ class TransactionProvider extends ChangeNotifier {
 
   void clearFilters() {
     _searchQuery = '';
+    _isSearchActive = false;
     _filteredTransactions = [];
     notifyListeners();
   }
@@ -400,7 +409,9 @@ class TransactionProvider extends ChangeNotifier {
   void _applyFilters() {
     if (_searchQuery.isEmpty) {
       _filteredTransactions = [];
+      _isSearchActive = false;
     } else {
+      _isSearchActive = true;
       _filteredTransactions = _transactions.where((transaction) {
         final query = _searchQuery.toLowerCase();
         return transaction.merchantName.toLowerCase().contains(query) ||
