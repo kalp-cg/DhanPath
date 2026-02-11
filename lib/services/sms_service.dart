@@ -60,8 +60,8 @@ void backgroundMessageHandler(SmsMessage message) async {
     final result = parser.parse(sender, body, date);
 
     if (result.transaction != null) {
-      // Save transaction
-      await DatabaseHelper.instance.create(result.transaction!);
+      // Save transaction and capture the auto-generated ID
+      final transactionId = await DatabaseHelper.instance.create(result.transaction!);
 
       // ==================== AUTO-DETECT & UPDATE FEATURES ====================
 
@@ -124,7 +124,7 @@ void backgroundMessageHandler(SmsMessage message) async {
         final splitBillId = await db.insert('split_bills', {
           'bill_name': splitBill.billName,
           'total_amount': splitBill.amount,
-          'transaction_id': result.transaction!.id,
+          'transaction_id': transactionId,
           'bill_date': now,
           'is_paid_by_me': splitBill.isPaidByMe ? 1 : 0,
           'status': 'pending',
@@ -150,7 +150,6 @@ void backgroundMessageHandler(SmsMessage message) async {
       final categoryTags = {
         'Food & Dining': 'Personal',
         'Entertainment': 'Personal',
-        'Healthcare': 'Personal',
         'Shopping': 'Personal',
         'Utilities': 'Personal',
         'Education': 'Tax Deductible',
@@ -167,7 +166,7 @@ void backgroundMessageHandler(SmsMessage message) async {
       );
       if (tags.isNotEmpty) {
         await db.insert('transaction_tags', {
-          'transaction_id': result.transaction!.id,
+          'transaction_id': transactionId,
           'tag_id': tags.first['id'],
           'created_at': DateTime.now().toIso8601String(),
         }, conflictAlgorithm: ConflictAlgorithm.ignore);
@@ -202,12 +201,21 @@ void backgroundMessageHandler(SmsMessage message) async {
           (result.transaction!.category.contains('Investment') ||
               result.transaction!.category.contains('Loan') ||
               result.transaction!.category.contains('Deposit'))) {
+        // Calculate actual totals from assets and liabilities tables
+        final assetResult = await db.rawQuery(
+          'SELECT COALESCE(SUM(current_value), 0) as total FROM assets',
+        );
+        final liabilityResult = await db.rawQuery(
+          'SELECT COALESCE(SUM(current_balance), 0) as total FROM liabilities',
+        );
+        final totalAssets = (assetResult.first['total'] as num?)?.toDouble() ?? 0.0;
+        final totalLiabilities = (liabilityResult.first['total'] as num?)?.toDouble() ?? 0.0;
+
         await db.insert('net_worth_snapshots', {
           'snapshot_date': DateTime.now().toIso8601String().split('T')[0],
-          'total_assets': 0, // This would be calculated from assets table
-          'total_liabilities':
-              0, // This would be calculated from liabilities table
-          'net_worth': 0,
+          'total_assets': totalAssets,
+          'total_liabilities': totalLiabilities,
+          'net_worth': totalAssets - totalLiabilities,
           'created_at': DateTime.now().toIso8601String(),
         }, conflictAlgorithm: ConflictAlgorithm.replace);
         print('✅ Net Worth snapshot created');
@@ -324,11 +332,10 @@ class SmsService {
         );
 
         if (result.transaction != null) {
-          // Apply rules here? Ideally yes.
           batch.insert(
             'transactions',
             result.transaction!.toMap(),
-            conflictAlgorithm: ConflictAlgorithm.ignore,
+            conflictAlgorithm: ConflictAlgorithm.replace,
           );
           count++;
         } else if (!result.isIgnored) {
