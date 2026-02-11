@@ -1,31 +1,29 @@
 import 'package:flutter/material.dart';
+import '../services/user_preferences_service.dart';
 
 class HelpFaqScreen extends StatelessWidget {
   const HelpFaqScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
-      appBar: AppBar(
-        title: const Text('Help & FAQ'),
-        backgroundColor: Colors.white,
-        elevation: 0,
-      ),
+      appBar: AppBar(title: const Text('Help & FAQ')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           _buildSection('Getting Started'),
           _buildFaqItem(
-            'How does PennyWise track my expenses?',
-            'PennyWise automatically reads your bank SMS messages to detect '
+            'How does DhanPath track my expenses?',
+            'DhanPath automatically reads your bank SMS messages to detect '
                 'transactions. It parses the amount, merchant, and other details '
                 'to create transaction records. You can also add transactions manually.',
           ),
           _buildFaqItem(
             'Why do I need to grant SMS permission?',
             'SMS permission is required to read your bank messages and automatically '
-                'detect transactions. PennyWise only processes financial SMS from known '
+                'detect transactions. DhanPath only processes financial SMS from known '
                 'bank senders - personal messages are never read or stored.',
           ),
 
@@ -39,7 +37,7 @@ class HelpFaqScreen extends StatelessWidget {
           ),
           _buildFaqItem(
             'What does "Unrecognized SMS" mean?',
-            'Sometimes SMS messages from banks have unusual formats that PennyWise '
+            'Sometimes SMS messages from banks have unusual formats that DhanPath '
                 'cannot parse automatically. These are saved in Settings → Unrecognized SMS '
                 'for review. We continuously improve our parsing to handle more formats.',
           ),
@@ -56,7 +54,7 @@ class HelpFaqScreen extends StatelessWidget {
             'What is Budget Rollover?',
             'When Budget Rollover is enabled in Budget Settings, any unspent budget '
                 'from the previous month carries forward to the next month. For example, '
-                'if you have ₹2,000 left in your Food budget, it adds to next month\'s limit.',
+                'if you have ${CurrencyHelper.symbol}2,000 left in your Food budget, it adds to next month\'s limit.',
           ),
           _buildFaqItem(
             'How do Budget Alerts work?',
@@ -99,13 +97,13 @@ class HelpFaqScreen extends StatelessWidget {
             child: Column(
               children: [
                 Text(
-                  'PennyWise v1.0.0',
-                  style: TextStyle(color: Colors.grey[600], fontSize: 14),
+                  'DhanPath v1.0.0',
+                  style: TextStyle(color: cs.outline, fontSize: 14),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   'Made with ❤️ for smart money management',
-                  style: TextStyle(color: Colors.grey[500], fontSize: 12),
+                  style: TextStyle(color: cs.outline, fontSize: 12),
                 ),
               ],
             ),
@@ -119,12 +117,14 @@ class HelpFaqScreen extends StatelessWidget {
   Widget _buildSection(String title) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        title,
-        style: const TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.bold,
-          color: Color(0xFF1976D2),
+      child: Builder(
+        builder: (context) => Text(
+          title,
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: Theme.of(context).colorScheme.primary,
+          ),
         ),
       ),
     );
