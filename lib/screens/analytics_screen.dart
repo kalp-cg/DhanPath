@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
 import '../providers/transaction_provider.dart';
 import '../models/category_spending.dart';
 import '../models/transaction_model.dart';
+import '../services/user_preferences_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/pennywise_components.dart';
 import 'settings_screen.dart';
 
 class AnalyticsScreen extends StatefulWidget {
@@ -14,685 +16,235 @@ class AnalyticsScreen extends StatefulWidget {
   State<AnalyticsScreen> createState() => _AnalyticsScreenState();
 }
 
-enum TimePeriod { thisMonth, lastMonth, allTime, custom }
-
-enum TransactionTypeFilter {
-  all,
-  income,
-  expense,
-  credit,
-  transfer,
-  investment,
-}
+enum TimePeriod { thisMonth, lastMonth, allTime }
 
 class _AnalyticsScreenState extends State<AnalyticsScreen> {
   TimePeriod _selectedPeriod = TimePeriod.thisMonth;
-  TransactionTypeFilter _transactionTypeFilter = TransactionTypeFilter.all;
-  DateTimeRange? _customDateRange;
-  bool _showAdvancedFilters = false;
 
   List<CategorySpending> _calculateCategorySpending(
     List<Transaction> transactions,
   ) {
-    // Apply transaction type filter first
-    final filtered = _applyTypeFilter(transactions);
-
-    final Map<String, double> categoryTotals = {};
+    final Map<String, double> totals = {};
     double totalSpending = 0;
 
-    for (var transaction in filtered) {
-      if (transaction.type == TransactionType.expense) {
-        final category = transaction.category;
-        categoryTotals[category] =
-            (categoryTotals[category] ?? 0) + transaction.amount;
-        totalSpending += transaction.amount;
+    for (var t in transactions) {
+      if (t.type == TransactionType.expense) {
+        totals[t.category] = (totals[t.category] ?? 0) + t.amount;
+        totalSpending += t.amount;
       }
     }
 
-    final List<CategorySpending> spending = [];
-    categoryTotals.forEach((category, amount) {
-      spending.add(
-        CategorySpending(
-          category: category,
-          amount: amount,
-          percentage: totalSpending > 0 ? (amount / totalSpending * 100) : 0,
-        ),
-      );
-    });
-
-    spending.sort((a, b) => b.amount.compareTo(a.amount));
-    return spending;
-  }
-
-  /// Apply transaction type filter
-  List<Transaction> _applyTypeFilter(List<Transaction> transactions) {
-    switch (_transactionTypeFilter) {
-      case TransactionTypeFilter.income:
-        return transactions
-            .where((t) => t.type == TransactionType.income)
-            .toList();
-      case TransactionTypeFilter.expense:
-        return transactions
-            .where((t) => t.type == TransactionType.expense)
-            .toList();
-      case TransactionTypeFilter.credit:
-        return transactions
-            .where((t) => t.type == TransactionType.credit)
-            .toList();
-      case TransactionTypeFilter.transfer:
-        return transactions
-            .where((t) => t.type == TransactionType.transfer)
-            .toList();
-      case TransactionTypeFilter.investment:
-        return transactions
-            .where((t) => t.type == TransactionType.investment)
-            .toList();
-      case TransactionTypeFilter.all:
-      default:
-        return transactions;
-    }
+    return totals.entries
+        .map(
+          (e) => CategorySpending(
+            category: e.key,
+            amount: e.value,
+            percentage: totalSpending > 0 ? (e.value / totalSpending * 100) : 0,
+          ),
+        )
+        .toList()
+      ..sort((a, b) => b.amount.compareTo(a.amount));
   }
 
   Map<String, List<dynamic>> _calculateTopMerchants(
     List<Transaction> transactions,
   ) {
-    final Map<String, double> merchantAmounts = {};
-    final Map<String, int> merchantCounts = {};
-    final Map<String, bool> merchantIsRecurring = {};
+    final Map<String, double> amounts = {};
+    final Map<String, int> counts = {};
+    final Map<String, bool> recurring = {};
 
-    for (var transaction in transactions) {
-      if (transaction.type == TransactionType.expense ||
-          transaction.type == TransactionType.credit) {
-        final merchant = transaction.merchantName.trim();
-        // Skip Unknown merchants
-        if (merchant.toLowerCase() != 'unknown' &&
-            merchant.toLowerCase() != 'unknown merchant') {
-          merchantAmounts[merchant] =
-              (merchantAmounts[merchant] ?? 0) + transaction.amount;
-          merchantCounts[merchant] = (merchantCounts[merchant] ?? 0) + 1;
-          // If any transaction is recurring, mark merchant as recurring
-          merchantIsRecurring[merchant] =
-              (merchantIsRecurring[merchant] ?? false) ||
-              transaction.isRecurring;
+    for (var t in transactions) {
+      if (t.type == TransactionType.expense ||
+          t.type == TransactionType.credit) {
+        final m = t.merchantName.trim();
+        if (m.toLowerCase() != 'unknown' &&
+            m.toLowerCase() != 'unknown merchant') {
+          amounts[m] = (amounts[m] ?? 0) + t.amount;
+          counts[m] = (counts[m] ?? 0) + 1;
+          recurring[m] = (recurring[m] ?? false) || t.isRecurring;
         }
       }
     }
 
-    final sortedEntries = merchantAmounts.entries.toList()
+    final sorted = amounts.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
-
-    final Map<String, List<dynamic>> result = {};
-    // Take top 10 merchants like Kotlin version
-    for (var entry in sortedEntries.take(10)) {
-      result[entry.key] = [
-        entry.value,
-        merchantCounts[entry.key],
-        merchantIsRecurring[entry.key] ?? false,
-      ];
+    final result = <String, List<dynamic>>{};
+    for (var e in sorted.take(10)) {
+      result[e.key] = [e.value, counts[e.key], recurring[e.key] ?? false];
     }
     return result;
   }
 
   List<Transaction> _filterByPeriod(List<Transaction> transactions) {
     final now = DateTime.now();
-
     switch (_selectedPeriod) {
       case TimePeriod.thisMonth:
         return transactions
             .where((t) => t.date.year == now.year && t.date.month == now.month)
             .toList();
       case TimePeriod.lastMonth:
-        final lastMonth = DateTime(now.year, now.month - 1);
+        final last = DateTime(now.year, now.month - 1);
         return transactions
             .where(
-              (t) =>
-                  t.date.year == lastMonth.year &&
-                  t.date.month == lastMonth.month,
+              (t) => t.date.year == last.year && t.date.month == last.month,
             )
             .toList();
-      case TimePeriod.custom:
-        if (_customDateRange != null) {
-          return transactions
-              .where(
-                (t) =>
-                    t.date.isAfter(
-                      _customDateRange!.start.subtract(const Duration(days: 1)),
-                    ) &&
-                    t.date.isBefore(
-                      _customDateRange!.end.add(const Duration(days: 1)),
-                    ),
-              )
-              .toList();
-        }
-        return transactions;
       case TimePeriod.allTime:
-      default:
         return transactions;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    // Force Light Theme for this screen
-    return Theme(
-      data: AppTheme.lightTheme,
-      child: Builder(
-        builder: (context) {
-          // Dynamic Theme Colors (will be light due to the wrapper)
-          final theme = Theme.of(context);
-          final isDark = theme.brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
 
-          final backgroundColor = theme.scaffoldBackgroundColor;
-          final cardColor = theme.cardTheme.color;
-          final textPrimary = theme.textTheme.bodyLarge?.color;
-          final textSecondary = theme.textTheme.bodySmall?.color;
-          final accentColor = theme.colorScheme.secondary;
+    return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: AppBar(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        elevation: 0,
+        title: Text('Analytics', style: theme.appBarTheme.titleTextStyle),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: 'Settings',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const SettingsScreen()),
+            ),
+          ),
+        ],
+      ),
+      body: Consumer<TransactionProvider>(
+        builder: (context, provider, _) {
+          final filtered = _filterByPeriod(provider.transactions);
+          final categories = _calculateCategorySpending(filtered);
+          final merchants = _calculateTopMerchants(filtered);
 
-          return Scaffold(
-            backgroundColor: backgroundColor,
-            appBar: AppBar(
-              title: Text(
-                'Analytics',
-                style: GoogleFonts.inter(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w600,
-                  color: textPrimary,
-                ),
-              ),
-              backgroundColor: backgroundColor,
-              elevation: 0,
-              actions: [
-                IconButton(
-                  icon: Icon(Icons.settings, color: textPrimary),
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const SettingsScreen()),
+          final totalSpent = filtered
+              .where((t) => t.type == TransactionType.expense)
+              .fold(0.0, (s, t) => s + t.amount);
+          final txCount = filtered
+              .where((t) => t.type == TransactionType.expense)
+              .length;
+          final avg = txCount > 0 ? totalSpent / txCount : 0.0;
+
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Period filters
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _buildPeriodChip('This Month', TimePeriod.thisMonth),
+                      const SizedBox(width: 8),
+                      _buildPeriodChip('Last Month', TimePeriod.lastMonth),
+                      const SizedBox(width: 8),
+                      _buildPeriodChip('All Time', TimePeriod.allTime),
+                    ],
                   ),
                 ),
-              ],
-            ),
-            body: Consumer<TransactionProvider>(
-              builder: (context, provider, child) {
-                final filteredTransactions = _filterByPeriod(
-                  provider.transactions,
-                );
-                final categorySpending = _calculateCategorySpending(
-                  filteredTransactions,
-                );
-                final topMerchants = _calculateTopMerchants(
-                  filteredTransactions,
-                );
+                const SizedBox(height: 16),
 
-                final totalSpent = filteredTransactions
-                    .where((t) => t.type == TransactionType.expense)
-                    .fold(0.0, (sum, t) => sum + t.amount);
-
-                final txCount = filteredTransactions
-                    .where((t) => t.type == TransactionType.expense)
-                    .length;
-                final average = txCount > 0 ? totalSpent / txCount : 0.0;
-
-                return SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
+                // Summary card
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? cs.surface
+                        : cs.primaryContainer.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+                    border: Border.all(
+                      color: isDark
+                          ? Colors.white.withOpacity(0.06)
+                          : cs.primary.withOpacity(0.1),
+                    ),
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Period Filters
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            _buildFilterChip(
-                              'This Month',
-                              TimePeriod.thisMonth,
-                              accentColor,
-                            ),
-                            const SizedBox(width: 12),
-                            _buildFilterChip(
-                              'Last Month',
-                              TimePeriod.lastMonth,
-                              accentColor,
-                            ),
-                            const SizedBox(width: 12),
-                            _buildFilterChip(
-                              'All Time',
-                              TimePeriod.allTime,
-                              accentColor,
-                            ),
-                            const SizedBox(width: 12),
-                            _buildCustomDateChip(
-                              accentColor,
-                              textPrimary,
-                              textSecondary,
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(height: 16),
-
-                      // More Filters - Interactive
-                      GestureDetector(
-                        onTap: () {
-                          setState(() {
-                            _showAdvancedFilters = !_showAdvancedFilters;
-                          });
-                        },
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.filter_list,
-                              color: textSecondary,
-                              size: 16,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'More Filters',
-                              style: GoogleFonts.inter(
-                                color: textSecondary,
-                                fontSize: 14,
-                              ),
-                            ),
-                            const Spacer(),
-                            Icon(
-                              _showAdvancedFilters
-                                  ? Icons.keyboard_arrow_up
-                                  : Icons.keyboard_arrow_down,
-                              color: textSecondary,
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      // Transaction Type Filter (shown when expanded)
-                      if (_showAdvancedFilters) ...[
-                        const SizedBox(height: 12),
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              _buildTypeFilterChip(
-                                'All',
-                                TransactionTypeFilter.all,
-                                accentColor,
-                              ),
-                              const SizedBox(width: 8),
-                              _buildTypeFilterChip(
-                                'Income',
-                                TransactionTypeFilter.income,
-                                Colors.green,
-                              ),
-                              const SizedBox(width: 8),
-                              _buildTypeFilterChip(
-                                'Expense',
-                                TransactionTypeFilter.expense,
-                                Colors.red,
-                              ),
-                              const SizedBox(width: 8),
-                              _buildTypeFilterChip(
-                                'Credit',
-                                TransactionTypeFilter.credit,
-                                Colors.blue,
-                              ),
-                              const SizedBox(width: 8),
-                              _buildTypeFilterChip(
-                                'Transfer',
-                                TransactionTypeFilter.transfer,
-                                Colors.orange,
-                              ),
-                            ],
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Total Spending',
+                            style: theme.textTheme.labelMedium,
                           ),
-                        ),
-                      ],
-
-                      const SizedBox(height: 16),
-
-                      // Main Summary Card
-                      Container(
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: cardColor,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  'Total',
-                                  style: GoogleFonts.inter(
-                                    color: textSecondary,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                                Row(
-                                  children: [
-                                    Icon(
-                                      Icons.receipt_long,
-                                      color: textSecondary,
-                                      size: 16,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      '$txCount transactions',
-                                      style: GoogleFonts.inter(
-                                        color: textSecondary,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              '₹${totalSpent.toStringAsFixed(0)}',
-                              style: GoogleFonts.inter(
-                                color: textPrimary,
-                                fontSize: 32,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 24),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Average',
-                                      style: GoogleFonts.inter(
-                                        color: textSecondary,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                    Text(
-                                      '₹${average.toStringAsFixed(2)}',
-                                      style: GoogleFonts.inter(
-                                        color: textPrimary,
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.pie_chart,
-                                      color: Colors.blue,
-                                      size: 16,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.end,
-                                      children: [
-                                        Text(
-                                          'Others',
-                                          style: GoogleFonts.inter(
-                                            color: textSecondary,
-                                            fontSize: 10,
-                                          ),
-                                        ),
-                                        Text(
-                                          '100% of total',
-                                          style: GoogleFonts.inter(
-                                            color: textSecondary,
-                                            fontSize: 10,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
+                          Text(
+                            '$txCount transactions',
+                            style: theme.textTheme.labelSmall,
+                          ),
+                        ],
                       ),
-
-                      const SizedBox(height: 16),
-
-                      // Spending by Category
-                      Container(
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: cardColor,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Spending by Category',
-                              style: GoogleFonts.inter(
-                                color: textPrimary,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            if (categorySpending.isEmpty)
-                              Text(
-                                'No spending data',
-                                style: GoogleFonts.inter(color: textSecondary),
-                              )
-                            else
-                              ...categorySpending
-                                  .take(5)
-                                  .map(
-                                    (cat) => Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: 12.0,
-                                      ),
-                                      child: Column(
-                                        children: [
-                                          Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.spaceBetween,
-                                            children: [
-                                              Text(
-                                                cat.category,
-                                                style: GoogleFonts.inter(
-                                                  color: textPrimary,
-                                                  fontSize: 14,
-                                                ),
-                                              ),
-                                              Row(
-                                                children: [
-                                                  Text(
-                                                    '${cat.percentage.toStringAsFixed(0)}%',
-                                                    style: GoogleFonts.inter(
-                                                      color: textSecondary,
-                                                      fontSize: 12,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(width: 8),
-                                                  Text(
-                                                    '₹${cat.amount.toStringAsFixed(0)}',
-                                                    style: GoogleFonts.inter(
-                                                      color: textPrimary,
-                                                      fontSize: 14,
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 8),
-                                          LinearProgressIndicator(
-                                            value: cat.percentage / 100,
-                                            backgroundColor: isDark
-                                                ? Colors.grey[800]
-                                                : Colors.grey[200],
-                                            valueColor:
-                                                AlwaysStoppedAnimation<Color>(
-                                                  isDark
-                                                      ? Colors.grey
-                                                      : AppTheme.primaryColor,
-                                                ),
-                                            minHeight: 6,
-                                            borderRadius: BorderRadius.circular(
-                                              3,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(height: 16),
-
+                      const SizedBox(height: 8),
                       Text(
-                        'Top Merchants',
-                        style: GoogleFonts.inter(
-                          color: textPrimary,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
+                        '${CurrencyHelper.symbol}${NumberFormat('#,##,###').format(totalSpent.round())}',
+                        style: theme.textTheme.displayMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: cs.expense,
                         ),
                       ),
-                      const SizedBox(height: 12),
-
-                      if (topMerchants.isEmpty)
-                        Container(
-                          padding: const EdgeInsets.all(20),
-                          decoration: BoxDecoration(
-                            color: cardColor,
-                            borderRadius: BorderRadius.circular(16),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          _buildAnalyticChip(
+                            'Avg/Transaction',
+                            '${CurrencyHelper.symbol}${avg.toStringAsFixed(0)}',
+                            Icons.trending_flat,
+                            cs.primary,
+                            isDark,
                           ),
-                          child: Text(
-                            'No merchant data',
-                            style: GoogleFonts.inter(color: textSecondary),
+                          const SizedBox(width: 12),
+                          _buildAnalyticChip(
+                            'Categories',
+                            '${categories.length}',
+                            Icons.category_outlined,
+                            cs.secondary,
+                            isDark,
                           ),
-                        )
-                      else
-                        ...topMerchants.entries.map((entry) {
-                          final merchantName = entry.key;
-                          final amount = entry.value[0] as double;
-                          final count = entry.value[1] as int;
-                          final isRecurring = entry.value[2] as bool;
-
-                          return Container(
-                            margin: const EdgeInsets.only(bottom: 12),
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: cardColor,
-                              borderRadius: BorderRadius.circular(16),
-                              border: isRecurring
-                                  ? Border.all(
-                                      color: Colors.orange.withValues(
-                                        alpha: 0.3,
-                                      ),
-                                      width: 1.5,
-                                    )
-                                  : null,
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: isRecurring
-                                        ? Colors.orange.withValues(alpha: 0.1)
-                                        : (isDark
-                                              ? const Color(0xFF333333)
-                                              : Colors.grey[200]),
-                                  ),
-                                  child: Icon(
-                                    isRecurring ? Icons.sync : Icons.store,
-                                    color: isRecurring
-                                        ? Colors.orange
-                                        : (isDark
-                                              ? Colors.white
-                                              : AppTheme.primaryColor),
-                                    size: 20,
-                                  ),
-                                ),
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        merchantName,
-                                        style: GoogleFonts.inter(
-                                          color: textPrimary,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                        overflow: TextOverflow.ellipsis,
-                                        maxLines: 1,
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Row(
-                                        children: [
-                                          Text(
-                                            '$count transaction${count > 1 ? 's' : ''}',
-                                            style: GoogleFonts.inter(
-                                              color: textSecondary,
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                          if (isRecurring) ...[
-                                            const SizedBox(width: 8),
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 6,
-                                                    vertical: 2,
-                                                  ),
-                                              decoration: BoxDecoration(
-                                                color: Colors.orange.withValues(
-                                                  alpha: 0.1,
-                                                ),
-                                                borderRadius:
-                                                    BorderRadius.circular(4),
-                                              ),
-                                              child: Text(
-                                                'Subscription',
-                                                style: GoogleFonts.inter(
-                                                  color: Colors.orange,
-                                                  fontSize: 10,
-                                                  fontWeight: FontWeight.w500,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  '₹${amount.toStringAsFixed(0)}',
-                                  style: GoogleFonts.inter(
-                                    color: textPrimary,
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        }),
-
-                      const SizedBox(height: 80),
+                        ],
+                      ),
                     ],
                   ),
-                );
-              },
+                ),
+                const SizedBox(height: 24),
+
+                // Category breakdown
+                SectionHeader(
+                  title: 'Spending by Category',
+                  padding: EdgeInsets.zero,
+                ),
+                const SizedBox(height: 12),
+                if (categories.isEmpty)
+                  _buildEmptySection('No spending data yet')
+                else
+                  ...categories
+                      .take(8)
+                      .map((cat) => _buildCategoryRow(cat, isDark)),
+
+                const SizedBox(height: 24),
+
+                // Top merchants
+                SectionHeader(title: 'Top Merchants', padding: EdgeInsets.zero),
+                const SizedBox(height: 12),
+                if (merchants.isEmpty)
+                  _buildEmptySection('No merchant data')
+                else
+                  ...merchants.entries.map(
+                    (e) => _buildMerchantRow(
+                      e.key,
+                      e.value[0] as double,
+                      e.value[1] as int,
+                      e.value[2] as bool,
+                      isDark,
+                    ),
+                  ),
+              ],
             ),
           );
         },
@@ -700,114 +252,62 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     );
   }
 
-  Widget _buildFilterChip(String label, TimePeriod period, Color? activeColor) {
-    final isSelected = _selectedPeriod == period;
+  Widget _buildPeriodChip(String label, TimePeriod period) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final cs = theme.colorScheme;
+    final isSelected = _selectedPeriod == period;
 
-    return GestureDetector(
-      onTap: () => setState(() => _selectedPeriod = period),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? (isDark
-                    ? const Color(0xFF2C3E50)
-                    : activeColor?.withOpacity(0.1))
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: isSelected
-                ? (activeColor ?? Colors.blue)
-                : theme.dividerColor,
-          ),
-        ),
-        child: Text(
-          label,
-          style: GoogleFonts.inter(
-            color: isSelected
-                ? (isDark ? const Color(0xFF64B5F6) : activeColor)
-                : theme.textTheme.bodySmall?.color,
-            fontSize: 13,
-            fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-          ),
-        ),
+    return FilterChip(
+      label: Text(label),
+      selected: isSelected,
+      onSelected: (_) => setState(() => _selectedPeriod = period),
+      selectedColor: cs.primaryContainer,
+      labelStyle: TextStyle(
+        color: isSelected ? cs.onPrimaryContainer : cs.onSurface,
+        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+        fontSize: 13,
       ),
+      side: BorderSide(
+        color: isSelected
+            ? cs.primary.withOpacity(0.3)
+            : cs.outline.withOpacity(0.3),
+      ),
+      showCheckmark: false,
     );
   }
 
-  /// Custom date range picker chip
-  Widget _buildCustomDateChip(
-    Color? activeColor,
-    Color? textPrimary,
-    Color? textSecondary,
+  Widget _buildAnalyticChip(
+    String label,
+    String value,
+    IconData icon,
+    Color color,
+    bool isDark,
   ) {
-    final isSelected = _selectedPeriod == TimePeriod.custom;
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    String label = 'Custom';
-    if (_customDateRange != null && isSelected) {
-      final start = _customDateRange!.start;
-      final end = _customDateRange!.end;
-      label = '${start.day}/${start.month} - ${end.day}/${end.month}';
-    }
-
-    return GestureDetector(
-      onTap: () async {
-        final picked = await showDateRangePicker(
-          context: context,
-          firstDate: DateTime(2020),
-          lastDate: DateTime.now(),
-          initialDateRange:
-              _customDateRange ??
-              DateTimeRange(
-                start: DateTime.now().subtract(const Duration(days: 30)),
-                end: DateTime.now(),
-              ),
-        );
-
-        if (picked != null) {
-          setState(() {
-            _customDateRange = picked;
-            _selectedPeriod = TimePeriod.custom;
-          });
-        }
-      },
+    return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: isSelected
-              ? (isDark
-                    ? const Color(0xFF2C3E50)
-                    : activeColor?.withOpacity(0.1))
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: isSelected
-                ? (activeColor ?? Colors.blue)
-                : theme.dividerColor,
-          ),
+          color: color.withOpacity(isDark ? 0.12 : 0.08),
+          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
         ),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.calendar_today,
-              size: 14,
-              color: isSelected
-                  ? (isDark ? const Color(0xFF64B5F6) : activeColor)
-                  : textSecondary,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: GoogleFonts.inter(
-                color: isSelected
-                    ? (isDark ? const Color(0xFF64B5F6) : activeColor)
-                    : theme.textTheme.bodySmall?.color,
-                fontSize: 13,
-                fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+            Icon(icon, size: 18, color: color),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label, style: theme.textTheme.labelSmall, maxLines: 1),
+                  Text(
+                    value,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: color,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -816,38 +316,170 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     );
   }
 
-  /// Transaction type filter chip
-  Widget _buildTypeFilterChip(
-    String label,
-    TransactionTypeFilter type,
-    Color activeColor,
-  ) {
-    final isSelected = _transactionTypeFilter == type;
+  Widget _buildCategoryRow(CategorySpending cat, bool isDark) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final cs = theme.colorScheme;
 
-    return GestureDetector(
-      onTap: () => setState(() => _transactionTypeFilter = type),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? activeColor.withOpacity(isDark ? 0.3 : 0.15)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isSelected ? activeColor : theme.dividerColor,
+    // Assign colors based on index
+    final colors = [
+      cs.primary,
+      cs.secondary,
+      cs.expense,
+      cs.income,
+      cs.credit,
+      cs.transfer,
+      cs.investment,
+      cs.outline,
+    ];
+    final categories = _calculateCategorySpending(
+      _filterByPeriod(
+        Provider.of<TransactionProvider>(context, listen: false).transactions,
+      ),
+    );
+    final idx = categories.indexOf(cat);
+    final color = colors[idx % colors.length];
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(cat.category, style: theme.textTheme.titleSmall),
+              ),
+              Text(
+                '${cat.percentage.toStringAsFixed(0)}%',
+                style: theme.textTheme.labelSmall,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '${CurrencyHelper.symbol}${NumberFormat('#,##,###').format(cat.amount.round())}',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
           ),
-        ),
-        child: Text(
-          label,
-          style: GoogleFonts.inter(
-            color: isSelected ? activeColor : theme.textTheme.bodySmall?.color,
-            fontSize: 12,
-            fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(
+              value: cat.percentage / 100,
+              backgroundColor: isDark
+                  ? Colors.white.withOpacity(0.06)
+                  : const Color(0xFFF0F0F0),
+              valueColor: AlwaysStoppedAnimation<Color>(color),
+              minHeight: 6,
+            ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMerchantRow(
+    String name,
+    double amount,
+    int count,
+    bool isRecurring,
+    bool isDark,
+  ) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? cs.surface : Colors.white,
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+        border: Border.all(
+          color: isRecurring
+              ? cs.secondary.withOpacity(0.3)
+              : (isDark
+                    ? Colors.white.withOpacity(0.06)
+                    : const Color(0xFFF0F0F0)),
+          width: isRecurring ? 1.5 : 1,
         ),
       ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isRecurring
+                  ? cs.secondary.withOpacity(0.12)
+                  : cs.surfaceContainerHighest,
+            ),
+            child: Icon(
+              isRecurring ? Icons.sync_rounded : Icons.store_rounded,
+              color: isRecurring ? cs.secondary : cs.primary,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: theme.textTheme.titleSmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    Text(
+                      '$count txn${count > 1 ? 's' : ''}',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    if (isRecurring) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: cs.secondary.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          'Recurring',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: cs.secondary,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Text(
+            '${CurrencyHelper.symbol}${NumberFormat('#,##,###').format(amount.round())}',
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptySection(String text) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Center(child: Text(text, style: theme.textTheme.bodyMedium)),
     );
   }
 }
