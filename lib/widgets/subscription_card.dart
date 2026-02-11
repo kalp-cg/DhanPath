@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/subscription_model.dart';
+import '../services/user_preferences_service.dart';
 
 class SubscriptionCard extends StatelessWidget {
   final SubscriptionModel subscription;
@@ -108,7 +109,7 @@ class SubscriptionCard extends StatelessWidget {
 
               // Amount
               Text(
-                '₹${subscription.amount.toStringAsFixed(0)}',
+                '${CurrencyHelper.symbol}${subscription.amount.toStringAsFixed(0)}',
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
