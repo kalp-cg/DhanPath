@@ -70,13 +70,13 @@ class ExportService {
 
     final dir = await getTemporaryDirectory();
     final file = File(
-      '${dir.path}/pennywise_export_${DateFormat('yyyyMMdd').format(DateTime.now())}.csv',
+      '${dir.path}/dhanpath_export_${DateFormat('yyyyMMdd').format(DateTime.now())}.csv',
     );
     await file.writeAsString(csv);
 
     await Share.shareXFiles([
       XFile(file.path),
-    ], text: 'Here is your PennyWise transaction data');
+    ], text: 'Here is your DhanPath transaction data');
   }
 
   Future<void> _generateAndSharePdf(
@@ -108,7 +108,7 @@ class ExportService {
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Text(
-                    'PennyWise Finance Report',
+                    'DhanPath Finance Report',
                     style: pw.TextStyle(
                       fontSize: 24,
                       fontWeight: pw.FontWeight.bold,
@@ -189,13 +189,13 @@ class ExportService {
 
     final dir = await getTemporaryDirectory();
     final file = File(
-      '${dir.path}/pennywise_report_${DateFormat('yyyyMMdd').format(DateTime.now())}.pdf',
+      '${dir.path}/dhanpath_report_${DateFormat('yyyyMMdd').format(DateTime.now())}.pdf',
     );
     await file.writeAsBytes(await pdf.save());
 
     await Share.shareXFiles([
       XFile(file.path),
-    ], text: 'Here is your PennyWise PDF report');
+    ], text: 'Here is your DhanPath PDF report');
   }
 
   pw.Widget _buildPdfSummaryItem(String label, double amount, PdfColor color) {
@@ -215,5 +215,48 @@ class ExportService {
         ),
       ],
     );
+  }
+
+  /// Static method to share CSV directly from detailed list
+  static Future<void> shareCSV(List<Transaction> transactions) async {
+    List<List<dynamic>> rows = [];
+
+    // Header
+    rows.add([
+      'Date',
+      'Merchant',
+      'Category',
+      'Type',
+      'Amount',
+      'Description',
+      'Bank',
+      'Account Number',
+    ]);
+
+    // Data
+    for (var t in transactions) {
+      rows.add([
+        DateFormat('yyyy-MM-dd HH:mm').format(t.date),
+        t.merchantName,
+        t.category,
+        t.type.toString().split('.').last,
+        t.amount,
+        t.description,
+        t.bankName,
+        t.accountNumber,
+      ]);
+    }
+
+    String csv = const ListToCsvConverter().convert(rows);
+
+    final dir = await getTemporaryDirectory();
+    final file = File(
+      '${dir.path}/dhanpath_export_${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.csv',
+    );
+    await file.writeAsString(csv);
+
+    await Share.shareXFiles([
+      XFile(file.path),
+    ], text: 'DhanPath Transaction Export');
   }
 }
