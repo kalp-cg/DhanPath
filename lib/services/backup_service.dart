@@ -12,7 +12,7 @@ class BackupService {
 
   Future<void> createBackup() async {
     final dbPath = await getDatabasesPath();
-    final path = join(dbPath, 'pennywise.db');
+    final path = join(dbPath, 'dhanpath.db');
     final file = File(path);
 
     if (!await file.exists()) {
@@ -21,7 +21,7 @@ class BackupService {
 
     final tempDir = await getTemporaryDirectory();
     final timestamp = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
-    final backupPath = join(tempDir.path, 'pennywise_backup_$timestamp.db');
+    final backupPath = join(tempDir.path, 'dhanpath_backup_$timestamp.db');
 
     // Copy the database file to temporary location
     await file.copy(backupPath);
@@ -43,7 +43,7 @@ class BackupService {
       // Note: User might select a file without .db extension if renamed, so maybe just trust it or try opening it.
 
       final dbPath = await getDatabasesPath();
-      final path = join(dbPath, 'pennywise.db');
+      final path = join(dbPath, 'dhanpath.db');
 
       // Close the existing database connection
       await _dbHelper.close();
