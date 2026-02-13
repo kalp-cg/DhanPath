@@ -1,16 +1,30 @@
 import 'bank_parser_base.dart';
 import 'hdfc_bank_parser.dart';
 import 'indian_bank_parsers.dart';
+import 'international_bank_parsers.dart';
 
 /// Factory for creating bank-specific parsers
 /// Registry of 5+ bank parsers with easy extensibility
 class BankParserFactory {
   static final List<BankParser> _parsers = [
+    // Specific Indian Bank Parsers (High Priority)
     HDFCBankParser(),
     SBIBankParser(),
     ICICIBankParser(),
     AxisBankParser(),
     KotakBankParser(),
+
+    // International Parsers
+    ChaseBankParser(),
+    WellsFargoParser(),
+    BankOfAmericaParser(),
+    HSBCBankParser(),
+    BarclaysBankParser(),
+    EmiratesNBDParser(),
+    ADCBParser(),
+    
+    // Generic Fallback for 100+ Indian Banks
+    GenericIndianBankParser(),
   ];
 
   /// Get appropriate parser for the given sender

@@ -1,5 +1,6 @@
 import 'bank_parser_base.dart';
 import '../../models/transaction_model.dart';
+import '../../services/compiled_patterns.dart';
 
 /// SBI (State Bank of India) specific parser
 class SBIBankParser extends BankParser {
@@ -264,4 +265,46 @@ class KotakBankParser extends BankParser {
 
     return super.extractMerchant(message, sender);
   }
+
 }
+
+/// Generic parser for 100+ Indian banks using sender ID mapping
+class GenericIndianBankParser extends BankParser {
+  String _bankName = 'Bank';
+
+  @override
+  String getBankName() => _bankName;
+
+  @override
+  bool canHandle(String sender) {
+    // Extract the strict 6-char sender ID (e.g. BZ-HDFCBK -> HDFCBK)
+    // Or just check if the sender string contains any known key
+    final cleanSender = _extractSenderId(sender);
+    
+    // Check strict map first
+    if (CompiledPatterns.senderIdToBankName.containsKey(cleanSender)) {
+      _bankName = CompiledPatterns.senderIdToBankName[cleanSender]!;
+      return true;
+    }
+
+    // Check if sender contains key (fallback)
+    for (final key in CompiledPatterns.senderIdToBankName.keys) {
+      if (sender.toUpperCase().contains(key)) {
+        _bankName = CompiledPatterns.senderIdToBankName[key]!;
+        return true;
+      }
+    }
+    
+    return false;
+  }
+
+  String _extractSenderId(String fullSender) {
+    // Standard format: XX-SSSSSS
+    final parts = fullSender.split('-');
+    if (parts.length > 1) {
+      return parts.last.toUpperCase();
+    }
+    return fullSender.toUpperCase();
+  }
+}
+

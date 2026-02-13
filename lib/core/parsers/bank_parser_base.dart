@@ -189,6 +189,10 @@ abstract class BankParser {
       'received',
       'transferred',
       'paid',
+      'used',
+      'purchase',
+      'transaction',
+      'payment',
     ];
 
     return transactionKeywords.any((keyword) => lowerMessage.contains(keyword));
@@ -248,10 +252,14 @@ abstract class BankParser {
     if (lowerMessage.contains('debited') ||
         lowerMessage.contains('withdrawn') ||
         lowerMessage.contains('spent') ||
+        lowerMessage.contains('used') ||
         lowerMessage.contains('paid') ||
-        lowerMessage.contains('purchase')) {
+        lowerMessage.contains('purchase') ||
+        lowerMessage.contains('payment') ||
+        lowerMessage.contains('transaction')) {
       return TransactionType.expense;
     }
+
 
     return null;
   }
@@ -261,20 +269,20 @@ abstract class BankParser {
     // Match Kotlin's CompiledPatterns.Merchant.ALL_PATTERNS order
     // But handle UPI VPAs with dots better
     final patterns = [
-      // TO_PATTERN with UPI awareness: captures up to (UPI or "on dd"
+      // TO_PATTERN: to [MERCHANT] followed by (UPI, on, was, or end/dot)
       RegExp(
-        r'to\s+([^(\n]+?)(?:\s+\(UPI|\s+on\s+\d{2})',
+        r'to\s+([^(\n]+?)(?:\s+\(UPI|\s+on\s+\d{2}|\s+was|[\.$])',
         caseSensitive: false,
       ),
-      // FROM_PATTERN with UPI awareness
+      // FROM_PATTERN
       RegExp(
-        r'from\s+([^(\n]+?)(?:\s+\(UPI|\s+on\s+\d{2})',
+        r'from\s+([^(\n]+?)(?:\s+\(UPI|\s+on\s+\d{2}|\s+was|[\.$])',
         caseSensitive: false,
       ),
-      // AT_PATTERN: at\s+([^\.\n]+?)(?:\s+on|\s+Ref)
-      RegExp(r'at\s+([^\.\n]+?)(?:\s+on|\s+Ref)', caseSensitive: false),
-      // FOR_PATTERN: for\s+([^\.\n]+?)(?:\s+on|\s+at|\s+Ref)
-      RegExp(r'for\s+([^\.\n]+?)(?:\s+on|\s+at|\s+Ref)', caseSensitive: false),
+      // AT_PATTERN: at [MERCHANT] followed by (on, made, Ref, or end/dot)
+      RegExp(r'at\s+([^\.\n]+?)(?:\s+on|\s+made|\s+Ref|[\.$])', caseSensitive: false),
+      // FOR_PATTERN
+      RegExp(r'for\s+([^\.\n]+?)(?:\s+on|\s+at|\s+Ref|[\.$])', caseSensitive: false),
     ];
 
     for (final pattern in patterns) {
