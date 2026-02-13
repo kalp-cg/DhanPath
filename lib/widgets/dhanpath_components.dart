@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
-/// Reusable DhanPath Card - base card wrapper like Kotlin's PennyWiseCard
-class PennyWiseCard extends StatelessWidget {
+/// Reusable DhanPath Card - base card wrapper like Kotlin's DhanPathCard
+class DhanPathCard extends StatelessWidget {
   final Widget child;
   final VoidCallback? onTap;
   final EdgeInsetsGeometry? padding;
   final EdgeInsetsGeometry? margin;
 
-  const PennyWiseCard({
+  const DhanPathCard({
     super.key,
     required this.child,
     this.onTap,
@@ -73,7 +73,7 @@ class SummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return PennyWiseCard(
+    return DhanPathCard(
       onTap: onTap,
       padding: const EdgeInsets.all(20),
       child: Column(
