@@ -5,7 +5,7 @@ import 'package:intl/intl.dart';
 import '../providers/transaction_provider.dart';
 import '../models/transaction_model.dart';
 import '../widgets/transaction_card.dart';
-import '../widgets/pennywise_components.dart';
+import '../widgets/dhanpath_components.dart';
 import '../theme/app_theme.dart';
 import 'transaction_detail_screen.dart';
 import 'settings_screen.dart';

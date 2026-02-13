@@ -6,7 +6,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../providers/transaction_provider.dart';
 import '../models/transaction_model.dart';
 import '../services/sms_service.dart';
-import '../widgets/pennywise_components.dart';
+import '../widgets/dhanpath_components.dart';
 import '../theme/app_theme.dart';
 import '../utils/category_icons.dart';
 import '../services/user_preferences_service.dart';

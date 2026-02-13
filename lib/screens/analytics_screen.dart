@@ -6,7 +6,7 @@ import '../models/category_spending.dart';
 import '../models/transaction_model.dart';
 import '../services/user_preferences_service.dart';
 import '../theme/app_theme.dart';
-import '../widgets/pennywise_components.dart';
+import '../widgets/dhanpath_components.dart';
 import 'settings_screen.dart';
 
 class AnalyticsScreen extends StatefulWidget {
