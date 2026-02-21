@@ -382,7 +382,7 @@ DhanPath supports **20+ Indian banks and payment providers** via custom SMS rege
 
 </td>
 </tr>
-</table>
+</table
 
 ### Adding New Banks
 
