@@ -28,7 +28,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 17, // Fix unrecognized_sms schema
+      version: 18,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -69,6 +69,23 @@ class DatabaseHelper {
       transaction_hash TEXT
     )
     ''');
+
+    // Performance indexes on transactions
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_txn_date ON transactions(date)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_txn_type ON transactions(type)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_txn_deleted ON transactions(is_deleted)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_txn_category ON transactions(category)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_txn_hash ON transactions(transaction_hash)',
+    );
 
     // Holdings table removed for parity with Kotlin app
 
@@ -1137,6 +1154,31 @@ class DatabaseHelper {
         print('⚠️ v17 migration error: $e');
       }
     }
+
+    // v18: Add performance indexes on transactions
+    if (oldVersion < 18) {
+      print('🔧 v18: Adding transaction indexes...');
+      try {
+        await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_txn_date ON transactions(date)',
+        );
+        await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_txn_type ON transactions(type)',
+        );
+        await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_txn_deleted ON transactions(is_deleted)',
+        );
+        await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_txn_category ON transactions(category)',
+        );
+        await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_txn_hash ON transactions(transaction_hash)',
+        );
+        print('✅ Transaction indexes added');
+      } catch (e) {
+        print('⚠️ v18 migration error: $e');
+      }
+    }
   }
 
   Future<int> create(Transaction transaction) async {
@@ -1353,106 +1395,6 @@ class DatabaseHelper {
     } else {
       return await db.insert('budgets', budget);
     }
-  }
-
-  // IPO Mandates methods
-  Future<int> insertIpoMandate(Map<String, dynamic> mandate) async {
-    final db = await instance.database;
-    return await db.insert(
-      'ipo_mandates',
-      mandate,
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-  }
-
-  Future<List<Map<String, dynamic>>> getIpoMandatesByStatus(
-    String status,
-  ) async {
-    final db = await instance.database;
-    return await db.query(
-      'ipo_mandates',
-      where: 'status = ? AND is_deleted = 0',
-      whereArgs: [status],
-      orderBy: 'applied_date DESC',
-    );
-  }
-
-  Future<List<Map<String, dynamic>>> getAllIpoMandates() async {
-    final db = await instance.database;
-    return await db.query(
-      'ipo_mandates',
-      where: 'is_deleted = 0',
-      orderBy: 'applied_date DESC',
-    );
-  }
-
-  Future<Map<String, dynamic>?> findActiveMandate(
-    String companyName,
-    double amount,
-  ) async {
-    final db = await instance.database;
-    final result = await db.query(
-      'ipo_mandates',
-      where:
-          'company_name = ? AND amount = ? AND status = ? AND is_deleted = 0',
-      whereArgs: [companyName, amount, 'ACTIVE'],
-      limit: 1,
-    );
-    return result.isNotEmpty ? result.first : null;
-  }
-
-  Future<int> updateMandateStatus(
-    int id,
-    String status,
-    String? revokedDate,
-  ) async {
-    final db = await instance.database;
-    final now = DateTime.now().toIso8601String();
-    return await db.update(
-      'ipo_mandates',
-      {'status': status, 'revoked_date': revokedDate, 'updated_at': now},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-  }
-
-  Future<double> getTotalBlockedAmount() async {
-    final db = await instance.database;
-
-    // Debug: Show all IPO mandates
-    final allMandates = await db.rawQuery(
-      'SELECT company_name, amount, status FROM ipo_mandates WHERE is_deleted = 0',
-    );
-    print('🔍 All IPO Mandates in DB:');
-    for (var mandate in allMandates) {
-      print(
-        '   ${mandate['company_name']}: ₹${mandate['amount']} [${mandate['status']}]',
-      );
-    }
-
-    final result = await db.rawQuery(
-      'SELECT SUM(amount) as total FROM ipo_mandates WHERE status = ? AND is_deleted = 0',
-      ['ACTIVE'],
-    );
-
-    final total = result.isNotEmpty && result.first['total'] != null
-        ? (result.first['total'] as num).toDouble()
-        : 0.0;
-
-    print('💰 Total ACTIVE IPO Amount: ₹$total');
-
-    return total;
-  }
-
-  Future<int> softDeleteMandate(int id) async {
-    final db = await instance.database;
-    final now = DateTime.now().toIso8601String();
-    return await db.update(
-      'ipo_mandates',
-      {'is_deleted': 1, 'updated_at': now},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
   }
 
   Future<List<Map<String, dynamic>>> getCustomCategories() async {
