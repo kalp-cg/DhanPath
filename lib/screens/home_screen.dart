@@ -18,6 +18,12 @@ import 'settings_screen.dart';
 import 'quick_expense_screen.dart';
 import 'monthly_report_screen.dart';
 import 'spending_story_screen.dart';
+import 'smart_insights_screen.dart';
+import 'spending_heatmap_screen.dart';
+import 'weekly_digest_screen.dart';
+import 'money_personality_screen.dart';
+import 'achievements_screen.dart';
+import 'budget_suggest_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -496,6 +502,100 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
 
+                // ─── Discover — New Features Hub ───
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+                    child: Text(
+                      'Discover',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: cs.onSurface.withOpacity(0.5),
+                      ),
+                    ),
+                  ),
+                ),
+
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 0, 0),
+                    child: SizedBox(
+                      height: 96,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          _buildDiscoverCard(
+                            emoji: '🧠',
+                            label: 'AI Insights',
+                            color: const Color(0xFF6C5CE7),
+                            isDark: isDark,
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const SmartInsightsScreen()),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          _buildDiscoverCard(
+                            emoji: '🗓️',
+                            label: 'Heatmap',
+                            color: const Color(0xFF00B894),
+                            isDark: isDark,
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const SpendingHeatmapScreen()),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          _buildDiscoverCard(
+                            emoji: '📋',
+                            label: 'Weekly Digest',
+                            color: const Color(0xFFE17055),
+                            isDark: isDark,
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const WeeklyDigestScreen()),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          _buildDiscoverCard(
+                            emoji: '💡',
+                            label: 'Smart Budget',
+                            color: const Color(0xFFFDAC53),
+                            isDark: isDark,
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const BudgetSuggestScreen()),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          _buildDiscoverCard(
+                            emoji: '🎭',
+                            label: 'Personality',
+                            color: const Color(0xFFA29BFE),
+                            isDark: isDark,
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const MoneyPersonalityScreen()),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          _buildDiscoverCard(
+                            emoji: '🏆',
+                            label: 'Achievements',
+                            color: const Color(0xFFFFD700),
+                            isDark: isDark,
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const AchievementsScreen()),
+                            ),
+                          ),
+                          const SizedBox(width: 20),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
                 // ─── Recent Transactions ───
                 SliverToBoxAdapter(
                   child: Padding(
@@ -862,6 +962,57 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  // ─── Discover Card (New Features Hub) ───
+  Widget _buildDiscoverCard({
+    required String emoji,
+    required String label,
+    required Color color,
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.lightImpact();
+        onTap();
+      },
+      child: Container(
+        width: 100,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: isDark ? cs.surface : color.withOpacity(0.05),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isDark
+                ? Colors.white.withOpacity(0.05)
+                : color.withOpacity(0.08),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(emoji, style: const TextStyle(fontSize: 28)),
+            const SizedBox(height: 8),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: cs.onSurface,
+              ),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
       ),
     );
   }
