@@ -209,9 +209,8 @@ class PrivacyPolicyScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   GestureDetector(
-                    onTap: () => _launchUrl(
-                      'https://github.com/kalp-cg/DhanPath',
-                    ),
+                    onTap: () =>
+                        _launchUrl('https://github.com/kalp-cg/DhanPath'),
                     child: Text(
                       'View on GitHub →',
                       style: TextStyle(
