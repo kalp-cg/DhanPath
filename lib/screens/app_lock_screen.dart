@@ -23,21 +23,35 @@ class _AppLockScreenState extends State<AppLockScreen> {
   String _errorMessage = '';
   bool _biometricAvailable = false;
 
+  // Brute-force protection
+  int _failedAttempts = 0;
+  DateTime? _lockoutUntil;
+  static const int _maxAttempts = 5;
+
+  bool get _isLockedOut =>
+      _lockoutUntil != null && DateTime.now().isBefore(_lockoutUntil!);
+
+  int get _lockoutSecondsLeft =>
+      _isLockedOut ? _lockoutUntil!.difference(DateTime.now()).inSeconds : 0;
+
   @override
   void initState() {
     super.initState();
-    _checkBiometric();
-    if (!widget.isSettingUp) {
-      _tryBiometricAuth();
-    }
+    _initBiometric();
   }
 
-  Future<void> _checkBiometric() async {
+  Future<void> _initBiometric() async {
     final available = await _biometricAuth.isBiometricAvailable();
     final enabled = await _secureStorage.isBiometricEnabled();
-    setState(() {
-      _biometricAvailable = available && enabled;
-    });
+    if (mounted) {
+      setState(() {
+        _biometricAvailable = available && enabled;
+      });
+      // Auto-trigger biometric after we know it's available
+      if (!widget.isSettingUp && _biometricAvailable) {
+        _tryBiometricAuth();
+      }
+    }
   }
 
   Future<void> _tryBiometricAuth() async {
@@ -120,8 +134,20 @@ class _AppLockScreenState extends State<AppLockScreen> {
   }
 
   Future<void> _checkPin() async {
+    // Check lockout first
+    if (_isLockedOut) {
+      setState(() {
+        _showError = true;
+        _errorMessage = 'Too many attempts. Wait $_lockoutSecondsLeft seconds.';
+        _pin = '';
+      });
+      return;
+    }
+
     final isCorrect = await _secureStorage.verifyPin(_pin);
     if (isCorrect) {
+      _failedAttempts = 0;
+      _lockoutUntil = null;
       if (mounted) {
         widget.onSuccess?.call();
         // Only pop if we can (i.e., this screen was navigated to)
@@ -130,11 +156,37 @@ class _AppLockScreenState extends State<AppLockScreen> {
         }
       }
     } else {
-      setState(() {
-        _showError = true;
-        _errorMessage = 'Incorrect PIN. Try again.';
-        _pin = '';
-      });
+      _failedAttempts++;
+      if (_failedAttempts >= _maxAttempts) {
+        // Exponential backoff: 30s, 60s, 120s...
+        final lockSeconds = 30 * (1 << (_failedAttempts ~/ _maxAttempts - 1));
+        _lockoutUntil = DateTime.now().add(
+          Duration(seconds: lockSeconds.clamp(30, 300)),
+        );
+        setState(() {
+          _showError = true;
+          _errorMessage =
+              'Too many attempts. Locked for ${lockSeconds.clamp(30, 300)} seconds.';
+          _pin = '';
+        });
+        // Auto-clear lockout message after timer
+        Future.delayed(Duration(seconds: lockSeconds.clamp(30, 300)), () {
+          if (mounted) {
+            setState(() {
+              _showError = false;
+              _lockoutUntil = null;
+            });
+          }
+        });
+      } else {
+        final remaining = _maxAttempts - _failedAttempts;
+        setState(() {
+          _showError = true;
+          _errorMessage =
+              'Incorrect PIN. $remaining attempt${remaining == 1 ? '' : 's'} left.';
+          _pin = '';
+        });
+      }
     }
   }
 
