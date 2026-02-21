@@ -12,27 +12,17 @@
 -keep class org.sqlite.** { *; }
 -keep class org.sqlite.database.** { *; }
 
-# Keep Google ML Kit (all variants including language-specific recognizers)
--keep class com.google.mlkit.** { *; }
--dontwarn com.google.mlkit.**
--keep class com.google.android.gms.** { *; }
--dontwarn com.google.android.gms.**
-
-# Keep ML Kit text recognition plugin
--keep class com.google_mlkit_text_recognition.** { *; }
--dontwarn com.google_mlkit_text_recognition.**
-
-# Suppress warnings for optional ML Kit language-specific text recognizers
--dontwarn com.google.mlkit.vision.text.chinese.**
--dontwarn com.google.mlkit.vision.text.devanagari.**
--dontwarn com.google.mlkit.vision.text.japanese.**
--dontwarn com.google.mlkit.vision.text.korean.**
-
 # Keep telephony (SMS reading)
 -keep class android.telephony.** { *; }
 
 # Keep biometric auth
 -keep class androidx.biometric.** { *; }
+
+# Keep flutter_secure_storage (crypto)
+-keep class androidx.security.crypto.** { *; }
+-keep class javax.crypto.** { *; }
+-keep class com.it_nomads.fluttersecurestorage.** { *; }
+-dontwarn com.it_nomads.fluttersecurestorage.**
 
 # Keep notification classes
 -keep class androidx.core.app.NotificationCompat** { *; }
