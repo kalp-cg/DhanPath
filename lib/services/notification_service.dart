@@ -28,7 +28,6 @@ class NotificationService {
   static const int _idStreak = 4000;
   static const int _idSmartTip = 5000;
   static const int _idLargeExpense = 6000;
-  static const int _idRecurring = 7000;
 
   // ── Channel ids ──
   static const String channelTransaction = 'transaction_alerts';
