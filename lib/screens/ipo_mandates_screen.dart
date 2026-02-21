@@ -728,7 +728,7 @@ class _MandateDetailsSheet extends StatelessWidget {
           ],
 
           // SMS body
-          if (mandate.smsBody != null && mandate.smsBody!.isNotEmpty) ...[
+          if (mandate.smsBody.isNotEmpty) ...[
             SizedBox(height: 24),
             Divider(),
             SizedBox(height: 16),
@@ -748,7 +748,7 @@ class _MandateDetailsSheet extends StatelessWidget {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
-                mandate.smsBody!,
+                mandate.smsBody,
                 style: TextStyle(fontSize: 12, color: Colors.grey[800]),
               ),
             ),
