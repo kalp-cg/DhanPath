@@ -6,12 +6,12 @@ To reach parity with the Kotlin codebase by implementing "smart" validation logi
 ## Phase 1: Core Intelligence Upgrade (The Brain)
 Before adding more banks, we must make the parser smarter to avoid false positives (e.g. confusing year "2025" with account number "2025").
 
-### [compiled_patterns.dart](file:///d:/pennywiseai-tracker/pennywise_flutter/lib/services/compiled_patterns.dart)
+### [compiled_patterns.dart](file:///d:/DhanPath/DhanPath_flutter/lib/services/compiled_patterns.dart)
 - **[NEW] Date Patterns**: Regex to detect dates like `12/05/2025`, `05-Nov-2025` to validate against account numbers.
 - **[NEW] RRN Patterns**: Regex for Reference Numbers (12 digits) to ensure they aren't mistaken for accounts.
 - **[NEW] Strict Card Patterns**: Keywords like `ending`, `card xx` that strictly denote cards.
 
-### [bank_parser.dart](file:///d:/pennywiseai-tracker/pennywise_flutter/lib/services/bank_parser.dart)
+### [bank_parser.dart](file:///d:/DhanPath/DhanPath_flutter/lib/services/bank_parser.dart)
 - **[NEW] `isValidAccountLast4(String last4, String fullMessage)`**:
   - Rejects if `last4` matches a year context (e.g. "on 2025").
   - Rejects if `last4` is part of a date or RRN.

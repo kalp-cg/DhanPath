@@ -6,7 +6,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
   const PrivacyPolicyScreen({super.key});
 
   static const String privacyPolicyUrl =
-      'https://github.com/sarim2000/pennywiseai-tracker/blob/main/PRIVACY.md';
+      'https://github.com/kalp-cg/DhanPath/blob/main/PRIVACY.md';
 
   Future<void> _launchUrl(String url) async {
     final uri = Uri.parse(url);
@@ -210,7 +210,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
                   const SizedBox(height: 12),
                   GestureDetector(
                     onTap: () => _launchUrl(
-                      'https://github.com/sarim2000/pennywiseai-tracker',
+                      'https://github.com/kalp-cg/DhanPath',
                     ),
                     child: Text(
                       'View on GitHub →',
@@ -241,7 +241,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
                   const SizedBox(height: 4),
                   GestureDetector(
                     onTap: () => _launchUrl(
-                      'https://github.com/sarim2000/pennywiseai-tracker/issues',
+                      'https://github.com/kalp-cg/DhanPath/issues',
                     ),
                     child: Text(
                       'Questions? Open an issue on GitHub',

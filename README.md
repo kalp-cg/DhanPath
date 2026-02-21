@@ -226,7 +226,7 @@ double get dailyBudgetLeft {
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/sarim2000/DhanPath.git
+git clone https://github.com/kalp-cg/DhanPath.git
 cd DhanPath/DhanPath_flutter
 
 # 2. Install dependencies
@@ -632,7 +632,7 @@ Special thanks to the Flutter community for amazing packages and resources.
 
 ## 📞 Contact & Support
 
-- **GitHub Issues:** [Report bugs/feature requests](https://github.com/sarim2000/DhanPath/issues)
+- **GitHub Issues:** [Report bugs/feature requests](https://github.com/kalp-cg/DhanPath/issues)
 - **Email:** support@dhanpath.app *(coming soon)*
 - **Twitter:** [@DhanPathApp](https://twitter.com/DhanPathApp) *(coming soon)*
 

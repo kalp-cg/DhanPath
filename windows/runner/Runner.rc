@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.example" "\0"
-            VALUE "FileDescription", "pennywise_flutter" "\0"
+            VALUE "CompanyName", "com.kalpcg" "\0"
+            VALUE "FileDescription", "DhanPath" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "pennywise_flutter" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
-            VALUE "OriginalFilename", "pennywise_flutter.exe" "\0"
-            VALUE "ProductName", "pennywise_flutter" "\0"
+            VALUE "InternalName", "dhanpath_flutter" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 com.kalpcg. All rights reserved." "\0"
+            VALUE "OriginalFilename", "dhanpath_flutter.exe" "\0"
+            VALUE "ProductName", "DhanPath" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
