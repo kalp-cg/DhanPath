@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'dart:math' as math;
 import '../providers/transaction_provider.dart';
 import '../models/transaction_model.dart';
 import '../services/sms_service.dart';
@@ -14,23 +15,8 @@ import 'transaction_detail_screen.dart';
 import 'transactions_screen.dart';
 import 'add_transaction_screen.dart';
 import 'settings_screen.dart';
-import 'split_bills_screen.dart';
-import 'financial_health_screen.dart';
-import 'spending_heatmap_screen.dart';
-import 'bill_prediction_screen.dart';
-import 'money_flow_screen.dart';
-import 'impulse_buy_screen.dart';
-import 'ghost_subscription_screen.dart';
-import 'savings_goals_screen.dart';
-import 'net_worth_screen.dart';
-import 'emi_tracking_screen.dart';
 import 'quick_expense_screen.dart';
 import 'monthly_report_screen.dart';
-import 'credit_cards_screen.dart';
-import 'recurring_expense_screen.dart';
-import 'subscriptions_screen.dart';
-import 'cash_flow_screen.dart';
-import 'merchant_analytics_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -40,115 +26,14 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  // ─── Static data — created once, never rebuilt on scroll ───
-  static const _smartToolItems = [
-    _ToolItem(
-      icon: Icons.favorite_rounded,
-      label: 'Health Score',
-      color: Color(0xFF2ECC71),
-      screen: FinancialHealthScreen(),
-    ),
-    _ToolItem(
-      icon: Icons.flash_on_rounded,
-      label: 'Impulse Check',
-      color: Color(0xFFE74C3C),
-      screen: ImpulseBuyScreen(),
-    ),
-    _ToolItem(
-      icon: Icons.calendar_month_rounded,
-      label: 'Heatmap',
-      color: Color(0xFFF39C12),
-      screen: SpendingHeatmapScreen(),
-    ),
-    _ToolItem(
-      icon: Icons.receipt_long_rounded,
-      label: 'Bill Predict',
-      color: Color(0xFF3498DB),
-      screen: BillPredictionScreen(),
-    ),
-    _ToolItem(
-      icon: Icons.auto_awesome_rounded,
-      label: 'Ghost Subs',
-      color: Color(0xFF9B59B6),
-      screen: GhostSubscriptionScreen(),
-    ),
-    _ToolItem(
-      icon: Icons.account_tree_rounded,
-      label: 'Money Flow',
-      color: Color(0xFF1ABC9C),
-      screen: MoneyFlowScreen(),
-    ),
-  ];
-
-  static const _exploreFeatureItems = [
-    _ToolItem(
-      icon: Icons.assessment_rounded,
-      label: 'Monthly Report',
-      color: Color(0xFF6C5CE7),
-      screen: MonthlyReportScreen(),
-    ),
-    _ToolItem(
-      icon: Icons.savings_rounded,
-      label: 'Savings Goals',
-      color: Color(0xFF2ECC71),
-      screen: SavingsGoalsScreen(),
-    ),
-    _ToolItem(
-      icon: Icons.account_balance_wallet_rounded,
-      label: 'Net Worth',
-      color: Color(0xFF3498DB),
-      screen: NetWorthScreen(),
-    ),
-    _ToolItem(
-      icon: Icons.credit_card_rounded,
-      label: 'Credit Cards',
-      color: Color(0xFFE67E22),
-      screen: CreditCardsScreen(),
-    ),
-    _ToolItem(
-      icon: Icons.payment_rounded,
-      label: 'EMI Tracker',
-      color: Color(0xFFE74C3C),
-      screen: EmiTrackingScreen(),
-    ),
-    _ToolItem(
-      icon: Icons.repeat_rounded,
-      label: 'Recurring',
-      color: Color(0xFF9B59B6),
-      screen: RecurringExpenseScreen(),
-    ),
-    _ToolItem(
-      icon: Icons.subscriptions_rounded,
-      label: 'Subscriptions',
-      color: Color(0xFFE91E63),
-      screen: SubscriptionsScreen(),
-    ),
-    _ToolItem(
-      icon: Icons.waterfall_chart_rounded,
-      label: 'Cash Flow',
-      color: Color(0xFF00BCD4),
-      screen: CashFlowScreen(),
-    ),
-    _ToolItem(
-      icon: Icons.store_rounded,
-      label: 'Merchants',
-      color: Color(0xFF795548),
-      screen: MerchantAnalyticsScreen(),
-    ),
-  ];
-
   final SmsService _smsService = SmsService();
-  final PageController _pageController = PageController(viewportFraction: 0.92);
-  int _currentPage = 0;
   bool _isSyncing = false;
-  late String _greeting;
   late String _userName;
 
   @override
   void initState() {
     super.initState();
     _initSmsService();
-    _updateGreeting();
     _userName = CurrencyHelper.userName;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Provider.of<TransactionProvider>(
@@ -167,21 +52,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
-    _pageController.dispose();
     super.dispose();
-  }
-
-  void _updateGreeting() {
-    final hour = DateTime.now().hour;
-    if (hour >= 5 && hour < 12) {
-      _greeting = 'Good Morning';
-    } else if (hour >= 12 && hour < 17) {
-      _greeting = 'Good Afternoon';
-    } else if (hour >= 17 && hour < 21) {
-      _greeting = 'Good Evening';
-    } else {
-      _greeting = 'Good Night';
-    }
   }
 
   String _formatAmount(double amount) {
@@ -310,15 +181,9 @@ class _HomeScreenState extends State<HomeScreen> {
           final now = DateTime.now();
 
           // Calculate stats
-          final todayExpenses = provider.transactions
-              .where(
-                (t) =>
-                    t.type == TransactionType.expense &&
-                    t.date.year == now.year &&
-                    t.date.month == now.month &&
-                    t.date.day == now.day,
-              )
-              .fold(0.0, (sum, t) => sum + t.amount);
+          final todayExpenses = provider.todaySpent;
+          final dailyBudget = provider.dailyBudgetLeft;
+          final streak = provider.streakDays;
 
           final weekExpenses = provider.transactions
               .where(
@@ -328,18 +193,10 @@ class _HomeScreenState extends State<HomeScreen> {
               )
               .fold(0.0, (sum, t) => sum + t.amount);
 
-          final thisMonthExpenses = provider.transactions
-              .where(
-                (t) =>
-                    t.type == TransactionType.expense &&
-                    t.date.year == now.year &&
-                    t.date.month == now.month,
-              )
-              .fold(0.0, (sum, t) => sum + t.amount);
+          final thisMonthExpenses = breakdown.expenses;
 
           return SafeArea(
             child: CustomScrollView(
-              // Inherits ClampingScrollPhysics from global _SmoothScrollBehavior
               slivers: [
                 // ─── Greeting Header ───
                 SliverToBoxAdapter(
@@ -394,7 +251,41 @@ class _HomeScreenState extends State<HomeScreen> {
                             ],
                           ),
                         ),
-                        // Sync + Settings
+                        // Streak badge
+                        if (streak > 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFF3E0),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: const Color(0xFFFFB74D).withOpacity(0.3),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Text(
+                                  '🔥',
+                                  style: TextStyle(fontSize: 14),
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '$streak',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFFE65100),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        const SizedBox(width: 8),
+                        // Sync
                         if (_isSyncing)
                           Container(
                             width: 42,
@@ -470,17 +361,24 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
 
-                // ─── Balance Card ───
+                // ─── Daily Budget Ring (HERO WIDGET) ───
                 SliverToBoxAdapter(
                   child: RepaintBoundary(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                      child: _buildBalanceCard(breakdown, cs, isDark),
+                      child: _buildDailyBudgetCard(
+                        todaySpent: todayExpenses,
+                        dailyBudget: dailyBudget,
+                        monthlyIncome: breakdown.income,
+                        monthlyExpenses: breakdown.expenses,
+                        cs: cs,
+                        isDark: isDark,
+                      ),
                     ),
                   ),
                 ),
 
-                // ─── Summary Section ───
+                // ─── Overview Chips ───
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
@@ -532,7 +430,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
 
-                // ─── Quick Actions ───
+                // ─── Quick Actions (MVP: only 2) ───
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
@@ -566,15 +464,15 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                         const SizedBox(width: 12),
                         _buildQuickActionCard(
-                          icon: Icons.call_split_rounded,
-                          label: 'Split Bill',
-                          subtitle: 'Divide shared costs',
-                          color: cs.secondary,
+                          icon: Icons.assessment_rounded,
+                          label: 'Monthly Report',
+                          subtitle: 'Your spending report',
+                          color: const Color(0xFF6C5CE7),
                           isDark: isDark,
                           onTap: () => Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (_) => const SplitBillsScreen(),
+                              builder: (_) => const MonthlyReportScreen(),
                             ),
                           ),
                         ),
@@ -583,17 +481,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
 
-                // ─── Smart Tools ───
-                SliverToBoxAdapter(child: _buildSmartTools()),
-                const SliverToBoxAdapter(child: SizedBox(height: 8)),
-
-                // ─── Explore Features ───
-                SliverToBoxAdapter(child: _buildExploreFeatures()),
-
                 // ─── Recent Transactions ───
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -673,17 +564,44 @@ class _HomeScreenState extends State<HomeScreen> {
     return 'Good Night';
   }
 
-  // ─── Balance Card (like screenshot: Total Balance with green accent) ───
-  Widget _buildBalanceCard(
-    MonthlyBreakdown breakdown,
-    ColorScheme cs,
-    bool isDark,
-  ) {
-    final theme = Theme.of(context);
-    final netBalance = breakdown.total;
-    final percentChange = breakdown.income > 0
-        ? ((breakdown.income - breakdown.expenses) / breakdown.income * 100)
+  // ─── Daily Budget Card (HERO WIDGET — the core loop) ───
+  Widget _buildDailyBudgetCard({
+    required double todaySpent,
+    required double dailyBudget,
+    required double monthlyIncome,
+    required double monthlyExpenses,
+    required ColorScheme cs,
+    required bool isDark,
+  }) {
+    final remaining = (dailyBudget - todaySpent).clamp(0.0, double.infinity);
+    final progress = dailyBudget > 0
+        ? (todaySpent / dailyBudget).clamp(0.0, 1.5)
         : 0.0;
+    final isOverBudget = todaySpent > dailyBudget && dailyBudget > 0;
+    final netBalance = monthlyIncome - monthlyExpenses;
+    final percentChange = monthlyIncome > 0
+        ? ((monthlyIncome - monthlyExpenses) / monthlyIncome * 100)
+        : 0.0;
+
+    // Ring color: green → yellow → red based on spending
+    Color ringColor;
+    String statusText;
+    if (dailyBudget <= 0) {
+      ringColor = cs.outline;
+      statusText = 'Set a budget to track';
+    } else if (progress <= 0.5) {
+      ringColor = const Color(0xFF2ECC71);
+      statusText = 'On track';
+    } else if (progress <= 0.8) {
+      ringColor = const Color(0xFFF39C12);
+      statusText = 'Spending up';
+    } else if (progress <= 1.0) {
+      ringColor = const Color(0xFFE74C3C);
+      statusText = 'Almost at limit';
+    } else {
+      ringColor = const Color(0xFFC0392B);
+      statusText = 'Over budget!';
+    }
 
     return Container(
       padding: const EdgeInsets.all(22),
@@ -703,114 +621,176 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Total Balance',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: cs.onSurface.withOpacity(0.6),
-                ),
-              ),
-              // Percentage badge
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: percentChange >= 0
-                      ? cs.primary.withOpacity(0.15)
-                      : cs.expense.withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+              // ── Left: Balance info ──
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      percentChange >= 0
-                          ? Icons.trending_up_rounded
-                          : Icons.trending_down_rounded,
-                      size: 14,
-                      color: percentChange >= 0 ? cs.primary : cs.expense,
+                    Row(
+                      children: [
+                        Text(
+                          'Monthly Balance',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: cs.onSurface.withOpacity(0.6),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: percentChange >= 0
+                                ? cs.primary.withOpacity(0.15)
+                                : cs.error.withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            '${percentChange >= 0 ? '+' : ''}${percentChange.toStringAsFixed(0)}%',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: percentChange >= 0 ? cs.primary : cs.error,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 4),
+                    const SizedBox(height: 8),
                     Text(
-                      '${percentChange >= 0 ? '+' : ''}${percentChange.toStringAsFixed(1)}%',
+                      _formatAmount(netBalance.abs()),
+                      style: TextStyle(
+                        fontSize: 32,
+                        fontWeight: FontWeight.w800,
+                        color: cs.onSurface,
+                        letterSpacing: -1,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      statusText,
                       style: TextStyle(
                         fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: percentChange >= 0 ? cs.primary : cs.expense,
+                        fontWeight: FontWeight.w600,
+                        color: ringColor,
                       ),
                     ),
                   ],
                 ),
               ),
+              // ── Right: Daily budget ring ──
+              SizedBox(
+                width: 100,
+                height: 100,
+                child: CustomPaint(
+                  painter: _DailyBudgetRingPainter(
+                    progress: progress.clamp(0.0, 1.0),
+                    color: ringColor,
+                    backgroundColor: isDark
+                        ? Colors.white.withOpacity(0.08)
+                        : cs.onSurface.withOpacity(0.06),
+                    isOverBudget: isOverBudget,
+                  ),
+                  child: Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          dailyBudget > 0 ? _formatAmount(remaining) : '--',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: cs.onSurface,
+                          ),
+                        ),
+                        Text(
+                          'left today',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w500,
+                            color: cs.onSurface.withOpacity(0.5),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 12),
-          Text(
-            _formatAmount(netBalance.abs()),
-            style: TextStyle(
-              fontSize: 36,
-              fontWeight: FontWeight.w800,
-              color: cs.onSurface,
-              letterSpacing: -1,
-            ),
-          ),
           const SizedBox(height: 16),
+          // ── Bottom: Income vs Expense row ──
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'MONTHLY LIMIT',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: cs.onSurface.withOpacity(0.4),
-                      letterSpacing: 0.8,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    _formatAmount(breakdown.income),
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: cs.onSurface.withOpacity(0.7),
-                    ),
-                  ),
-                ],
-              ),
-              GestureDetector(
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const CashFlowScreen()),
+              Expanded(
+                child: _buildMiniStat(
+                  label: 'Income',
+                  amount: _formatAmount(monthlyIncome),
+                  color: cs.primary,
+                  icon: Icons.arrow_downward_rounded,
+                  isDark: isDark,
                 ),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: cs.primary,
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  child: Text(
-                    'View Details',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: cs.onPrimary,
-                    ),
-                  ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildMiniStat(
+                  label: 'Expenses',
+                  amount: _formatAmount(monthlyExpenses),
+                  color: cs.error,
+                  icon: Icons.arrow_upward_rounded,
+                  isDark: isDark,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMiniStat({
+    required String label,
+    required String amount,
+    required Color color,
+    required IconData icon,
+    required bool isDark,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.white.withOpacity(0.04)
+            : color.withOpacity(0.06),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w500,
+                  color: cs.onSurface.withOpacity(0.5),
+                ),
+              ),
+              Text(
+                amount,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: cs.onSurface,
                 ),
               ),
             ],
@@ -933,177 +913,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // ─── Smart Tools (AI-Powered) ───
-  Widget _buildSmartTools() {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 24),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Text(
-            'Insights',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: cs.onSurface.withOpacity(0.5),
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 90,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            itemCount: _smartToolItems.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 10),
-            itemBuilder: (context, index) {
-              final tool = _smartToolItems[index];
-              return GestureDetector(
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => tool.screen),
-                  );
-                },
-                child: Container(
-                  width: 80,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? theme.colorScheme.surface
-                        : tool.color.withOpacity(0.06),
-                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                    border: Border.all(
-                      color: isDark
-                          ? Colors.white.withOpacity(0.06)
-                          : tool.color.withOpacity(0.12),
-                    ),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: tool.color.withOpacity(isDark ? 0.2 : 0.12),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(tool.icon, color: tool.color, size: 18),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        tool.label,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.onSurface,
-                          fontSize: 10,
-                        ),
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ─── Explore Features ───
-  Widget _buildExploreFeatures() {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Text(
-            'Explore',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: cs.onSurface.withOpacity(0.5),
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 90,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            itemCount: _exploreFeatureItems.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 10),
-            itemBuilder: (context, index) {
-              final f = _exploreFeatureItems[index];
-              return GestureDetector(
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => f.screen),
-                  );
-                },
-                child: Container(
-                  width: 80,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? theme.colorScheme.surface
-                        : f.color.withOpacity(0.06),
-                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                    border: Border.all(
-                      color: isDark
-                          ? Colors.white.withOpacity(0.06)
-                          : f.color.withOpacity(0.12),
-                    ),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: f.color.withOpacity(isDark ? 0.2 : 0.12),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(f.icon, color: f.color, size: 18),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        f.label,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.onSurface,
-                          fontSize: 10,
-                        ),
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
   // ─── Transaction Item (like Kotlin SimpleTransactionItem) ───
   Widget _buildTransactionItem(Transaction t) {
     final theme = Theme.of(context);
@@ -1174,16 +983,53 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-class _ToolItem {
-  final IconData icon;
-  final String label;
+/// Custom painter for the daily budget progress ring
+class _DailyBudgetRingPainter extends CustomPainter {
+  final double progress; // 0.0 to 1.0
   final Color color;
-  final Widget screen;
+  final Color backgroundColor;
+  final bool isOverBudget;
 
-  const _ToolItem({
-    required this.icon,
-    required this.label,
+  _DailyBudgetRingPainter({
+    required this.progress,
     required this.color,
-    required this.screen,
+    required this.backgroundColor,
+    required this.isOverBudget,
   });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (size.width - 12) / 2;
+
+    // Background ring
+    final bgPaint = Paint()
+      ..color = backgroundColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 8
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawCircle(center, radius, bgPaint);
+
+    // Progress arc
+    final progressPaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 8
+      ..strokeCap = StrokeCap.round;
+
+    final sweepAngle = 2 * math.pi * progress;
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -math.pi / 2, // Start from top
+      sweepAngle,
+      false,
+      progressPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _DailyBudgetRingPainter oldDelegate) {
+    return oldDelegate.progress != progress || oldDelegate.color != color;
+  }
 }
