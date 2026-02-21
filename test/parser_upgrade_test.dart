@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dhanpath/services/bank_parser.dart';
-import 'package:dhanpath/models/transaction_model.dart';
 
 void main() {
   group('Smart Logic Upgrade Tests', () {
@@ -55,7 +54,7 @@ void main() {
       final parser = HDFCBankParser();
 
       final sms = "Rs 200 paid to UPI/some@okaxis/1234";
-      final t = parser.parse(sms, "HDFCBK", 0);
+      parser.parse(sms, "HDFCBK", 0);
 
       // "UPI" is invalid, but if cleaned correctly, it might extract "some" or reject "UPI"
       // Wait, "paid to UPI/..." pattern might match VPA or 'to'

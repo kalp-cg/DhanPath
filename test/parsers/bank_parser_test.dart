@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dhanpath/core/parsers/bank_parser_factory.dart';
-import 'package:dhanpath/core/parsers/bank_parser_base.dart';
 import 'package:dhanpath/models/transaction_model.dart';
 
 void main() {
