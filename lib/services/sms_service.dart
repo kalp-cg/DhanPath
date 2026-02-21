@@ -1,7 +1,7 @@
 import 'package:telephony/telephony.dart';
 import 'package:sqflite/sqflite.dart' hide Transaction;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'database_helper.dart';
-import 'ipo_mandate_parser.dart';
 import 'emi_parser.dart';
 import 'split_bill_parser.dart';
 import 'bill_reminder_parser.dart';
@@ -18,44 +18,7 @@ void backgroundMessageHandler(SmsMessage message) async {
   if (sender != null && body != null && date != null) {
     final receivedDate = DateTime.fromMillisecondsSinceEpoch(date);
 
-    // First check if it's an IPO mandate SMS
-    final ipoMandate = IpoMandateParser.parseIpoMandate(
-      body,
-      receivedDate,
-      sender,
-    );
-
-    if (ipoMandate != null) {
-      // Handle IPO mandate
-      final now = DateTime.now().toIso8601String();
-      final mandateMap = ipoMandate.toMap();
-      mandateMap['created_at'] = now;
-      mandateMap['updated_at'] = now;
-
-      // Check if this is a revocation of an existing mandate
-      if (ipoMandate.status == 'REVOKED') {
-        final existing = await DatabaseHelper.instance.findActiveMandate(
-          ipoMandate.companyName,
-          ipoMandate.amount,
-        );
-
-        if (existing != null) {
-          // Update existing mandate to REVOKED
-          await DatabaseHelper.instance.updateMandateStatus(
-            existing['id'] as int,
-            'REVOKED',
-            ipoMandate.revokedDate?.toIso8601String(),
-          );
-          return;
-        }
-      }
-
-      // Insert new mandate
-      await DatabaseHelper.instance.insertIpoMandate(mandateMap);
-      return;
-    }
-
-    // Not an IPO mandate, process as regular transaction
+    // Process as regular transaction
     final parsedTxn = BankParserFactory.parseTransaction(body, sender, date);
 
     if (parsedTxn != null) {
@@ -270,62 +233,31 @@ class SmsService {
   }
 
   Future<int> scanInbox() async {
-    final messages = await telephony.getInboxSms();
+    // Only scan SMS newer than the last scan timestamp
+    final prefs = await SharedPreferences.getInstance();
+    final lastScanMs = prefs.getInt('last_sms_scan_timestamp') ?? 0;
+
+    final messages = await telephony.getInboxSms(
+      filter: lastScanMs > 0
+          ? SmsFilter.where(SmsColumn.DATE).greaterThan(lastScanMs.toString())
+          : null,
+    );
 
     int count = 0;
     final db = await DatabaseHelper.instance.database;
     final batch = db.batch();
+    int newestTimestamp = lastScanMs;
 
     for (var message in messages) {
       if (message.address != null &&
           message.body != null &&
           message.date != null) {
-        final receivedDate = DateTime.fromMillisecondsSinceEpoch(message.date!);
-
-        // First check if it's an IPO mandate SMS
-        final ipoMandate = IpoMandateParser.parseIpoMandate(
-          message.body!,
-          receivedDate,
-          message.address!,
-        );
-
-        if (ipoMandate != null) {
-          // Handle IPO mandate
-          final now = DateTime.now().toIso8601String();
-          final mandateMap = ipoMandate.toMap();
-          mandateMap['created_at'] = now;
-          mandateMap['updated_at'] = now;
-
-          // Check if this is a revocation of an existing mandate
-          if (ipoMandate.status == 'REVOKED') {
-            final existing = await DatabaseHelper.instance.findActiveMandate(
-              ipoMandate.companyName,
-              ipoMandate.amount,
-            );
-
-            if (existing != null) {
-              // Update existing mandate to REVOKED (can't use batch for complex query)
-              await DatabaseHelper.instance.updateMandateStatus(
-                existing['id'] as int,
-                'REVOKED',
-                ipoMandate.revokedDate?.toIso8601String(),
-              );
-              count++;
-              continue;
-            }
-          }
-
-          // Insert new mandate
-          batch.insert(
-            'ipo_mandates',
-            mandateMap,
-            conflictAlgorithm: ConflictAlgorithm.ignore,
-          );
-          count++;
-          continue;
+        // Track newest SMS for next incremental scan
+        if (message.date! > newestTimestamp) {
+          newestTimestamp = message.date!;
         }
 
-        // Not an IPO mandate, process as regular transaction
+        // Process as regular transaction
         final parsedTxn = BankParserFactory.parseTransaction(
           message.body!,
           message.address!,
@@ -356,6 +288,12 @@ class SmsService {
     }
 
     await batch.commit(noResult: true);
+
+    // Save scan timestamp for incremental scanning next time
+    if (newestTimestamp > lastScanMs) {
+      await prefs.setInt('last_sms_scan_timestamp', newestTimestamp);
+    }
+
     return count;
   }
 }
