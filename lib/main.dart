@@ -11,8 +11,7 @@ import 'providers/student_budget_provider.dart';
 import 'screens/home_screen.dart';
 import 'screens/transactions_screen.dart';
 import 'screens/analytics_screen.dart';
-import 'screens/student_dashboard_screen.dart';
-import 'screens/document_vault_screen.dart';
+import 'screens/monthly_budget_screen.dart';
 import 'screens/app_lock_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/splash_screen.dart';
@@ -306,8 +305,7 @@ class _MainScreenState extends State<MainScreen> {
     const HomeScreen(),
     const TransactionsScreen(),
     const AnalyticsScreen(),
-    const StudentDashboardScreen(),
-    const DocumentVaultScreen(),
+    const MonthlyBudgetScreen(),
   ];
 
   @override
