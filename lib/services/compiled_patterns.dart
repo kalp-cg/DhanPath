@@ -81,6 +81,51 @@ class CompiledPatterns {
   // =====================================
   // MERCHANT PATTERNS (Generic)
   // =====================================
+  // Direct person name pattern: "sent to Firstname Lastname" (strictly 2+ capitalized words)
+  static final merchantToPerson = RegExp(
+    r'(?:to|sent to|paid to)\s+([A-Z][a-zA-Z]+(?:\s+(?!On\b|At\b)[A-Z][A-Za-z\.]+)+)',
+    caseSensitive: false,
+  );
+  static final merchantToPersonAllCaps = RegExp(
+    r'(?:to|sent to|paid to)\s+([A-Z\s]+?)(?:\s+on|\s+Ref|\s+UPI|\.|$)',
+    caseSensitive: false,
+  );
+  static final merchantUpiRef = RegExp(
+    r'UPI Ref\.?\s*([A-Za-z0-9]+)\s+to\s+([^\.]+?)(?:\s+on|\s+Ref|\s+UPI|\.|$)',
+    caseSensitive: false,
+  );
+  static final merchantInfo = RegExp(
+    r'Info:\s*(?:UPI/)?([^/\.]+?)(?:/|$)',
+    caseSensitive: false,
+  );
+  static final merchantTowards = RegExp(
+    r'towards\s+([^\.]+?)(?:\s+on|\s+Ref|\s+UPI|\.|$)',
+    caseSensitive: false,
+  );
+  static final merchantFor = RegExp(
+    r'for\s+([^\.]+?)(?:\s+on|\s+Ref|\s+UPI|\.|$)',
+    caseSensitive: false,
+  );
+  static final merchantBy = RegExp(
+    r'by\s+([^\.]+?)(?:\s+on|\s+Ref|\s+UPI|\.|$)',
+    caseSensitive: false,
+  );
+  static final merchantSentTo = RegExp(
+    r'sent\s+to\s+([^\.]+?)(?:\s+on|\s+Ref|\s+UPI|\.|$)',
+    caseSensitive: false,
+  );
+  static final merchantReceivedFrom = RegExp(
+    r'received\s+from\s+([^\.]+?)(?:\s+on|\s+Ref|\s+UPI|\.|$)',
+    caseSensitive: false,
+  );
+  static final merchantPaidTo = RegExp(
+    r'paid\s+to\s+([^\.]+?)(?:\s+on|\s+Ref|\s+UPI|\.|$)',
+    caseSensitive: false,
+  );
+  static final merchantVpaDotName = RegExp(
+    r'VPA\s+[^@\s]+@[^\s]+\s*\.\s*([^\.]+?)(?:\s+on|\s+Ref|\s+UPI|\.|$)',
+    caseSensitive: false,
+  );
   // Updated patterns to catch UPI VPAs better
   static final merchantTo = RegExp(
     r'to\s+([^(\n]+?)(?:\s+\(UPI|\s+on\s+\d{2}|\.\s+Ref|\.\s*$)',
@@ -104,13 +149,30 @@ class CompiledPatterns {
     caseSensitive: false,
   );
 
+  static final hdfcToOn = RegExp(
+    r'(?:To|Sent to)\s+([A-Z\s\.]+?)\s+On\s+\d{2}',
+    caseSensitive: false,
+  );
+
   static final merchantPatterns = [
+    merchantVpaDotName,
+    hdfcToOn, // Added as priority
+    merchantToPerson,
+    merchantToPersonAllCaps,
+    merchantUpiRef,
+    merchantInfo,
+    merchantTowards,
+    merchantFor,
+    merchantBy,
     merchantTo,
     merchantFrom,
     merchantAt,
     merchantVPA,
     merchantVPAWithName,
     merchantTrfTo,
+    merchantSentTo,
+    merchantReceivedFrom,
+    merchantPaidTo,
   ];
 
   // =====================================

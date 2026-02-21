@@ -1,5 +1,6 @@
 import 'bank_parser_base.dart';
 import '../../models/transaction_model.dart';
+import '../../services/compiled_patterns.dart';
 
 /// HDFC Bank specific parser
 /// Handles HDFC's unique message formats including:
@@ -164,6 +165,12 @@ class HDFCBankParser extends BankParser {
       if (towardsMatch != null) {
         return cleanMerchantName(towardsMatch.group(1)!);
       }
+    }
+
+    // Pattern 11: HDFC Multi-line "To [Name] On [Date]"
+    final toOnMatch = CompiledPatterns.hdfcToOn.firstMatch(message);
+    if (toOnMatch != null) {
+      return cleanMerchantName(toOnMatch.group(1)!);
     }
 
     // Fallback to base class

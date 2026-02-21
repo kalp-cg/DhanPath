@@ -193,6 +193,7 @@ abstract class BankParser {
       'purchase',
       'transaction',
       'payment',
+      'sent',
     ];
 
     return transactionKeywords.any((keyword) => lowerMessage.contains(keyword));
