@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/user_preferences_service.dart';
-import '../theme/app_theme.dart';
 import 'dart:ui';
 
 /// Beautiful onboarding screen — asks name + country/currency
@@ -30,7 +29,6 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   late Animation<Offset> _slideAnim;
 
   // Button press animation
-  bool _isButtonPressed = false;
   final _buttonScaleNotifier = ValueNotifier<double>(1.0);
 
   @override
