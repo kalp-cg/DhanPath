@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:local_auth/local_auth.dart';
 import '../screens/manage_accounts_screen.dart';
-import '../screens/ipo_mandates_screen.dart';
 import '../widgets/export_dialog.dart';
 import 'package:provider/provider.dart';
 import '../providers/theme_provider.dart';
@@ -209,17 +208,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   MaterialPageRoute(
                     builder: (_) => const ManageAccountsScreen(),
                   ),
-                ),
-              ),
-              const _TileDivider(),
-              _SettingsTile(
-                icon: Icons.receipt_long_rounded,
-                iconColor: const Color(0xFFE65100),
-                title: 'IPO Mandates',
-                subtitle: 'Track share market IPO applications',
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => IpoMandatesScreen()),
                 ),
               ),
             ],
