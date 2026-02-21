@@ -17,6 +17,7 @@ import 'add_transaction_screen.dart';
 import 'settings_screen.dart';
 import 'quick_expense_screen.dart';
 import 'monthly_report_screen.dart';
+import 'spending_story_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -430,7 +431,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
 
-                // ─── Quick Actions (MVP: only 2) ───
+                // ─── Quick Actions ───
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
@@ -462,11 +463,25 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 10),
+                        _buildQuickActionCard(
+                          icon: Icons.auto_stories_rounded,
+                          label: 'My Story',
+                          subtitle: 'Monthly recap',
+                          color: const Color(0xFFE17055),
+                          isDark: isDark,
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const SpendingStoryScreen(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
                         _buildQuickActionCard(
                           icon: Icons.assessment_rounded,
-                          label: 'Monthly Report',
-                          subtitle: 'Your spending report',
+                          label: 'Report',
+                          subtitle: 'Full breakdown',
                           color: const Color(0xFF6C5CE7),
                           isDark: isDark,
                           onTap: () => Navigator.push(
@@ -870,10 +885,10 @@ class _HomeScreenState extends State<HomeScreen> {
           onTap();
         },
         child: Container(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: isDark ? cs.surface : color.withOpacity(0.05),
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: isDark
                   ? Colors.white.withOpacity(0.06)
@@ -884,27 +899,32 @@ class _HomeScreenState extends State<HomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.all(9),
                 decoration: BoxDecoration(
                   color: color.withOpacity(isDark ? 0.2 : 0.12),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(icon, color: color, size: 22),
+                child: Icon(icon, color: color, size: 20),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Text(
                 label,
                 style: theme.textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w700,
+                  fontSize: 13,
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
               const SizedBox(height: 2),
               Text(
                 subtitle,
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 10,
                   color: cs.onSurface.withOpacity(0.4),
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ],
           ),
