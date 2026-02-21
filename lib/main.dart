@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/foundation.dart';
+import 'dart:async';
 import 'package:provider/provider.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
@@ -22,63 +24,87 @@ import 'services/user_preferences_service.dart';
 import 'widgets/bottom_nav_bar.dart';
 
 void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  // Global error handler — catches all uncaught async + sync errors
+  runZonedGuarded(
+    () async {
+      WidgetsFlutterBinding.ensureInitialized();
 
-  // Performance: Enable GPU rendering optimizations
-  debugProfileBuildsEnabled = false;
-  debugProfilePaintsEnabled = false;
+      // Catch Flutter framework errors
+      FlutterError.onError = (FlutterErrorDetails details) {
+        FlutterError.presentError(details);
+        debugPrint('\n\u274c FLUTTER ERROR: ${details.exception}');
+        debugPrint('${details.stack}');
+      };
 
-  // Initialize timezone data for notifications
-  try {
-    tz.initializeTimeZones();
-    tz.setLocalLocation(tz.getLocation('Asia/Kolkata'));
-  } catch (e) {
-    debugPrint('⚠️ Timezone init error: $e');
-  }
+      // Catch platform errors
+      PlatformDispatcher.instance.onError = (error, stack) {
+        debugPrint('\n\u274c PLATFORM ERROR: $error');
+        debugPrint('$stack');
+        return true;
+      };
 
-  // Initialize notification service (non-blocking)
-  try {
-    await NotificationService().initialize();
-    final engine = SmartNotificationEngine();
-    await engine.scheduleRecurringNotifications();
-    engine.runAllChecks(); // fire-and-forget
-  } catch (e) {
-    debugPrint('⚠️ Notification init error: $e');
-  }
+      // Performance: Enable GPU rendering optimizations
+      debugProfileBuildsEnabled = false;
+      debugProfilePaintsEnabled = false;
 
-  // Initialize currency preferences
-  try {
-    await CurrencyHelper.initialize();
-  } catch (e) {
-    debugPrint('⚠️ Currency init error: $e');
-  }
+      // Initialize timezone data for notifications
+      try {
+        tz.initializeTimeZones();
+        tz.setLocalLocation(tz.getLocation('Asia/Kolkata'));
+      } catch (e) {
+        debugPrint('⚠️ Timezone init error: $e');
+      }
 
-  // Edge-to-edge transparent status bar with smooth transitions
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      systemNavigationBarColor: Colors.transparent,
-      systemNavigationBarDividerColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.dark,
-    ),
-  );
+      // Initialize notification service (non-blocking)
+      try {
+        await NotificationService().initialize();
+        final engine = SmartNotificationEngine();
+        await engine.scheduleRecurringNotifications();
+        engine.runAllChecks(); // fire-and-forget
+      } catch (e) {
+        debugPrint('⚠️ Notification init error: $e');
+      }
 
-  // Smooth portrait orientation
-  SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]);
+      // Initialize currency preferences
+      try {
+        await CurrencyHelper.initialize();
+      } catch (e) {
+        debugPrint('⚠️ Currency init error: $e');
+      }
 
-  runApp(
-    MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (_) => TransactionProvider()),
-        ChangeNotifierProvider(create: (_) => ThemeProvider()),
-        ChangeNotifierProvider(create: (_) => StudentBudgetProvider()),
-      ],
-      child: const DhanPathApp(),
-    ),
+      // Edge-to-edge transparent status bar with smooth transitions
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      SystemChrome.setSystemUIOverlayStyle(
+        const SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: Colors.transparent,
+          systemNavigationBarDividerColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.dark,
+        ),
+      );
+
+      // Smooth portrait orientation
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.portraitDown,
+      ]);
+
+      runApp(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider(create: (_) => TransactionProvider()),
+            ChangeNotifierProvider(create: (_) => ThemeProvider()),
+            ChangeNotifierProvider(create: (_) => StudentBudgetProvider()),
+          ],
+          child: const DhanPathApp(),
+        ),
+      );
+    },
+    (error, stack) {
+      // Zone-level catch-all for async errors not caught elsewhere
+      debugPrint('\n\u274c UNCAUGHT ERROR: $error');
+      debugPrint('$stack');
+    },
   );
 }
 
@@ -95,13 +121,14 @@ class DhanPathApp extends StatelessWidget {
       // Buttery smooth scrolling
       scrollBehavior: const _SmoothScrollBehavior(),
       builder: (context, child) {
-        // Prevent text scaling from breaking layout
+        // Clamp text scale to a reasonable range for accessibility
+        final mediaQuery = MediaQuery.of(context);
+        final clampedScaler = mediaQuery.textScaler.clamp(
+          minScaleFactor: 0.8,
+          maxScaleFactor: 1.3,
+        );
         return MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            textScaler: TextScaler.noScaling,
-            // Ensure smooth animations
-            boldText: false,
-          ),
+          data: mediaQuery.copyWith(textScaler: clampedScaler),
           child: child!,
         );
       },
@@ -220,6 +247,7 @@ class _AppLockGuardState extends State<AppLockGuard>
   final _secureStorage = SecureStorageService();
   bool _isLocked = true;
   bool _isLoading = true;
+  DateTime? _lastUnlockTime;
 
   @override
   void initState() {
@@ -237,7 +265,13 @@ class _AppLockGuardState extends State<AppLockGuard>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Lock app when resuming from background (if lock is enabled)
+    // Skip re-lock if we just unlocked (biometric dialog causes pause/resume cycle)
     if (state == AppLifecycleState.resumed) {
+      final lastUnlock = _lastUnlockTime;
+      if (lastUnlock != null &&
+          DateTime.now().difference(lastUnlock).inSeconds < 3) {
+        return; // Within grace period after unlock, don't re-lock
+      }
       _checkAndLock();
     }
   }
@@ -273,6 +307,7 @@ class _AppLockGuardState extends State<AppLockGuard>
   }
 
   void _onUnlock() {
+    _lastUnlockTime = DateTime.now();
     setState(() => _isLocked = false);
   }
 
