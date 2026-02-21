@@ -148,22 +148,24 @@ class SmartNotificationEngine {
 
     final db = await _db.database;
 
-    // Count consecutive days with at least 1 transaction, going backwards
+    // Single query: get all distinct days with transactions in last 365 days
+    final result = await db.rawQuery('''
+      SELECT DISTINCT date(date) as txn_date FROM transactions
+      WHERE is_deleted = 0 AND date >= date('now', '-365 days')
+      ORDER BY txn_date DESC
+    ''');
+
+    final activeDays = result
+        .map((r) => r['txn_date'] as String?)
+        .where((d) => d != null)
+        .toSet();
+
+    // Count consecutive days backwards from today
     int streak = 0;
     var checkDate = DateTime.now();
-
     for (int i = 0; i < 365; i++) {
       final dateStr = DateFormat('yyyy-MM-dd').format(checkDate);
-      final result = await db.rawQuery(
-        '''
-        SELECT COUNT(*) as cnt FROM transactions
-        WHERE is_deleted = 0 AND date(date) = ?
-      ''',
-        [dateStr],
-      );
-
-      final count = (result.first['cnt'] as num?)?.toInt() ?? 0;
-      if (count > 0) {
+      if (activeDays.contains(dateStr)) {
         streak++;
         checkDate = checkDate.subtract(const Duration(days: 1));
       } else {
