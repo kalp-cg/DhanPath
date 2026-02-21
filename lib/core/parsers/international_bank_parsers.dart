@@ -1,5 +1,4 @@
 import 'bank_parser_base.dart';
-import '../../models/transaction_model.dart';
 
 // =====================================
 // USA BANKS
@@ -77,7 +76,6 @@ class BankOfAmericaParser extends BankParser {
   }
 }
 
-
 // =====================================
 // UK BANKS
 // =====================================
@@ -150,7 +148,10 @@ class EmiratesNBDParser extends BankParser {
   @override
   double? extractAmount(String message) {
     // AED 1,800.00 has been deducted...
-    var match = RegExp(r'AED\s*([0-9,]+(\.[0-9]+)?)', caseSensitive: false).firstMatch(message);
+    var match = RegExp(
+      r'AED\s*([0-9,]+(\.[0-9]+)?)',
+      caseSensitive: false,
+    ).firstMatch(message);
     if (match != null) {
       return double.tryParse(match.group(1)!.replaceAll(',', ''));
     }
@@ -173,7 +174,10 @@ class ADCBParser extends BankParser {
 
   @override
   double? extractAmount(String message) {
-    var match = RegExp(r'AED\s*([0-9,]+(\.[0-9]+)?)', caseSensitive: false).firstMatch(message);
+    var match = RegExp(
+      r'AED\s*([0-9,]+(\.[0-9]+)?)',
+      caseSensitive: false,
+    ).firstMatch(message);
     if (match != null) {
       return double.tryParse(match.group(1)!.replaceAll(',', ''));
     }
