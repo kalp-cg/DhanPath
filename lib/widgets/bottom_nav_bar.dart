@@ -15,7 +15,6 @@ class BottomNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final cs = theme.colorScheme;
 
     return Container(
       decoration: BoxDecoration(
@@ -71,13 +70,6 @@ class BottomNavBar extends StatelessWidget {
                 Icons.account_balance_wallet_outlined,
                 Icons.account_balance_wallet_rounded,
                 'Budget',
-              ),
-              _buildNavItem(
-                context,
-                4,
-                Icons.shield_outlined,
-                Icons.shield_rounded,
-                'Vault',
               ),
             ],
           ),
