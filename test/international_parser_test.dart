@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dhanpath/core/parsers/bank_parser_factory.dart';
-import 'package:dhanpath/models/transaction_model.dart';
 
 void main() {
   group('USA Banks Parser Tests', () {
@@ -21,7 +20,8 @@ void main() {
     });
 
     test('Wells Fargo Parse', () {
-      final sms = "Wells Fargo: Your card ending 1234 was used for \$100.25 at WALLMART on 02/02/2026.";
+      final sms =
+          "Wells Fargo: Your card ending 1234 was used for \$100.25 at WALLMART on 02/02/2026.";
       final transaction = BankParserFactory.parseTransaction(
         sms,
         "93557",
@@ -37,7 +37,8 @@ void main() {
     });
 
     test('Bank of America Parse', () {
-      final sms = "BoA: Your card sent you an alert. Transaction of \$20.00 at STARBUCKS approved.";
+      final sms =
+          "BoA: Your card sent you an alert. Transaction of \$20.00 at STARBUCKS approved.";
       final transaction = BankParserFactory.parseTransaction(
         sms,
         "BankOfAmerica",
@@ -54,7 +55,8 @@ void main() {
 
   group('UK Banks Parser Tests', () {
     test('HSBC UK Parse', () {
-      final sms = "HSBC: You spent \u00A324.99 at TESCO. Available balance \u00A3500.00.";
+      final sms =
+          "HSBC: You spent \u00A324.99 at TESCO. Available balance \u00A3500.00.";
       final transaction = BankParserFactory.parseTransaction(
         sms,
         "HSBCUK",
@@ -70,14 +72,17 @@ void main() {
     });
 
     test('Barclays UK Parse', () {
-      final sms = "Barclays: Payment of \u00A310.00 to O2 was successful on 10/10/2025.";
+      final sms =
+          "Barclays: Payment of \u00A310.00 to O2 was successful on 10/10/2025.";
       final transaction = BankParserFactory.parseTransaction(
         sms,
         "BARCLAYS",
         DateTime.now().millisecondsSinceEpoch,
       );
 
-      print('Barclays parsed: ${transaction?.amount}, ${transaction?.bankName}');
+      print(
+        'Barclays parsed: ${transaction?.amount}, ${transaction?.bankName}',
+      );
       expect(transaction, isNotNull);
       expect(transaction?.bankName, 'Barclays');
       expect(transaction?.amount, 10.00);
@@ -88,14 +93,17 @@ void main() {
 
   group('UAE Banks Parser Tests', () {
     test('Emirates NBD Parse', () {
-      final sms = "Purchase of AED 150.00 with card ending 8888 at CARREFOUR. Available Limit AED 5000.";
+      final sms =
+          "Purchase of AED 150.00 with card ending 8888 at CARREFOUR. Available Limit AED 5000.";
       final transaction = BankParserFactory.parseTransaction(
         sms,
         "EmiratesNBD",
         DateTime.now().millisecondsSinceEpoch,
       );
 
-      print('Emirates parsed: ${transaction?.amount}, ${transaction?.bankName}');
+      print(
+        'Emirates parsed: ${transaction?.amount}, ${transaction?.bankName}',
+      );
       expect(transaction, isNotNull);
       expect(transaction?.bankName, 'Emirates NBD');
       expect(transaction?.amount, 150.00);
