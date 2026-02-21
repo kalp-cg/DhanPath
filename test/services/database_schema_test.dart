@@ -158,14 +158,15 @@ void main() {
     });
 
     test('Default reason is set when failureReason is null', () {
-      String? failureReason;
-      final reason = failureReason ?? 'Unknown';
+      // Simulate nullable value from database
+      final Map<String, dynamic> row = {'reason': null};
+      final reason = (row['reason'] as String?) ?? 'Unknown';
       expect(reason, equals('Unknown'));
     });
 
     test('Reason is preserved when failureReason is provided', () {
-      String? failureReason = 'Not a bank SMS';
-      final reason = failureReason ?? 'Unknown';
+      final Map<String, dynamic> row = {'reason': 'Not a bank SMS'};
+      final reason = (row['reason'] as String?) ?? 'Unknown';
       expect(reason, equals('Not a bank SMS'));
     });
 
