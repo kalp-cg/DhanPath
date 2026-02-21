@@ -1,12 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:fl_chart/fl_chart.dart';
-import 'package:provider/provider.dart';
-import '../providers/student_budget_provider.dart';
 import '../services/database_helper.dart';
 import '../services/user_preferences_service.dart';
 import '../utils/category_icons.dart';
-import '../theme/app_theme.dart';
 
 /// Monthly spending report with weekly chart, top categories, and tips.
 class MonthlyReportScreen extends StatefulWidget {

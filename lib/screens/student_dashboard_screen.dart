@@ -2,12 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
-import 'package:fl_chart/fl_chart.dart';
 import '../providers/student_budget_provider.dart';
-import '../providers/transaction_provider.dart';
 import '../utils/category_icons.dart';
 import '../services/user_preferences_service.dart';
-import '../theme/app_theme.dart';
 import 'quick_expense_screen.dart';
 import 'monthly_report_screen.dart';
 
