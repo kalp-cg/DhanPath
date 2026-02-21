@@ -97,6 +97,45 @@ class TransactionProvider extends ChangeNotifier {
 
   double get balance => totalIncome + totalCredit - totalExpense;
 
+  /// Daily budget remaining: (monthly budget - month spending so far) / days left in month
+  double get dailyBudgetLeft {
+    final now = DateTime.now();
+    final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
+    final daysLeft = daysInMonth - now.day + 1; // including today
+    final monthBudget = currentMonthBreakdown.income; // income = budget proxy
+    final monthSpent = currentMonthBreakdown.expenses;
+    final remaining = monthBudget - monthSpent;
+    if (remaining <= 0 || daysLeft <= 0) return 0;
+    return remaining / daysLeft;
+  }
+
+  /// Today's total expenses
+  double get todaySpent {
+    return todayTransactions
+        .where((t) => t.type == TransactionType.expense)
+        .fold(0.0, (sum, t) => sum + t.amount);
+  }
+
+  /// How many consecutive days the user has opened or had transactions
+  int get streakDays {
+    if (_transactions.isEmpty) return 0;
+    final now = DateTime.now();
+    int streak = 0;
+    for (int i = 0; i < 365; i++) {
+      final day = DateTime(now.year, now.month, now.day - i);
+      final dayEnd = day.add(const Duration(days: 1));
+      final hasTransaction = _getEffectiveTransactions().any(
+        (t) => !t.date.isBefore(day) && t.date.isBefore(dayEnd),
+      );
+      if (hasTransaction) {
+        streak++;
+      } else if (i > 0) {
+        break; // streak broken
+      }
+    }
+    return streak;
+  }
+
   List<Transaction> get todayTransactions {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -128,8 +167,14 @@ class TransactionProvider extends ChangeNotifier {
   /// Calculate current month breakdown (cached, invalidated on data change)
   MonthlyBreakdown get currentMonthBreakdown {
     // Build a non-commutative hash that includes amount, type, date, and id
-    final hash = _transactions.fold(17, (h, t) =>
-        h * 31 + t.amount.hashCode ^ t.type.hashCode ^ t.date.hashCode ^ (t.id ?? 0));
+    final hash = _transactions.fold(
+      17,
+      (h, t) =>
+          h * 31 + t.amount.hashCode ^
+          t.type.hashCode ^
+          t.date.hashCode ^
+          (t.id ?? 0),
+    );
     if (_cachedCurrentMonthBreakdown != null && hash == _lastTransactionHash) {
       return _cachedCurrentMonthBreakdown!;
     }
@@ -161,9 +206,16 @@ class TransactionProvider extends ChangeNotifier {
 
   /// Calculate last month breakdown (cached, invalidated on data change)
   MonthlyBreakdown get lastMonthBreakdown {
-    final hash = _transactions.fold(17, (h, t) =>
-        h * 31 + t.amount.hashCode ^ t.type.hashCode ^ t.date.hashCode ^ (t.id ?? 0));
-    if (_cachedLastMonthBreakdown != null && hash == _lastMonthTransactionHash) {
+    final hash = _transactions.fold(
+      17,
+      (h, t) =>
+          h * 31 + t.amount.hashCode ^
+          t.type.hashCode ^
+          t.date.hashCode ^
+          (t.id ?? 0),
+    );
+    if (_cachedLastMonthBreakdown != null &&
+        hash == _lastMonthTransactionHash) {
       return _cachedLastMonthBreakdown!;
     }
     _lastMonthTransactionHash = hash;
@@ -346,7 +398,9 @@ class TransactionProvider extends ChangeNotifier {
             'sender': sender,
             'body': body,
             'reason': result.failureReason ?? 'Unknown',
-            'received_at': DateTime.fromMillisecondsSinceEpoch(timestamp).toIso8601String(),
+            'received_at': DateTime.fromMillisecondsSinceEpoch(
+              timestamp,
+            ).toIso8601String(),
             'is_processed': 0,
             'created_at': DateTime.now().toIso8601String(),
           });
