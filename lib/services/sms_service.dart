@@ -1,12 +1,12 @@
 import 'package:telephony/telephony.dart';
 import 'package:sqflite/sqflite.dart' hide Transaction;
-import 'sms_parser.dart';
 import 'database_helper.dart';
 import 'ipo_mandate_parser.dart';
 import 'emi_parser.dart';
 import 'split_bill_parser.dart';
 import 'bill_reminder_parser.dart';
 import 'smart_notification_engine.dart';
+import '../core/parsers/bank_parser_factory.dart';
 
 // Top-level function for background handling (must be outside any class)
 @pragma('vm:entry-point')
@@ -56,12 +56,12 @@ void backgroundMessageHandler(SmsMessage message) async {
     }
 
     // Not an IPO mandate, process as regular transaction
-    final parser = SmsParser();
-    final result = parser.parse(sender, body, date);
+    final parsedTxn = BankParserFactory.parseTransaction(body, sender, date);
 
-    if (result.transaction != null) {
+    if (parsedTxn != null) {
+      final transaction = parsedTxn.toTransaction();
       // Save transaction and capture the auto-generated ID
-      final transactionId = await DatabaseHelper.instance.create(result.transaction!);
+      final transactionId = await DatabaseHelper.instance.create(transaction);
 
       // ==================== AUTO-DETECT & UPDATE FEATURES ====================
 
@@ -158,7 +158,7 @@ void backgroundMessageHandler(SmsMessage message) async {
         'Business': 'Business',
       };
 
-      final tagName = categoryTags[result.transaction!.category] ?? 'Personal';
+      final tagName = categoryTags[transaction.category] ?? 'Personal';
       final tags = await db.query(
         'expense_tags',
         where: 'name = ?',
@@ -197,10 +197,10 @@ void backgroundMessageHandler(SmsMessage message) async {
       }
 
       // 5. Update Net Worth if it's a major transaction (asset/liability change)
-      if (result.transaction!.amount > 10000 &&
-          (result.transaction!.category.contains('Investment') ||
-              result.transaction!.category.contains('Loan') ||
-              result.transaction!.category.contains('Deposit'))) {
+      if (transaction.amount > 10000 &&
+          (transaction.category.contains('Investment') ||
+              transaction.category.contains('Loan') ||
+              transaction.category.contains('Deposit'))) {
         // Calculate actual totals from assets and liabilities tables
         final assetResult = await db.rawQuery(
           'SELECT COALESCE(SUM(current_value), 0) as total FROM assets',
@@ -208,8 +208,10 @@ void backgroundMessageHandler(SmsMessage message) async {
         final liabilityResult = await db.rawQuery(
           'SELECT COALESCE(SUM(current_balance), 0) as total FROM liabilities',
         );
-        final totalAssets = (assetResult.first['total'] as num?)?.toDouble() ?? 0.0;
-        final totalLiabilities = (liabilityResult.first['total'] as num?)?.toDouble() ?? 0.0;
+        final totalAssets =
+            (assetResult.first['total'] as num?)?.toDouble() ?? 0.0;
+        final totalLiabilities =
+            (liabilityResult.first['total'] as num?)?.toDouble() ?? 0.0;
 
         await db.insert('net_worth_snapshots', {
           'snapshot_date': DateTime.now().toIso8601String().split('T')[0],
@@ -222,27 +224,27 @@ void backgroundMessageHandler(SmsMessage message) async {
       }
 
       print(
-        '🎯 Auto-detection complete for transaction: ${result.transaction!.merchantName}',
+        '🎯 Auto-detection complete for transaction: ${transaction.merchantName}',
       );
 
       // ── Fire smart notification for this new transaction ──
       try {
         await SmartNotificationEngine().onNewTransaction(
-          amount: result.transaction!.amount,
-          merchant: result.transaction!.merchantName,
-          type: result.transaction!.type.name,
-          category: result.transaction!.category,
-          bankName: result.transaction!.bankName,
+          amount: transaction.amount,
+          merchant: transaction.merchantName,
+          type: transaction.type.name,
+          category: transaction.category,
+          bankName: transaction.bankName,
         );
       } catch (e) {
         print('⚠️ Notification error: $e');
       }
-    } else if (!result.isIgnored) {
-      // Save to Unrecognized SMS
+    } else {
+      // Save to Unrecognized SMS if BankParserFactory didn't recognize it
       await DatabaseHelper.instance.insertUnrecognizedSms({
         'sender': sender,
         'body': body,
-        'reason': result.failureReason ?? 'Unknown',
+        'reason': 'Unrecognized by BankParserFactory',
         'received_at': receivedDate.toIso8601String(),
       });
     }
@@ -271,7 +273,6 @@ class SmsService {
     final messages = await telephony.getInboxSms();
 
     int count = 0;
-    final parser = SmsParser();
     final db = await DatabaseHelper.instance.database;
     final batch = db.batch();
 
@@ -325,27 +326,25 @@ class SmsService {
         }
 
         // Not an IPO mandate, process as regular transaction
-        final result = parser.parse(
-          message.address!,
+        final parsedTxn = BankParserFactory.parseTransaction(
           message.body!,
+          message.address!,
           message.date!,
         );
 
-        if (result.transaction != null) {
+        if (parsedTxn != null) {
           batch.insert(
             'transactions',
-            result.transaction!.toMap(),
+            parsedTxn.toTransaction().toMap(),
             conflictAlgorithm: ConflictAlgorithm.replace,
           );
           count++;
-        } else if (!result.isIgnored) {
-          // Check if already exists to avoid dupes?
-          // Unrecognized table doesn't have unique constraint on body usually, but should.
-          // Let's assume we insert.
+        } else {
+          // Unrecognized by current parsers
           batch.insert('unrecognized_sms', {
             'sender': message.address,
             'body': message.body,
-            'reason': result.failureReason ?? 'Unknown',
+            'reason': 'Parser could not identify transaction',
             'received_at': DateTime.fromMillisecondsSinceEpoch(
               message.date!,
             ).toIso8601String(),

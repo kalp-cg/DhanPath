@@ -202,12 +202,15 @@ class SmsParser {
 
     // Skip recharge promotional messages (CRITICAL FIX)
     // Pattern: "Recharge your..." or "Recharge family member..." without actual account debit
-    if (lowerBody.contains('recharge') && 
-        !lowerBody.contains('a/c') && 
+    if (lowerBody.contains('recharge') &&
+        !lowerBody.contains('a/c') &&
         !lowerBody.contains('account') &&
         !lowerBody.contains('debited') &&
         !lowerBody.contains('credited')) {
-      return ParseResult(isIgnored: true, failureReason: 'Recharge promotional');
+      return ParseResult(
+        isIgnored: true,
+        failureReason: 'Recharge promotional',
+      );
     }
 
     // Skip promotional messages (like Kotlin code)
@@ -239,7 +242,10 @@ class SmsParser {
 
     // Skip merchant payment acknowledgments (like Kotlin code)
     if (lowerBody.contains('have received payment')) {
-      return ParseResult(isIgnored: true, failureReason: 'Payment acknowledgment');
+      return ParseResult(
+        isIgnored: true,
+        failureReason: 'Payment acknowledgment',
+      );
     }
 
     // Skip payment reminder/due messages (like Kotlin code)
@@ -534,8 +540,14 @@ class SmsParser {
   String? _extractReference(String body) {
     // Extract UPI reference number or transaction ID
     final patterns = [
-      RegExp(r'UPI\s*(?:Ref|Reference|ID|Trans)\.?\s*(?:No\.?|Number)?\s*:?\s*([A-Z0-9]{8,16})', caseSensitive: false),
-      RegExp(r'(?:Ref|Reference|Trans(?:action)?)\s*(?:No\.?|Number|ID)?\s*:?\s*([A-Z0-9]{6,20})', caseSensitive: false),
+      RegExp(
+        r'UPI\s*(?:Ref|Reference|ID|Trans)\.?\s*(?:No\.?|Number)?\s*:?\s*([A-Z0-9]{8,16})',
+        caseSensitive: false,
+      ),
+      RegExp(
+        r'(?:Ref|Reference|Trans(?:action)?)\s*(?:No\.?|Number|ID)?\s*:?\s*([A-Z0-9]{6,20})',
+        caseSensitive: false,
+      ),
       RegExp(r'(?:UTR|RRN)\s*:?\s*([A-Z0-9]{10,16})', caseSensitive: false),
       RegExp(r'Transaction\s*ID\s*:?\s*([A-Z0-9]{8,20})', caseSensitive: false),
     ];
@@ -648,7 +660,11 @@ class SmsParser {
         (lowerBody.contains('upi') && lowerBody.contains('mandate'));
   }
 
-  Future<void> _parseInvestmentSMS(String sender, String body, int timestamp) async {
+  Future<void> _parseInvestmentSMS(
+    String sender,
+    String body,
+    int timestamp,
+  ) async {
     final lowerBody = body.toLowerCase();
 
     // Extract investment details - inline amount extraction
@@ -810,9 +826,6 @@ class SmsParser {
     } else {
       // Create Transaction entry for investments (Stocks / Mutual Funds)
       // Map to Expense but category 'Investment'
-      String type = 'Stock';
-      if (lowerBody.contains('mutual fund') || lowerBody.contains('folio'))
-        type = 'Mutual Fund';
 
       final transaction = Transaction(
         amount: amount,
