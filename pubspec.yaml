@@ -47,13 +47,10 @@ dependencies:
   flutter_secure_storage: ^9.0.0
   shared_preferences: ^2.2.2
   
-  # New Features - OCR & Image Processing
-  google_mlkit_text_recognition: ^0.11.0
-  image_picker: ^1.0.7
+  # File & Path
   path_provider: ^2.1.5
   
   # Data handling
-  dartz: ^0.10.1
   crypto: ^3.0.3
   csv: ^6.0.0
   pdf: ^3.11.3
