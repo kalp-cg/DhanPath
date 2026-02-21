@@ -6,7 +6,7 @@ import '../domain/usecases/add_transaction_usecase.dart';
 import '../domain/usecases/delete_transaction_usecase.dart';
 import '../domain/usecases/search_transactions_usecase.dart';
 import '../services/database_helper.dart';
-import '../services/sms_parser.dart';
+import '../core/parsers/bank_parser_factory.dart';
 import '../core/utils/result.dart';
 
 /// Monthly breakdown model matching Kotlin implementation
@@ -116,21 +116,24 @@ class TransactionProvider extends ChangeNotifier {
         .fold(0.0, (sum, t) => sum + t.amount);
   }
 
-  /// How many consecutive days the user has opened or had transactions
+  /// How many consecutive days the user has had transactions
   int get streakDays {
     if (_transactions.isEmpty) return 0;
     final now = DateTime.now();
+    final effective = _getEffectiveTransactions();
+    // Build a Set of date-only strings for O(1) lookup
+    final activeDays = <String>{};
+    for (final t in effective) {
+      activeDays.add('${t.date.year}-${t.date.month}-${t.date.day}');
+    }
     int streak = 0;
     for (int i = 0; i < 365; i++) {
       final day = DateTime(now.year, now.month, now.day - i);
-      final dayEnd = day.add(const Duration(days: 1));
-      final hasTransaction = _getEffectiveTransactions().any(
-        (t) => !t.date.isBefore(day) && t.date.isBefore(dayEnd),
-      );
-      if (hasTransaction) {
+      final key = '${day.year}-${day.month}-${day.day}';
+      if (activeDays.contains(key)) {
         streak++;
       } else if (i > 0) {
-        break; // streak broken
+        break;
       }
     }
     return streak;
@@ -156,12 +159,23 @@ class TransactionProvider extends ChangeNotifier {
     }).toList();
   }
 
+  // Cached effective transactions — invalidated when data changes
+  List<Transaction>? _cachedEffective;
+  int _effectiveCacheKey = -1;
+
   // Get effective transactions (excluding deleted ones)
   List<Transaction> _getEffectiveTransactions() {
-    final sourceTransactions = _isSearchActive
-        ? _filteredTransactions
-        : _transactions;
-    return sourceTransactions.where((t) => !t.isDeleted).toList();
+    final source = _isSearchActive ? _filteredTransactions : _transactions;
+    final key =
+        source.length.hashCode ^
+        _isSearchActive.hashCode ^
+        _lastTransactionHash;
+    if (_cachedEffective != null && key == _effectiveCacheKey) {
+      return _cachedEffective!;
+    }
+    _effectiveCacheKey = key;
+    _cachedEffective = source.where((t) => !t.isDeleted).toList();
+    return _cachedEffective!;
   }
 
   /// Calculate current month breakdown (cached, invalidated on data change)
@@ -374,13 +388,12 @@ class TransactionProvider extends ChangeNotifier {
     }
   }
 
-  /// Parse and import SMS messages
+  /// Parse and import SMS messages using the canonical BankParserFactory
   Future<void> parseAndImportSMS(List<Map<String, dynamic>> smsMessages) async {
     _isLoading = true;
     notifyListeners();
 
     try {
-      final parser = SmsParser();
       int importedCount = 0;
 
       for (var sms in smsMessages) {
@@ -389,15 +402,19 @@ class TransactionProvider extends ChangeNotifier {
         final timestamp =
             sms['timestamp'] ?? DateTime.now().millisecondsSinceEpoch;
 
-        final result = parser.parse(sender, body, timestamp);
-        if (result.transaction != null) {
-          await addTransaction(result.transaction!);
+        final parsed = BankParserFactory.parseTransaction(
+          body,
+          sender,
+          timestamp,
+        );
+        if (parsed != null) {
+          await addTransaction(parsed.toTransaction());
           importedCount++;
-        } else if (!result.isIgnored) {
+        } else {
           await DatabaseHelper.instance.insertUnrecognizedSms({
             'sender': sender,
             'body': body,
-            'reason': result.failureReason ?? 'Unknown',
+            'reason': 'Unrecognized by BankParserFactory',
             'received_at': DateTime.fromMillisecondsSinceEpoch(
               timestamp,
             ).toIso8601String(),
