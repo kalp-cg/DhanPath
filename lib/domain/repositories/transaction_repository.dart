@@ -68,6 +68,16 @@ abstract class TransactionRepository {
   /// Get transaction by hash (for duplicate detection)
   Future<Result<Transaction?>> getTransactionByHash(String hash);
 
+  /// Time-based duplicate check: find if a same-amount/type transaction
+  /// already exists within [window] of [transactionDate].
+  /// Used to deduplicate double SMS notifications from the same bank.
+  Future<Result<bool>> existsSimilarTransaction({
+    required double amount,
+    required TransactionType type,
+    required DateTime transactionDate,
+    Duration window = const Duration(minutes: 2),
+  });
+
   /// Batch insert transactions
   Future<Result<void>> batchInsertTransactions(List<Transaction> transactions);
 

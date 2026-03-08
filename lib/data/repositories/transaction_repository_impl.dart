@@ -429,6 +429,35 @@ class TransactionRepositoryImpl implements TransactionRepository {
   }
 
   @override
+  Future<Result<bool>> existsSimilarTransaction({
+    required double amount,
+    required TransactionType type,
+    required DateTime transactionDate,
+    Duration window = const Duration(minutes: 2),
+  }) async {
+    try {
+      final db = await _databaseHelper.database;
+      final from = transactionDate.subtract(window).toIso8601String();
+      final to = transactionDate.add(window).toIso8601String();
+      final typeStr = type.toString().split('.').last;
+
+      final results = await db.query(
+        'transactions',
+        where:
+            'amount = ? AND type = ? AND date BETWEEN ? AND ? AND is_deleted = 0',
+        whereArgs: [amount, typeStr, from, to],
+        limit: 1,
+      );
+
+      return Success(results.isNotEmpty);
+    } catch (e) {
+      return ResultFailure(
+        DatabaseFailure('Failed to check similar transaction: $e', e),
+      );
+    }
+  }
+
+  @override
   Future<Result<void>> batchInsertTransactions(
     List<Transaction> transactions,
   ) async {

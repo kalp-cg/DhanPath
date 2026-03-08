@@ -96,15 +96,18 @@ class _HomeScreenState extends State<HomeScreen> {
         return;
       }
 
-      int count = await _smsService.scanInbox();
+      final result = await _smsService.scanInbox();
       if (mounted) {
         Provider.of<TransactionProvider>(
           context,
           listen: false,
         ).loadTransactions();
+        final msg = result.transactionsFound > 0
+            ? 'Found ${result.transactionsFound} transactions'
+            : 'Scanned ${result.totalSmsRead} SMS — no new transactions';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Found $count transactions'),
+            content: Text(msg),
             duration: const Duration(seconds: 2),
           ),
         );
@@ -147,14 +150,21 @@ class _HomeScreenState extends State<HomeScreen> {
       try {
         bool hasPermission = await _smsService.requestPermissions();
         if (!hasPermission) return;
-        int count = await _smsService.scanInbox();
+        // resetScan: true clears the last-scan timestamp so ALL inbox SMS
+        // are reprocessed, not just new ones since the last sync.
+        final result = await _smsService.scanInbox(resetScan: true);
         if (mounted) {
           Provider.of<TransactionProvider>(
             context,
             listen: false,
           ).loadTransactions();
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Resynced $count transactions')),
+            SnackBar(
+              content: Text(
+                'Resynced: ${result.transactionsFound} transactions '
+                'from ${result.totalSmsRead} SMS',
+              ),
+            ),
           );
         }
       } catch (e) {

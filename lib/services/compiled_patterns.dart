@@ -42,13 +42,20 @@ class CompiledPatterns {
     caseSensitive: false,
   );
   static final refRefno = RegExp(r'Refno\s+([A-Z0-9]+)', caseSensitive: false);
-  static final refPatterns = [refGeneric, refUPI, refNumber, refNo, refRefno];
+  // Handles "UPI Ref:DR/979247477" format - extracts numeric portion after DR/
+  static final refUpiDr = RegExp(r'UPI\s+Ref[:\s]+DR/([0-9]+)', caseSensitive: false);
+  static final refPatterns = [refUpiDr, refGeneric, refUPI, refNumber, refNo, refRefno];
 
   // =====================================
   // ACCOUNT PATTERNS
   // =====================================
   static final accountWithMask = RegExp(
     r'(?:A/c|Account|Acct)(?:\s+No)?(?:\s+ending)?\.?\s+(?:XX+|\*+)?(\d{3,4})',
+    caseSensitive: false,
+  );
+  // Handles "A/c ...3" or "A/c ....0693" - ellipsis followed by 1-4 digits
+  static final accountEllipsis = RegExp(
+    r'(?:A/c|Account|Acct)(?:\s+No)?\.?\s+\.{2,}(\d{1,4})',
     caseSensitive: false,
   );
   static final cardWithMask = RegExp(
@@ -65,7 +72,7 @@ class CompiledPatterns {
   // BALANCE PATTERNS
   // =====================================
   static final balanceRs = RegExp(
-    r'(?:Bal|Balance|Avl Bal|Available Balance)[:\s]+Rs\.?\s*([0-9,]+(?:\.[0-9]{1,2})?)',
+    r'(?:Clear\s+Bal|Bal|Balance|Avl\s+Bal|Available\s+Balance)[:\s]+Rs\.?\s*([0-9,]+(?:\.[0-9]{1,2})?)',
     caseSensitive: false,
   );
   static final balanceINR = RegExp(
@@ -538,10 +545,10 @@ class CompiledPatterns {
     // Public Sector
     'SBI': 'State Bank of India', 'SBIN': 'State Bank of India', 'SBIINB': 'State Bank of India', 'SBIPSG': 'State Bank of India',
     'PNB': 'Punjab National Bank', 'PNBSMS': 'Punjab National Bank', 'PUNBAN': 'Punjab National Bank',
-    'BOB': 'Bank of Baroda', 'BOBTXN': 'Bank of Baroda', 'BARODA': 'Bank of Baroda',
-    'CANARA': 'Canara Bank', 'CANBNK': 'Canara Bank',
-    'UNION': 'Union Bank', 'UNIONB': 'Union Bank', 'UBI': 'Union Bank',
-    'BOI': 'Bank of India', 'BOIIND': 'Bank of India',
+    'BOB': 'Bank of Baroda', 'BOBTXN': 'Bank of Baroda', 'BARODA': 'Bank of Baroda', 'BOBSMS': 'Bank of Baroda',
+    'CANARA': 'Canara Bank', 'CANBNK': 'Canara Bank', 'CANBKS': 'Canara Bank',
+    'UNION': 'Union Bank', 'UNIONB': 'Union Bank', 'UBI': 'Union Bank', 'UBOI': 'Union Bank', 'UBIINB': 'Union Bank',
+    'BOI': 'Bank of India', 'BOIIND': 'Bank of India', 'BOISMS': 'Bank of India',
     'INDIAN': 'Indian Bank', 'INDBNK': 'Indian Bank',
     'CENTRAL': 'Central Bank of India', 'CBIN': 'Central Bank of India',
     'IOB': 'Indian Overseas Bank', 'IOBA': 'Indian Overseas Bank',
@@ -554,26 +561,26 @@ class CompiledPatterns {
     'ICICI': 'ICICI Bank', 'ICICIB': 'ICICI Bank',
     'AXIS': 'Axis Bank', 'AXISBK': 'Axis Bank',
     'KOTAK': 'Kotak Mahindra Bank', 'KOTAKB': 'Kotak Mahindra Bank',
-    'INDUS': 'IndusInd Bank', 'INDUSB': 'IndusInd Bank',
-    'YES': 'Yes Bank', 'YESBNK': 'Yes Bank',
-    'IDFC': 'IDFC First Bank', 'IDFCFB': 'IDFC First Bank',
-    'FEDERAL': 'Federal Bank', 'FEDBNK': 'Federal Bank',
+    'INDUS': 'IndusInd Bank', 'INDUSB': 'IndusInd Bank', 'INDB': 'IndusInd Bank',
+    'YES': 'Yes Bank', 'YESBNK': 'Yes Bank', 'YESBK': 'Yes Bank', 'YESBANK': 'Yes Bank', 'YESB': 'Yes Bank',
+    'IDFC': 'IDFC First Bank', 'IDFCFB': 'IDFC First Bank', 'IDFCBK': 'IDFC First Bank',
+    'FEDERAL': 'Federal Bank', 'FEDBNK': 'Federal Bank', 'FEDSMS': 'Federal Bank',
     'IDBI': 'IDBI Bank', 'IDBIBK': 'IDBI Bank',
-    'BANDHAN': 'Bandhan Bank', 'BANDHN': 'Bandhan Bank',
-    'RBL': 'RBL Bank', 'RBLBNK': 'RBL Bank',
-    'SOUTH': 'South Indian Bank', 'SIBL': 'South Indian Bank',
+    'BANDHAN': 'Bandhan Bank', 'BANDHN': 'Bandhan Bank', 'BANDBN': 'Bandhan Bank',
+    'RBL': 'RBL Bank', 'RBLBNK': 'RBL Bank', 'RATNAKAR': 'RBL Bank',
+    'SOUTH': 'South Indian Bank', 'SIBL': 'South Indian Bank', 'SIB': 'South Indian Bank',
     'KVB': 'Karur Vysya Bank', 'KVBANK': 'Karur Vysya Bank',
     'CUB': 'City Union Bank', 'CITYUB': 'City Union Bank',
     'J&K': 'J&K Bank', 'JKBANK': 'J&K Bank',
-    'KARNATAKA': 'Karnataka Bank', 'KARBNK': 'Karnataka Bank',
-    'TAMIL': 'Tamilnad Mercantile Bank', 'TMB': 'Tamilnad Mercantile Bank',
+    'KARNATAKA': 'Karnataka Bank', 'KARBNK': 'Karnataka Bank', 'KTKBNK': 'Karnataka Bank', 'KARB': 'Karnataka Bank',
+    'TAMIL': 'Tamilnad Mercantile Bank', 'TMB': 'Tamilnad Mercantile Bank', 'TMBBNK': 'Tamilnad Mercantile Bank',
     'NAINITAL': 'Nainital Bank', 'NTBL': 'Nainital Bank',
     'DHAN': 'Dhanlaxmi Bank', 'DHANBA': 'Dhanlaxmi Bank',
     'CSB': 'CSB Bank', 'CSBBNK': 'CSB Bank',
     'DCB': 'DCB Bank', 'DCBBNK': 'DCB Bank',
 
     // Small Finance Banks
-    'AU': 'AU Small Finance Bank', 'AUBANK': 'AU Small Finance Bank',
+    'AU': 'AU Small Finance Bank', 'AUBANK': 'AU Small Finance Bank', 'AUBK': 'AU Small Finance Bank', 'AUFIN': 'AU Small Finance Bank',
     'EQUITAS': 'Equitas Small Finance Bank', 'EQITAS': 'Equitas Small Finance Bank',
     'UJJIVAN': 'Ujjivan Small Finance Bank', 'UJJVAN': 'Ujjivan Small Finance Bank',
     'JANA': 'Jana Small Finance Bank', 'JANABK': 'Jana Small Finance Bank',
@@ -587,8 +594,8 @@ class CompiledPatterns {
     'UNITY': 'Unity Small Finance Bank', 'UNITYB': 'Unity Small Finance Bank',
 
     // Payments Banks
-    'PAYTM': 'Paytm Payments Bank', 'PAYTMB': 'Paytm Payments Bank',
-    'AIRTEL': 'Airtel Payments Bank', 'AIRBNK': 'Airtel Payments Bank',
+    'PAYTM': 'Paytm Payments Bank', 'PAYTMB': 'Paytm Payments Bank', 'PYTM': 'Paytm Payments Bank',
+    'AIRTEL': 'Airtel Payments Bank', 'AIRBNK': 'Airtel Payments Bank', 'AIRPRB': 'Airtel Payments Bank',
     'JIO': 'Jio Payments Bank', 'JIOBNK': 'Jio Payments Bank',
     'IPPB': 'India Post Payments Bank', 'IPPBNK': 'India Post Payments Bank',
     'FINO': 'Fino Payments Bank', 'FINOBK': 'Fino Payments Bank',
@@ -613,6 +620,8 @@ class CompiledPatterns {
     'PRATHAMA': 'Prathama UP Gramin Bank',
     'BARODAG': 'Baroda Gujarat Gramin Bank',
     'BGVB': 'Bangiya Gramin Vikash Bank',
+    'BGGB': 'Baroda Gujarat Gramin Bank',
+    'BGGRB': 'Baroda Gujarat Gramin Bank',
 
     // Foreign Banks in India
     'CITI': 'Citi Bank', 'CITIBK': 'Citi Bank',
@@ -621,4 +630,159 @@ class CompiledPatterns {
     'DBS': 'DBS Bank India', 'DBSBNK': 'DBS Bank India',
     'DEUTSCHE': 'Deutsche Bank', 'DB': 'Deutsche Bank',
   };
+
+  // =====================================
+  // SPAM / SCAM / FAKE SMS BLACKLIST
+  // =====================================
+  // Blacklisted sender IDs — messages from these senders are NEVER
+  // treated as transactions, even if they contain debited/credited keywords.
+
+  static final Set<String> blacklistedSenderIds = {
+    // --- Online Rummy / Gambling / Fantasy Apps ---
+    'RUMMY', 'RUMMYC', 'RUMMYB', 'RMYCIR', 'RMYGLD', 'RMYAPP',
+    'JNGLRM', 'JUNGLR', 'RUMMYA', 'RUMMYL', 'RMYLRD',
+    'DREAM1', 'DRM11', 'DRMC11', 'DRMGLD',
+    'MPL', 'MPLAPP', 'MPLGME',
+    'WINGO', 'WINZOG', 'WINZO',
+    'POKERB', 'POKRST', 'ADDA52',
+    'A23RMY', 'A23GAM',
+    'MYTEAM', 'MY11CR', 'MY11CI',
+    'FANTAS', 'FNTASY',
+    'BETWAY', 'BET365', 'BETFAR', '1XBET',
+    'CRICCR', 'VISION', 'BAAZI', 'BAAZII', 'BAAZIM',
+    'SPARTN', 'POKERR', 'POKRGD', 'POKRZN',
+    'TPOKR', 'TELRMY', 'TELRMM',
+    'CLSCRM', 'CLASRM', 'SILKRM', 'SILKRY',
+    'DANGAL', 'DANGLG', 'HOWZAT',
+    'GETMGA', 'MEGACR',
+    'TGRUMMY', 'TGRMMY',
+
+    // --- Loan Scam / Instant Loan Apps ---
+    'KCREDT', 'KCASH', 'KISTPAY', 'KISTP',
+    'CASHE', 'CASHTM', 'CASHTAP',
+    'EARNCR', 'KREDIT', 'KRDTBE',
+    'LOANBZ', 'LOANCR', 'LOANDL', 'LOANFR', 'LOANAP',
+    'MNYVI', 'MONEYW', 'MNYZEN', 'RUPYLK', 'RUPYAL',
+    'RUPYLN', 'RUPIFI', 'RUPIKR', 'RUPIYO',
+    'INSTLN', 'INSTCR', 'INSTMN',
+    'NIRALN', 'DHNICR', 'TRUELN',
+    'FRCASH', 'FNANCR', 'FLASHC',
+    'SMRTCN', 'QSTCSH', 'EZCASH', 'EZCRED',
+    'PYTSFE', 'SAFELN', 'LENDNG',
+    'OKRUPEE', 'OLACSH', 'STARUP',
+
+    // --- Crypto / Trading / Investment Scams ---
+    'CRYPEX', 'BITCIN', 'BITMAP', 'BITCOI',
+    'WAZIRX', 'COINDC', 'COINSWI',
+    'BINANC', 'OLMPRD', 'IQOPTN', 'EXPOPN',
+    'FXPRO', 'OCTAFX', 'FOREX',
+    'ITSTRD', 'TRDVEW',
+    'PMPGRP', 'STKCAL', 'SHRETIP', 'TIPSTR', 'TIPTRD',
+    'JACKPT', 'JACKP', 'GOLDBX',
+
+    // --- E-commerce / Shopping Spam ---
+    'SHOPSY', 'SHOPEE', 'MEESHO', 'MEESHN',
+    'AJIO', 'SNAPDL', 'CLBFCT',
+    'TATAPL', 'TATACLQ',
+    'LKSHOP', 'INDMRT',
+
+    // --- Fake Reward / Lottery / Prize ---
+    'REWARD', 'RWRDPT', 'RWRDST',
+    'LOTERY', 'LOTTERY', 'LTRY', 'LOTWIN',
+    'PRIZEW', 'PRZDRA', 'BIGWIN', 'JACKPZ',
+    'SPINWN', 'LUCKYD', 'MEGAWM',
+    'WINNRD', 'WINAPK', 'WINRCR',
+
+    // --- Fake UPI / Wallet Promotion ---
+    'FREERC', 'FREERCH', 'FREEUP',
+    'CASBCK', 'CSHBAK', 'BNSCSH',
+    'MOBKWK', 'FREPAY',
+
+    // --- Insurance / Health Spam ---
+    'PLCYBZ', 'PLCYBZR', 'INSRNC',
+    'INSCVR', 'HLTHKR', 'MEDCRM',
+
+    // --- Job / MLM Scam ---
+    'JOBHNT', 'JOBSRK', 'WORKFM',
+    'EASYDK', 'EASYTN', 'EARNDL',
+    'AFFIMT', 'MLMPAY',
+  };
+
+  // Body-level keywords — if ANY of these appear in the SMS body, skip it.
+  // These catch messages that slip through sender-ID checks because they
+  // use legitimate-looking senders but contain scam/spam content.
+  static final skipGambling = RegExp(
+    r'rummy|teen\s*patti|poker|casino|betting|satta|matka|jackpot'
+    r'|slot\s*machine|blackjack|baccarat|roulette|lucky\s*draw'
+    r'|ludo\s*king|fantasy\s*league|dream\s*11|winzo|mpl\b',
+    caseSensitive: false,
+  );
+
+  static final skipLoanScam = RegExp(
+    r'instant\s*loan|personal\s*loan\s*(?:of|up\s*to|approved)'
+    r'|pre[\-\s]*approved\s*loan|loan\s*(?:disbursed|available|offered)'
+    r'|(?:get|avail)\s*(?:a\s+)?loan|(?:upto|up\s*to)\s*(?:rs\.?\s*)?\d+\s*(?:lakh|lac)'
+    r'|credit\s*line\s*of|credit\s*limit\s*increased'
+    r'|emi\s*starts?\s*(?:at|from)\s*rs'
+    r'|low\s*interest\s*loan|zero\s*(?:%|percent)\s*interest'
+    r'|apply\s*(?:now|here)\s*(?:for\s+)?loan',
+    caseSensitive: false,
+  );
+
+  static final skipFakePrize = RegExp(
+    r"congratulations?\s*!?\s*(?:you\s*(?:have\s*)?won|you\s*(?:are|'re)\s*selected)"
+    r'|you\s*(?:have\s*)?won\s*(?:rs|inr|₹)'
+    r'|lottery|lucky\s*winner|prize\s*money|claim\s*(?:your\s*)?(?:reward|prize|bonus)'
+    r'|free\s*(?:gift|reward|money|cash)\b|(?:gift|cash)\s*voucher'
+    r'|scratch\s*card|spin\s*(?:and|&|to)\s*win'
+    r'|reward\s*points?\s*(?:credited|added|expire)',
+    caseSensitive: false,
+  );
+
+  static final skipCryptoScam = RegExp(
+    r'bitcoin|ethereum|crypto\s*(?:currency|trading|invest)'
+    r'|blockchain|nft\s*(?:drop|free|mint)|web3\s*earn'
+    r'|(?:guaranteed|daily)\s*(?:\d+%?\s*)?(?:return|profit|income)'
+    r'|double\s*(?:your\s*)?(?:money|investment)'
+    r'|invest\s*(?:rs|inr|₹)\s*\d+.*(?:earn|get|return)',
+    caseSensitive: false,
+  );
+
+  static final skipJobScam = RegExp(
+    r'work\s*from\s*home\s*(?:job|earn|opportunity)'
+    r'|earn\s*(?:rs|inr|₹)\s*\d+\s*(?:daily|per\s*day|per\s*hour|monthly)'
+    r'|part\s*time\s*(?:job|work|earning)|(?:data\s*entry|typing)\s*job'
+    r'|join\s*(?:whatsapp|telegram)\s*(?:group|channel)'
+    r'|simple\s*task|like\s*(?:and|&)\s*earn',
+    caseSensitive: false,
+  );
+
+  static final skipFakeUpi = RegExp(
+    r'cashback\s*(?:of|worth)\s*(?:rs|inr|₹)'
+    r'|free\s*recharge|(?:refer|invite)\s*(?:and|&)\s*earn'
+    r'|bonus\s*(?:credited|added|code)|promo\s*code'
+    r'|use\s*code\s+\w+\s+(?:to\s+)?get|activate\s*(?:your\s*)?upi\s*(?:cashback|reward)',
+    caseSensitive: false,
+  );
+
+  static final skipPhishing = RegExp(
+    r'kyc\s*(?:update|expire|verify|suspend|block)'
+    r'|account\s*(?:will\s*be|has\s*been)\s*(?:blocked|suspended|closed)'
+    r'|pan\s*(?:card|number)\s*(?:link|update|expire)'
+    r'|aadhar\s*(?:link|update)\s*(?:required|mandatory)'
+    r'|click\s*(?:on\s*)?(?:this\s*)?link\s*to\s*(?:verify|update|activate|unlock)'
+    r'|dear\s*customer.*(?:update|verify).*(?:immediately|urgently|within\s*\d+\s*hour)',
+    caseSensitive: false,
+  );
+
+  /// All body-level spam patterns combined for a single-pass check.
+  static final List<RegExp> allSpamBodyPatterns = [
+    skipGambling,
+    skipLoanScam,
+    skipFakePrize,
+    skipCryptoScam,
+    skipJobScam,
+    skipFakeUpi,
+    skipPhishing,
+  ];
 }

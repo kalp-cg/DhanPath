@@ -1,6 +1,7 @@
 import 'package:telephony/telephony.dart';
 import 'package:sqflite/sqflite.dart' hide Transaction;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'database_helper.dart';
 import 'emi_parser.dart';
 import 'split_bill_parser.dart';
@@ -23,12 +24,34 @@ void backgroundMessageHandler(SmsMessage message) async {
 
     if (parsedTxn != null) {
       final transaction = parsedTxn.toTransaction();
+
+      // Time-based dedup: check for an existing transaction with same
+      // amount + type within ±2 minutes (catches BGGB-style dual SMS)
+      final db = await DatabaseHelper.instance.database;
+      final from = receivedDate
+          .subtract(const Duration(minutes: 2))
+          .toIso8601String();
+      final to = receivedDate
+          .add(const Duration(minutes: 2))
+          .toIso8601String();
+      final typeStr = transaction.type.name;
+      final existing = await db.query(
+        'transactions',
+        where: 'amount = ? AND type = ? AND date BETWEEN ? AND ? AND is_deleted = 0',
+        whereArgs: [transaction.amount, typeStr, from, to],
+        limit: 1,
+      );
+      if (existing.isNotEmpty) {
+        print('⏭️ Skipped duplicate transaction: ${transaction.merchantName} Rs.${transaction.amount}');
+        return;
+      }
+
       // Save transaction and capture the auto-generated ID
       final transactionId = await DatabaseHelper.instance.create(transaction);
 
       // ==================== AUTO-DETECT & UPDATE FEATURES ====================
 
-      final db = await DatabaseHelper.instance.database;
+      // db already obtained above for dedup check
 
       // 1. Check if it's an EMI payment SMS - auto-update EMI
       final emiPayment = EmiParser.detectEmiPayment(body, sender);
@@ -227,26 +250,53 @@ class SmsService {
     );
   }
 
+  /// Request SMS permission using the telephony plugin's own SMS-only method.
+  /// Falls back to permission_handler if telephony's method returns null.
   Future<bool> requestPermissions() async {
-    bool? permissions = await telephony.requestPhoneAndSmsPermissions;
-    return permissions ?? false;
+    try {
+      // Use telephony's OWN SMS-only permission request (not PhoneAndSms
+      // which also requests READ_PHONE_STATE that isn't in the manifest).
+      final result = await telephony.requestSmsPermissions;
+      if (result == true) return true;
+    } catch (_) {
+      // telephony plugin threw (e.g. permission denied) — try fallback
+    }
+    // Fallback: use permission_handler which handles the dialog properly
+    final status = await Permission.sms.request();
+    return status.isGranted;
   }
 
-  Future<int> scanInbox() async {
-    // Only scan SMS newer than the last scan timestamp
+  /// Scan the SMS inbox for new transactions.
+  /// Pass [resetScan] = true to ignore the last-scan timestamp and process
+  /// all SMS from the beginning (used by Full Resync).
+  Future<ScanResult> scanInbox({bool resetScan = false}) async {
     final prefs = await SharedPreferences.getInstance();
+    if (resetScan) {
+      await prefs.remove('last_sms_scan_timestamp');
+    }
     final lastScanMs = prefs.getInt('last_sms_scan_timestamp') ?? 0;
 
-    final messages = await telephony.getInboxSms(
+    List<SmsMessage> messages = await telephony.getInboxSms(
       filter: lastScanMs > 0
           ? SmsFilter.where(SmsColumn.DATE).greaterThan(lastScanMs.toString())
           : null,
     );
 
+    // If timestamp filter returned 0 messages but we had a saved timestamp,
+    // retry without the filter (covers stale timestamp edge-case).
+    if (messages.isEmpty && lastScanMs > 0) {
+      messages = await telephony.getInboxSms();
+    }
+
     int count = 0;
     final db = await DatabaseHelper.instance.database;
-    final batch = db.batch();
     int newestTimestamp = lastScanMs;
+
+    // In-memory dedup: stores (amount, typeName, tsMs) of transactions
+    // already committed this scan. Avoids BGGB-style dual-SMS duplicates
+    // regardless of bucket boundaries or batch-commit timing.
+    final List<({double amount, String type, int tsMs})> committedThisScan = [];
+    const dedupWindowMs = 2 * 60 * 1000; // 2-minute window
 
     for (var message in messages) {
       if (message.address != null &&
@@ -265,15 +315,52 @@ class SmsService {
         );
 
         if (parsedTxn != null) {
-          batch.insert(
+          final tsMs = message.date!;
+          final amt = parsedTxn.amount;
+          final typ = parsedTxn.type.name;
+
+          // Step 1: In-memory check against already-committed SMS in this scan.
+          // This catches same-batch duplicates even if timestamps straddle a
+          // bucket boundary (unlike the old ~/ 120000 approach).
+          final inMemoryDupe = committedThisScan.any(
+            (s) =>
+                s.amount == amt &&
+                s.type == typ &&
+                (tsMs - s.tsMs).abs() <= dedupWindowMs,
+          );
+          if (inMemoryDupe) continue;
+
+          // Step 2: DB check for cross-batch / cross-scan duplicates.
+          // This works because each insert is now committed immediately (no batch).
+          final from = DateTime.fromMillisecondsSinceEpoch(tsMs)
+              .subtract(const Duration(minutes: 2))
+              .toIso8601String();
+          final to = DateTime.fromMillisecondsSinceEpoch(tsMs)
+              .add(const Duration(minutes: 2))
+              .toIso8601String();
+          final existing = await db.query(
+            'transactions',
+            where:
+                'amount = ? AND type = ? AND date BETWEEN ? AND ? AND is_deleted = 0',
+            whereArgs: [amt, typ, from, to],
+            limit: 1,
+          );
+          if (existing.isNotEmpty) {
+            committedThisScan.add((amount: amt, type: typ, tsMs: tsMs));
+            continue;
+          }
+
+          // Step 3: Commit immediately so subsequent SMS in this loop see it.
+          await db.insert(
             'transactions',
             parsedTxn.toTransaction().toMap(),
-            conflictAlgorithm: ConflictAlgorithm.replace,
+            conflictAlgorithm: ConflictAlgorithm.ignore,
           );
+          committedThisScan.add((amount: amt, type: typ, tsMs: tsMs));
           count++;
         } else {
-          // Unrecognized by current parsers
-          batch.insert('unrecognized_sms', {
+          // Unrecognized by current parsers — save for review
+          await db.insert('unrecognized_sms', {
             'sender': message.address,
             'body': message.body,
             'reason': 'Parser could not identify transaction',
@@ -287,15 +374,24 @@ class SmsService {
       }
     }
 
-    await batch.commit(noResult: true);
-
     // Save scan timestamp for incremental scanning next time
     if (newestTimestamp > lastScanMs) {
       await prefs.setInt('last_sms_scan_timestamp', newestTimestamp);
     }
 
-    return count;
+    return ScanResult(
+      totalSmsRead: messages.length,
+      transactionsFound: count,
+    );
   }
+}
+
+/// Result of an SMS inbox scan
+class ScanResult {
+  final int totalSmsRead;
+  final int transactionsFound;
+
+  ScanResult({required this.totalSmsRead, required this.transactionsFound});
 }
 
 /// Helper function to calculate next bill due date

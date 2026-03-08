@@ -70,9 +70,24 @@ class SmsTransactionProcessor {
       // Step 2: Generate transaction hash for duplicate detection
       final transactionHash = parsedTransaction.generateHash();
 
-      // Step 3: Check for duplicate
+      // Step 3a: Check for duplicate by hash
       final isDuplicate = await _checkDuplicate(transactionHash);
       if (isDuplicate) {
+        return ProcessingResult.duplicate();
+      }
+
+      // Step 3b: Time-based duplicate guard.
+      // Banks (e.g. BGGB) often send two different SMS for the same debit -
+      // one with VPA details and one with balance. The hashes differ because
+      // merchant/account fields vary, so we check for an existing transaction
+      // with the same amount and type within a 2-minute window.
+      final transactionDate = DateTime.fromMillisecondsSinceEpoch(timestamp);
+      final isSimilarDuplicate = await _checkTimeDuplicate(
+        amount: parsedTransaction.amount,
+        type: parsedTransaction.type,
+        transactionDate: transactionDate,
+      );
+      if (isSimilarDuplicate) {
         return ProcessingResult.duplicate();
       }
 
@@ -152,6 +167,26 @@ class SmsTransactionProcessor {
     return result.fold(
       (_) => false, // If error checking, assume not duplicate
       (transaction) => transaction != null,
+    );
+  }
+
+  /// Time-based duplicate guard: returns true if a transaction with the same
+  /// amount and type already exists within a 2-minute window around [transactionDate].
+  /// This catches cases where a bank sends two different SMS for the same event
+  /// (e.g., one with VPA details and another with balance info) whose hashes differ.
+  Future<bool> _checkTimeDuplicate({
+    required double amount,
+    required TransactionType type,
+    required DateTime transactionDate,
+  }) async {
+    final result = await _repository.existsSimilarTransaction(
+      amount: amount,
+      type: type,
+      transactionDate: transactionDate,
+    );
+    return result.fold(
+      (_) => false, // On error, assume not duplicate
+      (exists) => exists,
     );
   }
 

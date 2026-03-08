@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import '../../models/transaction_model.dart';
+import '../../services/compiled_patterns.dart';
 
 /// Parsed transaction data before converting to Transaction model
 class ParsedTransaction {
@@ -138,8 +139,10 @@ abstract class BankParser {
   bool isTransactionMessage(String message) {
     final lowerMessage = message.toLowerCase();
 
-    // Skip OTP messages
-    if (lowerMessage.contains('otp') ||
+    // Skip OTP messages (but not "Never Share OTP" disclaimers in transaction SMS)
+    if ((lowerMessage.contains('otp') &&
+            !lowerMessage.contains('share otp') &&
+            !lowerMessage.contains('share your otp')) ||
         lowerMessage.contains('one time password') ||
         lowerMessage.contains('verification code')) {
       return false;
@@ -179,6 +182,13 @@ abstract class BankParser {
       return false;
     }
 
+    // Skip spam / scam / fake SMS (gambling, loan scams, phishing, etc.)
+    for (final pattern in CompiledPatterns.allSpamBodyPatterns) {
+      if (pattern.hasMatch(message)) {
+        return false;
+      }
+    }
+
     // Must contain transaction keywords
     const transactionKeywords = [
       'debited',
@@ -196,23 +206,34 @@ abstract class BankParser {
       'sent',
     ];
 
-    return transactionKeywords.any((keyword) => lowerMessage.contains(keyword));
+    if (transactionKeywords.any((keyword) => lowerMessage.contains(keyword))) {
+      return true;
+    }
+
+    // Dr./Cr. abbreviations used by BOB and other banks
+    // e.g. "Rs.34.00 Dr. from A/C" or "Cr. to gsrtc111@icici"
+    if (RegExp(r'\b(?:dr|cr)\.\s', caseSensitive: false).hasMatch(message)) {
+      return true;
+    }
+
+    return false;
   }
 
   /// Extract transaction amount from SMS
   double? extractAmount(String message) {
     // Common patterns for amount extraction
+    // rs[.:] handles both "Rs.207" and "Rs:207" (Union Bank uses colon)
     final patterns = [
       RegExp(
-        r'(?:rs\.?|inr|₹)\s*([0-9,]+(?:\.[0-9]{1,2})?)',
+        r'(?:rs[.:]?|inr|₹)\s*([0-9,]+(?:\.[0-9]{1,2})?)',
         caseSensitive: false,
       ),
       RegExp(
-        r'([0-9,]+(?:\.[0-9]{1,2})?)\s*(?:rs\.?|inr|₹)',
+        r'([0-9,]+(?:\.[0-9]{1,2})?)\s*(?:rs[.:]?|inr|₹)',
         caseSensitive: false,
       ),
       RegExp(
-        r'(?:amount|amt)\s*(?:of)?\s*(?:rs\.?|inr|₹)?\s*([0-9,]+(?:\.[0-9]{1,2})?)',
+        r'(?:amount|amt)\s*(?:of)?\s*(?:rs[.:]?|inr|₹)?\s*([0-9,]+(?:\.[0-9]{1,2})?)',
         caseSensitive: false,
       ),
     ];
@@ -241,23 +262,53 @@ abstract class BankParser {
       return TransactionType.credit;
     }
 
+    // Normalize Dr./Cr. abbreviations to debited/credited for unified handling
+    // e.g. "Rs.34.00 Dr. from A/C" → "Rs.34.00 debited from A/C"
+    //       "Cr. to gsrtc111@icici" → "credited to gsrtc111@icici"
+    String normalizedMessage = lowerMessage;
+    normalizedMessage = normalizedMessage.replaceAll(RegExp(r'\bdr\.\s'), 'debited ');
+    normalizedMessage = normalizedMessage.replaceAll(RegExp(r'\bcr\.\s'), 'credited ');
+
+    // When BOTH "debited" and "credited" appear, use position & context:
+    //   "Rs.450 debited A/c...credited to Faisal" → expense (your money left)
+    //   "Rs.450 credited...debited from sender"   → income  (rare, but possible)
+    final hasDebited = normalizedMessage.contains('debited');
+    final hasCredited = normalizedMessage.contains('credited');
+    if (hasDebited && hasCredited) {
+      final debitIdx = normalizedMessage.indexOf('debited');
+      final creditIdx = normalizedMessage.indexOf('credited');
+      // "credited to <name>" means money went TO someone else → expense
+      // "credited to your" means money came TO you → income
+      final creditedToYour = RegExp(
+        r'credited\s+to\s+(?:your|ur|a/?c|ac\b)',
+        caseSensitive: false,
+      ).hasMatch(normalizedMessage);
+      if (creditedToYour) {
+        return TransactionType.income;
+      }
+      // Whichever keyword appears first describes YOUR account
+      return debitIdx < creditIdx
+          ? TransactionType.expense
+          : TransactionType.income;
+    }
+
     // Income keywords
-    if (lowerMessage.contains('credited') ||
-        lowerMessage.contains('deposited') ||
-        lowerMessage.contains('received') ||
-        lowerMessage.contains('refund')) {
+    if (hasCredited ||
+        normalizedMessage.contains('deposited') ||
+        normalizedMessage.contains('received') ||
+        normalizedMessage.contains('refund')) {
       return TransactionType.income;
     }
 
     // Expense keywords
-    if (lowerMessage.contains('debited') ||
-        lowerMessage.contains('withdrawn') ||
-        lowerMessage.contains('spent') ||
-        lowerMessage.contains('used') ||
-        lowerMessage.contains('paid') ||
-        lowerMessage.contains('purchase') ||
-        lowerMessage.contains('payment') ||
-        lowerMessage.contains('transaction')) {
+    if (hasDebited ||
+        normalizedMessage.contains('withdrawn') ||
+        normalizedMessage.contains('spent') ||
+        normalizedMessage.contains('used') ||
+        normalizedMessage.contains('paid') ||
+        normalizedMessage.contains('purchase') ||
+        normalizedMessage.contains('payment') ||
+        normalizedMessage.contains('transaction')) {
       return TransactionType.expense;
     }
 
@@ -270,6 +321,8 @@ abstract class BankParser {
     // Match Kotlin's CompiledPatterns.Merchant.ALL_PATTERNS order
     // But handle UPI VPAs with dots better
     final patterns = [
+      // VPA pattern: "credited to VPA GSRTC111@icici" - highest priority
+      RegExp(r'VPA\s+([^@\s]+)@', caseSensitive: false),
       // TO_PATTERN: to [MERCHANT] followed by (UPI, on, was, or end/dot)
       RegExp(
         r'to\s+([^(\n]+?)(?:\s+\(UPI|\s+on\s+\d{2}|\s+was|[\.$])',
@@ -290,6 +343,10 @@ abstract class BankParser {
       final match = pattern.firstMatch(message);
       if (match != null) {
         final rawMerchant = match.group(1)!.trim();
+        // Skip if this looks like an account reference (e.g. "A/c ...3")
+        if (RegExp(r'^A/c\b', caseSensitive: false).hasMatch(rawMerchant)) {
+          continue;
+        }
         // Extract merchant from UPI VPA if present (handles user@bank format)
         final extractedMerchant = extractMerchantFromUpiVpa(rawMerchant);
         final cleanedMerchant = cleanMerchantName(extractedMerchant);
@@ -438,6 +495,10 @@ abstract class BankParser {
   /// Extract reference/transaction ID
   String? extractReference(String message) {
     final patterns = [
+      // "UPI Ref:DR/979247477" - extract numeric part after DR/
+      RegExp(r'UPI\s+Ref[:\s]+DR/([0-9]+)', caseSensitive: false),
+      // "UPI Ref no 979247477496" or "UPI Ref:979247477"
+      RegExp(r'UPI\s+Ref\s+(?:no\.?\s+)?([a-z0-9]+)', caseSensitive: false),
       RegExp(
         r'(?:ref|reference|txn|transaction|upi\s*ref)[\s:]+([a-z0-9]+)',
         caseSensitive: false,
@@ -458,7 +519,10 @@ abstract class BankParser {
   /// Extract account last 4 digits
   String? extractAccountLast4(String message) {
     final patterns = [
-      RegExp(r'a/c\s*(?:x+|\*+)?(\d{4})', caseSensitive: false),
+      // Standard masked: a/c XX1234 or a/c XXXX1234 or a/c no. XXXXXXXXXXX0693
+      RegExp(r'a/c\s*(?:no\.?\s*)?(?:x+|\*+)(\d{3,4})', caseSensitive: false),
+      // Ellipsis format: A/c ...3 or A/c ....0693
+      RegExp(r'a/c\s*(?:no\.?\s*)?\.{2,}(\d{1,4})', caseSensitive: false),
       RegExp(r'card\s*(?:x+|\*+)?(\d{4})', caseSensitive: false),
       RegExp(r'xx(\d{4})', caseSensitive: false),
     ];
@@ -476,8 +540,13 @@ abstract class BankParser {
   /// Extract account balance
   double? extractBalance(String message) {
     final patterns = [
+      // "Clear Bal Rs.8168.15" format used by some banks (e.g. BGGB)
       RegExp(
-        r'(?:balance|bal|avl\s*bal)[:\s]*(?:rs\.?|inr|₹)?\s*([0-9,]+(?:\.[0-9]{2})?)',
+        r'Clear\s+Bal\s+Rs[.:]?\s*([0-9,]+(?:\.[0-9]{2})?)',
+        caseSensitive: false,
+      ),
+      RegExp(
+        r'(?:balance|bal|avl\s*bal|clear\s*bal)[:\s]*(?:rs[.:]?|inr|₹)?\s*([0-9,]+(?:\.[0-9]{2})?)',
         caseSensitive: false,
       ),
     ];
