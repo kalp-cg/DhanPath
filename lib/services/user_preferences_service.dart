@@ -12,6 +12,7 @@ class UserPreferencesService {
   static const String _currencyCodeKey = 'user_currency_code';
   static const String _currencySymbolKey = 'user_currency_symbol';
   static const String _onboardingCompleteKey = 'onboarding_complete';
+  static const String _simpleModeKey = 'simple_mode';
 
   SharedPreferences? _prefs;
 
@@ -30,6 +31,18 @@ class UserPreferencesService {
   Future<void> setOnboardingComplete(bool value) async {
     final prefs = await _preferences;
     await prefs.setBool(_onboardingCompleteKey, value);
+  }
+
+  // ─── Simple Mode ───
+
+  Future<bool> isSimpleMode() async {
+    final prefs = await _preferences;
+    return prefs.getBool(_simpleModeKey) ?? false;
+  }
+
+  Future<void> setSimpleMode(bool value) async {
+    final prefs = await _preferences;
+    await prefs.setBool(_simpleModeKey, value);
   }
 
   // ─── User Name ───
