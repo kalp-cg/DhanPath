@@ -247,7 +247,7 @@ class _SpendingStoryScreenState extends State<SpendingStoryScreen>
   }
 }
 
-/// A single story page — gradient background + big emoji + text
+/// A single story page — gradient background + big icon + text
 class _InsightCard extends StatelessWidget {
   final StoryInsight insight;
   final MonthlyStory story;
@@ -283,7 +283,7 @@ class _InsightCard extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // Big emoji
+              // Big icon
               TweenAnimationBuilder<double>(
                 tween: Tween(begin: 0.0, end: 1.0),
                 duration: const Duration(milliseconds: 600),
@@ -291,9 +291,10 @@ class _InsightCard extends StatelessWidget {
                 builder: (context, value, child) {
                   return Transform.scale(scale: value, child: child);
                 },
-                child: Text(
-                  insight.emoji,
-                  style: TextStyle(fontSize: size.width * 0.2),
+                child: Icon(
+                  insight.icon,
+                  size: size.width * 0.2,
+                  color: Colors.white,
                 ),
               ),
 
@@ -489,7 +490,7 @@ class _BrandFooter extends StatelessWidget {
             child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('💰', style: TextStyle(fontSize: 18)),
+                const Icon(Icons.account_balance_wallet_rounded, size: 18, color: AppTheme.brandGreen),
                 SizedBox(width: 8),
                 Text(
                   'DhanPath',
