@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import '../models/transaction_model.dart';
 import 'user_preferences_service.dart';
 
@@ -19,7 +20,7 @@ enum BudgetDifficulty { easy, moderate, stretch, aggressive }
 
 class BudgetSuggestion {
   final String category;
-  final String emoji;
+  final IconData icon;
   final double currentAverage; // 3-month weighted avg
   final double suggestedBudget; // the recommendation
   final double stretchBudget; // aggressive target
@@ -31,7 +32,7 @@ class BudgetSuggestion {
 
   const BudgetSuggestion({
     required this.category,
-    required this.emoji,
+    required this.icon,
     required this.currentAverage,
     required this.suggestedBudget,
     required this.stretchBudget,
@@ -74,31 +75,31 @@ class BudgetSuggestService {
     'Groceries', 'Medical', 'Health', 'Education', 'Fuel', 'Transport',
   };
 
-  static const _categoryEmojis = {
-    'Food & Dining': '🍕',
-    'Shopping': '🛍️',
-    'Entertainment': '🎬',
-    'Transport': '🚗',
-    'Groceries': '🛒',
-    'Bills': '📱',
-    'Utilities': '💡',
-    'Rent': '🏠',
-    'EMI': '🏦',
-    'Loan': '💳',
-    'Insurance': '🛡️',
-    'Medical': '🏥',
-    'Health': '💊',
-    'Education': '📚',
-    'Fuel': '⛽',
-    'Subscription': '📺',
-    'Travel': '✈️',
-    'Personal Care': '💇',
-    'Clothing': '👕',
-    'Gift': '🎁',
-    'Investment': '📈',
-    'Recharge': '📡',
-    'Transfer': '🔄',
-    'Other': '📦',
+  static const _categoryIcons = {
+    'Food & Dining': Icons.restaurant_rounded,
+    'Shopping': Icons.shopping_bag_rounded,
+    'Entertainment': Icons.movie_rounded,
+    'Transport': Icons.directions_car_rounded,
+    'Groceries': Icons.shopping_cart_rounded,
+    'Bills': Icons.smartphone_rounded,
+    'Utilities': Icons.lightbulb_outline_rounded,
+    'Rent': Icons.home_rounded,
+    'EMI': Icons.account_balance_rounded,
+    'Loan': Icons.credit_card_rounded,
+    'Insurance': Icons.shield_rounded,
+    'Medical': Icons.local_hospital_rounded,
+    'Health': Icons.medication_rounded,
+    'Education': Icons.school_rounded,
+    'Fuel': Icons.local_gas_station_rounded,
+    'Subscription': Icons.subscriptions_rounded,
+    'Travel': Icons.flight_rounded,
+    'Personal Care': Icons.spa_rounded,
+    'Clothing': Icons.checkroom_rounded,
+    'Gift': Icons.card_giftcard_rounded,
+    'Investment': Icons.trending_up_rounded,
+    'Recharge': Icons.cell_tower_rounded,
+    'Transfer': Icons.swap_horiz_rounded,
+    'Other': Icons.inventory_2_rounded,
   };
 
   /// Generate a budget plan from transaction history
@@ -164,7 +165,7 @@ class BudgetSuggestService {
 
       suggestions.add(BudgetSuggestion(
         category: cat,
-        emoji: _categoryEmojis[cat] ?? '📦',
+        icon: _categoryIcons[cat] ?? Icons.inventory_2_rounded,
         currentAverage: weightedAvg,
         suggestedBudget: suggested,
         stretchBudget: stretch,
