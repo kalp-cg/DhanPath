@@ -53,9 +53,10 @@ class WeeklyDigestScreen extends StatelessWidget {
                 ),
                 child: Column(
                   children: [
-                    Text(
-                      digest.headlineEmoji,
-                      style: const TextStyle(fontSize: 48),
+                    Icon(
+                      digest.headlineIcon,
+                      size: 48,
+                      color: Colors.white,
                     ),
                     const SizedBox(height: 8),
                     Text(
@@ -96,7 +97,7 @@ class WeeklyDigestScreen extends StatelessWidget {
               _buildNetFlowCard(context, digest),
 
               // ── Highlight Cards Grid ──
-              SectionHeader(title: '📋 This Week\'s Highlights'),
+              SectionHeader(title: 'This Week\'s Highlights'),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Wrap(
@@ -115,7 +116,7 @@ class WeeklyDigestScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '📊 Daily Breakdown',
+                      'Daily Breakdown',
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
@@ -138,7 +139,7 @@ class WeeklyDigestScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '🏷️ Category Trends',
+                        'Category Trends',
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
@@ -164,7 +165,7 @@ class WeeklyDigestScreen extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('💡', style: TextStyle(fontSize: 24)),
+                    Icon(Icons.lightbulb_outline_rounded, size: 24, color: cs.primary),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -179,7 +180,7 @@ class WeeklyDigestScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            digest.weeklyTip.replaceFirst('💡 ', ''),
+                            digest.weeklyTip,
                             style: theme.textTheme.bodyMedium?.copyWith(
                               height: 1.5,
                             ),
@@ -273,7 +274,7 @@ class _HighlightChip extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(item.emoji, style: const TextStyle(fontSize: 22)),
+          Icon(item.icon, size: 22, color: Theme.of(context).colorScheme.primary),
           const SizedBox(height: 6),
           Text(
             item.value,
