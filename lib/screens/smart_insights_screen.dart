@@ -6,9 +6,9 @@ import '../theme/app_theme.dart';
 import '../widgets/dhanpath_components.dart';
 
 /// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-/// Smart Insights Screen
+/// Insights Screen
 ///
-/// AI-powered financial insights — the brain of DhanPath.
+/// Personalized financial insights.
 /// Beautiful card-based layout with severity-based coloring.
 /// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
@@ -113,13 +113,13 @@ class SmartInsightsScreen extends StatelessWidget {
 
     final chipData = [
       if (counts[InsightSeverity.critical] != null)
-        ('🔴', 'Critical', counts[InsightSeverity.critical]!, AppTheme.expenseDark),
+        (Icons.error_rounded, 'Critical', counts[InsightSeverity.critical]!, AppTheme.expenseDark),
       if (counts[InsightSeverity.warning] != null)
-        ('🟡', 'Warning', counts[InsightSeverity.warning]!, AppTheme.budgetWarning),
+        (Icons.warning_rounded, 'Warning', counts[InsightSeverity.warning]!, AppTheme.budgetWarning),
       if (counts[InsightSeverity.positive] != null)
-        ('🟢', 'Positive', counts[InsightSeverity.positive]!, AppTheme.budgetSafe),
+        (Icons.check_circle_rounded, 'Positive', counts[InsightSeverity.positive]!, AppTheme.budgetSafe),
       if (counts[InsightSeverity.neutral] != null)
-        ('🔵', 'Info', counts[InsightSeverity.neutral]!, cs.outline),
+        (Icons.info_rounded, 'Info', counts[InsightSeverity.neutral]!, cs.outline),
     ];
 
     return SingleChildScrollView(
@@ -138,7 +138,7 @@ class SmartInsightsScreen extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(data.$1, style: const TextStyle(fontSize: 12)),
+                Icon(data.$1, size: 14, color: data.$4),
                 const SizedBox(width: 4),
                 Text(
                   '${data.$3} ${data.$2}',
@@ -234,7 +234,7 @@ class _InsightCard extends StatelessWidget {
                 // ── Header row ──
                 Row(
                   children: [
-                    Text(insight.emoji, style: const TextStyle(fontSize: 28)),
+                    Icon(insight.icon, size: 28, color: severityColor),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
