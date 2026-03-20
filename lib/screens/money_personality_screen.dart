@@ -52,9 +52,10 @@ class MoneyPersonalityScreen extends StatelessWidget {
                 ),
                 child: Column(
                   children: [
-                    Text(
-                      personality.emoji,
-                      style: const TextStyle(fontSize: 64),
+                    Icon(
+                      personality.icon,
+                      size: 64,
+                      color: Colors.white,
                     ),
                     const SizedBox(height: 12),
                     Text(
@@ -112,7 +113,7 @@ class MoneyPersonalityScreen extends StatelessWidget {
 
               // ── Trait Radar (bars) ──
               if (personality.traits.isNotEmpty) ...[
-                SectionHeader(title: '📏 Your Traits'),
+                SectionHeader(title: 'Your Traits'),
                 DhanPathCard(
                   margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                   padding: const EdgeInsets.all(16),
@@ -123,7 +124,7 @@ class MoneyPersonalityScreen extends StatelessWidget {
               ],
 
               // ── Strengths ──
-              SectionHeader(title: '💪 Strengths'),
+              SectionHeader(title: 'Strengths'),
               DhanPathCard(
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 padding: const EdgeInsets.all(16),
@@ -134,7 +135,7 @@ class MoneyPersonalityScreen extends StatelessWidget {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('✅', style: TextStyle(fontSize: 16)),
+                          Icon(Icons.check_circle_rounded, size: 16, color: AppTheme.budgetSafe),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
@@ -150,7 +151,7 @@ class MoneyPersonalityScreen extends StatelessWidget {
               ),
 
               // ── Watch Outs ──
-              SectionHeader(title: '⚠️ Watch Out For'),
+              SectionHeader(title: 'Watch Out For'),
               DhanPathCard(
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 padding: const EdgeInsets.all(16),
@@ -161,7 +162,7 @@ class MoneyPersonalityScreen extends StatelessWidget {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('👀', style: TextStyle(fontSize: 16)),
+                          Icon(Icons.visibility_rounded, size: 16, color: AppTheme.budgetWarning),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
@@ -187,7 +188,7 @@ class MoneyPersonalityScreen extends StatelessWidget {
                 ),
                 child: Column(
                   children: [
-                    const Text('🧘', style: TextStyle(fontSize: 32)),
+                    Icon(Icons.self_improvement_rounded, size: 32, color: cs.primary),
                     const SizedBox(height: 8),
                     Text(
                       'Your Financial Mantra',
@@ -252,7 +253,7 @@ class _TraitBar extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text(trait.emoji, style: const TextStyle(fontSize: 16)),
+              Icon(trait.icon, size: 16, color: Theme.of(context).colorScheme.primary),
               const SizedBox(width: 6),
               Text(
                 trait.name,
