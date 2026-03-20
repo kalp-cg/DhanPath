@@ -7,6 +7,7 @@ import '../providers/transaction_provider.dart';
 import '../services/database_helper.dart';
 import '../services/user_preferences_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/category_icons.dart';
 
 class AddTransactionScreen extends StatefulWidget {
   final String? prefilledDescription;
@@ -18,117 +19,108 @@ class AddTransactionScreen extends StatefulWidget {
 }
 
 class _AddTransactionScreenState extends State<AddTransactionScreen> {
-  final _formKey = GlobalKey<FormState>();
   final _amountController = TextEditingController();
   final _merchantController = TextEditingController();
-  final _descriptionController = TextEditingController();
+  final _noteController = TextEditingController();
   final _amountFocus = FocusNode();
 
   TransactionType _selectedType = TransactionType.expense;
-  String _selectedCategory = 'Uncategorized';
+  String _selectedCategory = 'Food & Dining';
   DateTime _selectedDate = DateTime.now();
+  TimeOfDay _selectedTime = TimeOfDay.now();
+  bool _isSaving = false;
+
+  // Top-level categories shown as chips (most common)
+  static const _quickCategories = [
+    'Food & Dining',
+    'Transportation',
+    'Shopping',
+    'Utilities',
+    'Entertainment',
+    'Healthcare',
+    'Education',
+    'Groceries',
+  ];
 
   @override
   void initState() {
     super.initState();
     if (widget.prefilledDescription != null &&
         widget.prefilledDescription!.isNotEmpty) {
-      _descriptionController.text = widget.prefilledDescription!;
+      _noteController.text = widget.prefilledDescription!;
     }
-    // Auto-focus amount field
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _amountFocus.requestFocus();
     });
   }
 
-  final List<String> _categories = [
-    'Uncategorized',
-    'Food & Dining',
-    'Transportation',
-    'Shopping',
-    'Entertainment',
-    'Utilities',
-    'Healthcare',
-    'Education',
-    'Fitness',
-    'Banking',
-    'Groceries',
-    'Rent',
-    'Salary',
-    'Investment',
-    'Transfer',
-  ];
+  @override
+  void dispose() {
+    _amountController.dispose();
+    _merchantController.dispose();
+    _noteController.dispose();
+    _amountFocus.dispose();
+    super.dispose();
+  }
 
-  // Type metadata
-  static const _typeData = <TransactionType, ({String label, IconData icon})>{
-    TransactionType.expense: (
-      label: 'Expense',
-      icon: Icons.arrow_upward_rounded,
-    ),
-    TransactionType.income: (
-      label: 'Income',
-      icon: Icons.arrow_downward_rounded,
-    ),
-    TransactionType.credit: (label: 'Credit', icon: Icons.credit_card_rounded),
-    TransactionType.transfer: (
-      label: 'Transfer',
-      icon: Icons.swap_horiz_rounded,
-    ),
-    TransactionType.investment: (
-      label: 'Invest',
-      icon: Icons.show_chart_rounded,
-    ),
-  };
-
-  Color _typeColor(ColorScheme cs, TransactionType type) {
-    switch (type) {
-      case TransactionType.income:
-        return cs.income;
-      case TransactionType.expense:
-        return cs.expense;
-      case TransactionType.credit:
-        return cs.credit;
-      case TransactionType.transfer:
-        return cs.transfer;
-      case TransactionType.investment:
-        return cs.investment;
-      default:
-        return cs.outline;
-    }
+  bool get _canSave {
+    final text = _amountController.text;
+    if (text.isEmpty) return false;
+    final val = double.tryParse(text);
+    return val != null && val > 0;
   }
 
   Future<void> _saveTransaction() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_canSave || _isSaving) return;
+    setState(() => _isSaving = true);
+
+    final dateTime = DateTime(
+      _selectedDate.year,
+      _selectedDate.month,
+      _selectedDate.day,
+      _selectedTime.hour,
+      _selectedTime.minute,
+    );
 
     final uniqueSmsBody =
         'Manually added transaction at ${DateTime.now().toIso8601String()}';
 
     final transaction = Transaction(
       amount: double.parse(_amountController.text),
-      merchantName: _merchantController.text,
+      merchantName: _merchantController.text.isNotEmpty
+          ? _merchantController.text
+          : _selectedCategory,
       category: _selectedCategory,
       type: _selectedType,
-      date: _selectedDate,
-      description: _descriptionController.text.isEmpty
-          ? null
-          : _descriptionController.text,
+      date: dateTime,
+      description:
+          _noteController.text.isEmpty ? null : _noteController.text,
       smsBody: uniqueSmsBody,
     );
 
-    await DatabaseHelper.instance.create(transaction);
+    final id = await DatabaseHelper.instance.create(transaction);
 
     if (mounted) {
-      Provider.of<TransactionProvider>(
-        context,
-        listen: false,
-      ).loadTransactions();
+      final provider =
+          Provider.of<TransactionProvider>(context, listen: false);
+      provider.loadTransactions();
       Navigator.pop(context);
+
+      final typeLabel =
+          _selectedType == TransactionType.income ? 'Income' : 'Expense';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Transaction added'),
+          content: Text('$typeLabel saved'),
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+          ),
+          duration: const Duration(seconds: 4),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () async {
+              await provider.deleteTransaction(id, permanent: true);
+            },
           ),
         ),
       );
@@ -147,248 +139,111 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
+  Future<void> _pickTime() async {
+    final time = await showTimePicker(
+      context: context,
+      initialTime: _selectedTime,
+    );
+    if (time != null) {
+      setState(() => _selectedTime = time);
+    }
+  }
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.close_rounded),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: const Text('Add Transaction'),
-        actions: [
-          FilledButton.icon(
-            onPressed: _saveTransaction,
-            icon: const Icon(Icons.check_rounded, size: 18),
-            label: const Text('Save'),
-            style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
-          ),
-          const SizedBox(width: AppTheme.spacingMd),
-        ],
+  void _showAllCategories() {
+    final cs = Theme.of(context).colorScheme;
+    final allCats = CategoryIcons.getAllCategories();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppTheme.spacingMd),
-        child: Form(
-          key: _formKey,
+      builder: (ctx) => DraggableScrollableSheet(
+        initialChildSize: 0.6,
+        maxChildSize: 0.85,
+        minChildSize: 0.4,
+        expand: false,
+        builder: (_, scrollController) => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ── Transaction Type Chips ──
-              SizedBox(
-                height: 42,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _typeData.length,
-                  separatorBuilder: (_, __) =>
-                      const SizedBox(width: AppTheme.spacingSm),
-                  itemBuilder: (context, index) {
-                    final type = _typeData.keys.elementAt(index);
-                    final data = _typeData[type]!;
-                    final isSelected = _selectedType == type;
-                    final color = _typeColor(cs, type);
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: cs.onSurface.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'All Categories',
+                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: GridView.builder(
+                  controller: scrollController,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    childAspectRatio: 1.1,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                  ),
+                  itemCount: allCats.length,
+                  itemBuilder: (_, idx) {
+                    final cat = allCats.keys.elementAt(idx);
+                    final icon = allCats.values.elementAt(idx);
+                    final isSelected = _selectedCategory == cat;
 
-                    return FilterChip(
-                      selected: isSelected,
-                      label: Text(data.label),
-                      avatar: Icon(data.icon, size: 18),
-                      selectedColor: color.withOpacity(0.2),
-                      checkmarkColor: color,
-                      labelStyle: TextStyle(
-                        color: isSelected ? color : cs.onSurfaceVariant,
-                        fontWeight: isSelected
-                            ? FontWeight.w600
-                            : FontWeight.normal,
+                    return GestureDetector(
+                      onTap: () {
+                        setState(() => _selectedCategory = cat);
+                        Navigator.pop(ctx);
+                      },
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? cs.primaryContainer
+                              : cs.surfaceContainerHighest.withOpacity(0.4),
+                          borderRadius: BorderRadius.circular(12),
+                          border: isSelected
+                              ? Border.all(color: cs.primary, width: 1.5)
+                              : null,
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(icon, size: 24, color: isSelected ? cs.primary : cs.onSurface.withOpacity(0.7)),
+                            const SizedBox(height: 6),
+                            Text(
+                              cat,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: isSelected
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                color: isSelected
+                                    ? cs.primary
+                                    : cs.onSurface.withOpacity(0.7),
+                              ),
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
                       ),
-                      side: isSelected
-                          ? BorderSide(color: color.withOpacity(0.5))
-                          : BorderSide(color: cs.outlineVariant),
-                      onSelected: (_) => setState(() => _selectedType = type),
                     );
                   },
                 ),
               ),
-
-              const SizedBox(height: AppTheme.spacingXl),
-
-              // ── Amount Hero Field ──
-              Center(
-                child: Column(
-                  children: [
-                    Text(
-                      _typeData[_selectedType]!.label,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: _typeColor(cs, _selectedType),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: AppTheme.spacingSm),
-                    IntrinsicWidth(
-                      child: TextFormField(
-                        controller: _amountController,
-                        focusNode: _amountFocus,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(
-                            RegExp(r'^\d*\.?\d{0,2}'),
-                          ),
-                        ],
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.displaySmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: _typeColor(cs, _selectedType),
-                        ),
-                        decoration: InputDecoration(
-                          prefixText: '${CurrencyHelper.symbol} ',
-                          prefixStyle: theme.textTheme.displaySmall?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: _typeColor(cs, _selectedType),
-                          ),
-                          hintText: '0.00',
-                          hintStyle: theme.textTheme.displaySmall?.copyWith(
-                            color: cs.outlineVariant,
-                          ),
-                          border: InputBorder.none,
-                          constraints: const BoxConstraints(minWidth: 120),
-                        ),
-                        validator: (value) {
-                          if (value == null || value.isEmpty) {
-                            return 'Enter amount';
-                          }
-                          if (double.tryParse(value) == null ||
-                              double.parse(value) <= 0) {
-                            return 'Enter valid amount';
-                          }
-                          return null;
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: AppTheme.spacingSm),
-
-              // ── Quick Amount Row ──
-              Center(
-                child: Wrap(
-                  spacing: AppTheme.spacingSm,
-                  children: [100, 200, 500, 1000, 2000, 5000].map((amount) {
-                    return ActionChip(
-                      label: Text(
-                        amount >= 1000
-                            ? '${CurrencyHelper.symbol}${(amount / 1000).toStringAsFixed(0)}K'
-                            : '${CurrencyHelper.symbol}$amount',
-                      ),
-                      labelStyle: theme.textTheme.labelMedium,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppTheme.radiusXl),
-                      ),
-                      onPressed: () {
-                        _amountController.text = amount.toString();
-                      },
-                    );
-                  }).toList(),
-                ),
-              ),
-
-              const SizedBox(height: AppTheme.spacingLg),
-              Divider(color: cs.outlineVariant.withOpacity(0.5)),
-              const SizedBox(height: AppTheme.spacingLg),
-
-              // ── Form Fields ──
-              _buildField(
-                controller: _merchantController,
-                label: 'Merchant / Description',
-                hint: 'e.g., Swiggy, Uber, Grocery Store',
-                icon: Icons.store_rounded,
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Enter merchant name';
-                  }
-                  return null;
-                },
-              ),
-
-              const SizedBox(height: AppTheme.spacingMd),
-
-              // Category
-              DropdownButtonFormField<String>(
-                value: _selectedCategory,
-                decoration: InputDecoration(
-                  labelText: 'Category',
-                  prefixIcon: const Icon(Icons.category_rounded),
-                  filled: true,
-                  fillColor: cs.surfaceContainerHighest.withOpacity(0.4),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                    borderSide: BorderSide(color: cs.outlineVariant),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                    borderSide: BorderSide(color: cs.outlineVariant),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                    borderSide: BorderSide(color: cs.primary, width: 2),
-                  ),
-                ),
-                items: _categories.map((cat) {
-                  return DropdownMenuItem(value: cat, child: Text(cat));
-                }).toList(),
-                onChanged: (value) {
-                  if (value != null) setState(() => _selectedCategory = value);
-                },
-              ),
-
-              const SizedBox(height: AppTheme.spacingMd),
-
-              // ── Date Row ──
-              InkWell(
-                onTap: _pickDate,
-                borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                child: InputDecorator(
-                  decoration: InputDecoration(
-                    labelText: 'Date',
-                    prefixIcon: const Icon(Icons.calendar_today_rounded),
-                    suffixIcon: const Icon(
-                      Icons.edit_calendar_rounded,
-                      size: 20,
-                    ),
-                    filled: true,
-                    fillColor: cs.surfaceContainerHighest.withOpacity(0.4),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                      borderSide: BorderSide(color: cs.outlineVariant),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                      borderSide: BorderSide(color: cs.outlineVariant),
-                    ),
-                  ),
-                  child: Text(
-                    DateFormat('EEE, dd MMM yyyy').format(_selectedDate),
-                    style: theme.textTheme.bodyLarge,
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: AppTheme.spacingMd),
-
-              // Notes
-              _buildField(
-                controller: _descriptionController,
-                label: 'Notes (Optional)',
-                hint: 'Add any additional details...',
-                icon: Icons.notes_rounded,
-                maxLines: 3,
-              ),
-
-              const SizedBox(height: AppTheme.spacingXxl),
             ],
           ),
         ),
@@ -396,47 +251,292 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     );
   }
 
-  Widget _buildField({
-    required TextEditingController controller,
-    required String label,
-    String? hint,
-    required IconData icon,
-    int maxLines = 1,
-    String? Function(String?)? validator,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    return TextFormField(
-      controller: controller,
-      maxLines: maxLines,
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: hint,
-        prefixIcon: Icon(icon),
-        filled: true,
-        fillColor: cs.surfaceContainerHighest.withOpacity(0.4),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-          borderSide: BorderSide(color: cs.outlineVariant),
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
+    final isExpense = _selectedType == TransactionType.expense;
+    final typeColor = isExpense ? cs.expense : cs.income;
+
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          onPressed: () => Navigator.pop(context),
         ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-          borderSide: BorderSide(color: cs.outlineVariant),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-          borderSide: BorderSide(color: cs.primary, width: 2),
+        title: Text(isExpense ? 'Add Expense' : 'Add Income'),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 8),
+
+            // ── Expense / Income Toggle ──
+            Center(
+              child: SegmentedButton<TransactionType>(
+                segments: const [
+                  ButtonSegment(
+                    value: TransactionType.expense,
+                    label: Text('Expense'),
+                    icon: Icon(Icons.arrow_upward_rounded),
+                  ),
+                  ButtonSegment(
+                    value: TransactionType.income,
+                    label: Text('Income'),
+                    icon: Icon(Icons.arrow_downward_rounded),
+                  ),
+                ],
+                selected: {_selectedType},
+                onSelectionChanged: (set) {
+                  setState(() => _selectedType = set.first);
+                },
+                style: SegmentedButton.styleFrom(
+                  selectedBackgroundColor:
+                      typeColor.withOpacity(isDark ? 0.2 : 0.12),
+                  selectedForegroundColor: typeColor,
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 32),
+
+            // ── Hero Amount Input ──
+            Center(
+              child: IntrinsicWidth(
+                child: TextField(
+                  controller: _amountController,
+                  focusNode: _amountFocus,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(
+                      RegExp(r'^\d*\.?\d{0,2}'),
+                    ),
+                  ],
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 48,
+                    fontWeight: FontWeight.w300,
+                    color: cs.onSurface,
+                    letterSpacing: -1,
+                  ),
+                  decoration: InputDecoration(
+                    prefixText: '${CurrencyHelper.symbol} ',
+                    prefixStyle: TextStyle(
+                      fontSize: 48,
+                      fontWeight: FontWeight.w300,
+                      color: cs.onSurface,
+                    ),
+                    hintText: '0',
+                    hintStyle: TextStyle(
+                      fontSize: 48,
+                      fontWeight: FontWeight.w300,
+                      color: cs.outlineVariant,
+                    ),
+                    border: InputBorder.none,
+                    constraints: const BoxConstraints(minWidth: 120),
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 20),
+
+            // ── Category Chips (horizontal scroll) ──
+            SizedBox(
+              height: 40,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: _quickCategories.length + 1, // +1 for "More"
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  if (index == _quickCategories.length) {
+                    // "More" chip
+                    return FilterChip(
+                      label: const Text('More'),
+                      avatar: const Icon(Icons.expand_more_rounded, size: 18),
+                      onSelected: (_) => _showAllCategories(),
+                      side: BorderSide(color: cs.outlineVariant),
+                    );
+                  }
+
+                  final cat = _quickCategories[index];
+                  final isSelected = _selectedCategory == cat;
+                  final catIcon = CategoryIcons.getIcon(cat);
+
+                  return FilterChip(
+                    selected: isSelected,
+                    label: Text(cat),
+                    avatar: Icon(catIcon, size: 16),
+                    selectedColor: cs.primaryContainer,
+                    checkmarkColor: cs.primary,
+                    labelStyle: TextStyle(
+                      fontSize: 12,
+                      color: isSelected ? cs.primary : cs.onSurfaceVariant,
+                      fontWeight:
+                          isSelected ? FontWeight.w600 : FontWeight.w400,
+                    ),
+                    side: isSelected
+                        ? BorderSide(color: cs.primary.withOpacity(0.5))
+                        : BorderSide(color: cs.outlineVariant),
+                    onSelected: (_) =>
+                        setState(() => _selectedCategory = cat),
+                  );
+                },
+              ),
+            ),
+
+            const SizedBox(height: 20),
+
+            // ── Merchant / Note Field ──
+            TextField(
+              controller: _merchantController,
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.store_rounded),
+                hintText: 'Merchant name (optional)',
+                filled: true,
+                fillColor: cs.surfaceContainerHighest.withOpacity(0.4),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            TextField(
+              controller: _noteController,
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.notes_rounded),
+                hintText: 'Note (optional)',
+                filled: true,
+                fillColor: cs.surfaceContainerHighest.withOpacity(0.4),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 16),
+
+            // ── Date + Time Chips ──
+            Row(
+              children: [
+                Expanded(
+                  child: _buildDateTimeChip(
+                    icon: Icons.calendar_today_rounded,
+                    label: _isToday(_selectedDate)
+                        ? 'Today'
+                        : DateFormat('d MMM').format(_selectedDate),
+                    onTap: _pickDate,
+                    cs: cs,
+                    isDark: isDark,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildDateTimeChip(
+                    icon: Icons.access_time_rounded,
+                    label: _selectedTime.format(context),
+                    onTap: _pickTime,
+                    cs: cs,
+                    isDark: isDark,
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 32),
+
+            // ── Save Button ──
+            FilledButton(
+              onPressed: _canSave ? _saveTransaction : null,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(double.infinity, 52),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                ),
+              ),
+              child: _isSaving
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(
+                      isExpense ? 'Save Expense' : 'Save Income',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+            ),
+
+            const SizedBox(height: 32),
+          ],
         ),
       ),
-      validator: validator,
     );
   }
 
-  @override
-  void dispose() {
-    _amountController.dispose();
-    _merchantController.dispose();
-    _descriptionController.dispose();
-    _amountFocus.dispose();
-    super.dispose();
+  Widget _buildDateTimeChip({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    required ColorScheme cs,
+    required bool isDark,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: isDark
+                ? Colors.white.withOpacity(0.04)
+                : cs.surfaceContainerHighest.withOpacity(0.4),
+            borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+            border: Border.all(
+              color: cs.outlineVariant.withOpacity(0.5),
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 18, color: cs.primary),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: cs.onSurface,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  bool _isToday(DateTime date) {
+    final now = DateTime.now();
+    return date.year == now.year &&
+        date.month == now.month &&
+        date.day == now.day;
   }
 }
