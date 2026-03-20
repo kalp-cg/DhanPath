@@ -144,7 +144,7 @@ class RuleService {
       }
 
       if (matches) {
-        print('✅ Rule matched: ${rule.name}');
+        print('Rule matched: ${rule.name}');
 
         for (var action in rule.actions) {
           switch (action.type) {
