@@ -340,6 +340,21 @@ class DatabaseHelper {
     ''');
     await db.execute('CREATE INDEX idx_goal_status ON savings_goals(status)');
 
+    // Recurring Bills table
+    await db.execute('''
+    CREATE TABLE recurring_bills (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      amount REAL NOT NULL,
+      category TEXT NOT NULL,
+      day_of_month INTEGER NOT NULL,
+      is_active INTEGER DEFAULT 1,
+      last_paid TEXT,
+      created_at TEXT NOT NULL
+    )
+    ''');
+    await db.execute('CREATE INDEX idx_recurring_active ON recurring_bills(is_active)');
+
     // Assets table
     await db.execute('''
     CREATE TABLE assets (
@@ -805,7 +820,7 @@ class DatabaseHelper {
     if (oldVersion < 14) {
       // Add new feature tables
       print(
-        '📦 Adding new feature tables (bills, EMIs, tags, splits, goals, net worth)...',
+        'Adding new feature tables (bills, EMIs, tags, splits, goals, net worth)...',
       );
 
       // Bill Reminders
@@ -1002,7 +1017,7 @@ class DatabaseHelper {
       await db.insert('expense_tags', {
         'name': 'Tax Deductible',
         'color': 'FF4CAF50',
-        'icon': '📋',
+        'icon': 'clipboard',
         'is_tax_deductible': 1,
         'is_business_expense': 0,
         'created_at': now,
@@ -1024,7 +1039,7 @@ class DatabaseHelper {
         'created_at': now,
       });
 
-      print('✅ New feature tables added successfully');
+      print('New feature tables added successfully');
     }
 
     if (oldVersion < 15) {
@@ -1044,9 +1059,9 @@ class DatabaseHelper {
           created_at TEXT NOT NULL DEFAULT ''
         )
         ''');
-        print('✅ unrecognized_sms table recreated successfully');
+        print('unrecognized_sms table recreated successfully');
       } catch (e) {
-        print('⚠️ unrecognized_sms recreation error: $e');
+        print('unrecognized_sms recreation error: $e');
       }
     }
 
@@ -1130,7 +1145,7 @@ class DatabaseHelper {
         'CREATE INDEX IF NOT EXISTS idx_receipt_processed ON receipts(is_processed)',
       );
 
-      print('✅ Credit Cards, Income, and Receipts tables added successfully');
+      print('Credit Cards, Income, and Receipts tables added successfully');
     }
 
     // Version 17: Fix unrecognized_sms schema (missing reason/received_at/is_processed columns)
@@ -1149,9 +1164,9 @@ class DatabaseHelper {
           created_at TEXT NOT NULL DEFAULT ''
         )
         ''');
-        print('✅ unrecognized_sms schema fixed');
+        print('unrecognized_sms schema fixed');
       } catch (e) {
-        print('⚠️ v17 migration error: $e');
+        print('v17 migration error: $e');
       }
     }
 
@@ -1174,14 +1189,69 @@ class DatabaseHelper {
         await db.execute(
           'CREATE INDEX IF NOT EXISTS idx_txn_hash ON transactions(transaction_hash)',
         );
-        print('✅ Transaction indexes added');
+        print('Transaction indexes added');
       } catch (e) {
-        print('⚠️ v18 migration error: $e');
+        print('v18 migration error: $e');
+      }
+    }
+  }
+
+  /// Auto-creates or updates bank account based on parsed transaction SMS data
+  Future<void> upsertAccountFromTransaction(Transaction transaction) async {
+    if (transaction.accountNumber == null || transaction.accountNumber!.isEmpty) return;
+    
+    final db = await instance.database;
+    final accountNum = transaction.accountNumber!;
+    final bankName = transaction.bankName ?? 'Unknown Bank';
+    
+    // Check if account exists
+    final accounts = await db.query(
+      'accounts',
+      where: 'account_number = ?',
+      whereArgs: [accountNum],
+    );
+    
+    if (accounts.isEmpty) {
+      // Auto-create account with null balance so user can enter initial balance later
+      await db.insert('accounts', {
+        'bank_name': bankName,
+        'account_number': accountNum,
+        'account_type': transaction.isFromCard ? 'Credit Card' : 'Savings',
+        'current_balance': transaction.balance, 
+        'is_active': 1,
+      });
+    } else {
+      // Account exists, update balance if needed
+      final accountMap = accounts.first;
+      double? dbBalance = accountMap['current_balance'] as double?;
+      double? newBalance;
+      
+      // If the SMS explicitly contains the balance exactly, sync it
+      if (transaction.balance != null) {
+        newBalance = transaction.balance;
+      } else if (dbBalance != null) {
+        // Dynamically adjust balance if it was already initialized
+        if (transaction.type.name == 'expense' || transaction.type.name == 'credit') {
+          newBalance = dbBalance - transaction.amount;
+        } else if (transaction.type.name == 'income') {
+          newBalance = dbBalance + transaction.amount;
+        }
+      }
+      
+      if (newBalance != null && newBalance != dbBalance) {
+        await db.update(
+          'accounts', 
+          {'current_balance': newBalance}, 
+          where: 'id = ?', 
+          whereArgs: [accountMap['id']],
+        );
       }
     }
   }
 
   Future<int> create(Transaction transaction) async {
+    await upsertAccountFromTransaction(transaction);
+
     final db = await instance.database;
     // Replace allows updating existing transactions with better parsed data
     return await db.insert(
@@ -1301,7 +1371,7 @@ class DatabaseHelper {
       whereArgs: ['ACTIVE'],
       orderBy: 'merchant_name ASC',
     );
-    print('📊 Database query returned ${results.length} active subscriptions');
+    print('Database query returned ${results.length} active subscriptions');
     for (var sub in results) {
       print(
         '  - ${sub['merchant_name']}: ₹${sub['amount']} (state: ${sub['state']})',
@@ -1652,6 +1722,35 @@ class DatabaseHelper {
   Future<int> deleteSavingsGoal(int id) async {
     final db = await instance.database;
     return await db.delete('savings_goals', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ==================== Recurring Bills ====================
+  Future<int> insertRecurringBill(Map<String, dynamic> bill) async {
+    final db = await instance.database;
+    return await db.insert('recurring_bills', bill);
+  }
+
+  Future<List<Map<String, dynamic>>> getAllRecurringBills() async {
+    final db = await instance.database;
+    return await db.query(
+      'recurring_bills',
+      orderBy: 'day_of_month ASC',
+    );
+  }
+
+  Future<int> updateRecurringBill(int id, Map<String, dynamic> bill) async {
+    final db = await instance.database;
+    return await db.update(
+      'recurring_bills',
+      bill,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<int> deleteRecurringBill(int id) async {
+    final db = await instance.database;
+    return await db.delete('recurring_bills', where: 'id = ?', whereArgs: [id]);
   }
 
   // ==================== Net Worth ====================
