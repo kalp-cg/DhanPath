@@ -59,8 +59,10 @@ class SmartNotificationEngine {
         _checkNoSpendDay(),
         _checkRecurringReminder(),
       ]);
+      // Reset the 3-day inactivity nudge every time they interact with the app
+      await _notif.scheduleInactivityNudge();
     } catch (e) {
-      debugPrint('⚠️ SmartNotificationEngine error: $e');
+      debugPrint('SmartNotificationEngine error: $e');
     }
   }
 
@@ -131,7 +133,7 @@ class SmartNotificationEngine {
     // If today > 2× average → spike alert
     if (avgDaily > 0 && todayTotal > avgDaily * 2) {
       await _notif.showSmartTip(
-        title: '📈 Spending Spike Detected',
+        title: 'Spending Spike Detected',
         body:
             'You\'ve spent ₹${todayTotal.toStringAsFixed(0)} today — that\'s ${(todayTotal / avgDaily).toStringAsFixed(1)}× your daily average of ₹${avgDaily.toStringAsFixed(0)}.',
         payload: 'screen:analytics',
@@ -211,7 +213,7 @@ class SmartNotificationEngine {
 
       if (totalCount > 5) {
         await _notif.showSmartTip(
-          title: '🎉 No-Spend Day!',
+          title: 'No-Spend Day!',
           body:
               'You didn\'t spend anything yesterday — nice discipline! Every saved rupee counts.',
           payload: 'tip:nospend',
@@ -257,7 +259,7 @@ class SmartNotificationEngine {
       if (prefs.getBool(key) == true) continue;
 
       await _notif.showSmartTip(
-        title: '🔄 Upcoming: $merchant',
+        title: 'Upcoming: $merchant',
         body:
             'You usually pay ~₹${avgAmount.toStringAsFixed(0)} to $merchant around this time.',
         payload: 'recurring:$merchant',
