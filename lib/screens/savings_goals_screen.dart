@@ -5,7 +5,7 @@ import '../providers/savings_goals_provider.dart';
 import '../models/savings_goal.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dhanpath_components.dart';
-import '../utils/category_icons.dart';
+
 import '../services/user_preferences_service.dart';
 
 class SavingsGoalsScreen extends StatelessWidget {
@@ -14,8 +14,6 @@ class SavingsGoalsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -38,14 +36,20 @@ class SavingsGoalsScreen extends StatelessWidget {
             return EmptyStateWidget(
               icon: Icons.track_changes_rounded,
               title: 'No goals yet',
-              subtitle: 'Set a goal for that vacation, new phone, or emergency fund.',
+              subtitle:
+                  'Set a goal for that vacation, new phone, or emergency fund.',
               actionText: 'Create Goal',
               onAction: () => _showAddGoalSheet(context),
             );
           }
 
           return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 100), // padding for FAB
+            padding: const EdgeInsets.fromLTRB(
+              16,
+              16,
+              16,
+              100,
+            ), // padding for FAB
             itemCount: provider.goals.length,
             itemBuilder: (context, index) {
               final goal = provider.goals[index];
@@ -113,7 +117,8 @@ class _GoalCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: Icon(
-                      Icons.track_changes_rounded, // TODO: Use actual icon mapping
+                      Icons
+                          .track_changes_rounded, // TODO: Use actual icon mapping
                       color: cs.onPrimaryContainer,
                       size: 24,
                     ),
@@ -140,7 +145,10 @@ class _GoalCard extends StatelessWidget {
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: progress >= 100
                           ? AppTheme.budgetSuccess.withOpacity(0.15)
@@ -152,7 +160,9 @@ class _GoalCard extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: progress >= 100 ? AppTheme.budgetSuccess : cs.primary,
+                        color: progress >= 100
+                            ? AppTheme.budgetSuccess
+                            : cs.primary,
                       ),
                     ),
                   ),
@@ -192,7 +202,9 @@ class _GoalCard extends StatelessWidget {
                         '${CurrencyHelper.symbol}${NumberFormat('#,##,###').format(goal.currentAmount)}',
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w700,
-                          color: progress >= 100 ? AppTheme.budgetSuccess : cs.primary,
+                          color: progress >= 100
+                              ? AppTheme.budgetSuccess
+                              : cs.primary,
                         ),
                       ),
                     ],
@@ -201,7 +213,9 @@ class _GoalCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        daysLeft > 0 ? '$daysLeft days left' : 'Deadline passed',
+                        daysLeft > 0
+                            ? '$daysLeft days left'
+                            : 'Deadline passed',
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: cs.onSurfaceVariant,
                         ),
@@ -259,7 +273,9 @@ class _AddEditGoalSheetState extends State<_AddEditGoalSheet> {
       _targetController.text = widget.goal!.targetAmount.toStringAsFixed(0);
       _targetDate = widget.goal!.targetDate;
     } else {
-      _targetDate = DateTime.now().add(const Duration(days: 90)); // Default 3 months
+      _targetDate = DateTime.now().add(
+        const Duration(days: 90),
+      ); // Default 3 months
     }
   }
 
@@ -307,18 +323,24 @@ class _AddEditGoalSheetState extends State<_AddEditGoalSheet> {
                 labelText: 'Goal Name',
                 hintText: 'e.g. Dream Vacation',
                 prefixIcon: const Icon(Icons.star_rounded),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
               ),
             ),
             const SizedBox(height: 16),
             TextField(
               controller: _targetController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: InputDecoration(
                 labelText: 'Target Amount (${CurrencyHelper.symbol})',
                 hintText: '0',
                 prefixIcon: const Icon(Icons.account_balance_wallet_rounded),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
               ),
             ),
             const SizedBox(height: 16),
@@ -343,7 +365,10 @@ class _AddEditGoalSheetState extends State<_AddEditGoalSheet> {
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.calendar_today_rounded, color: cs.onSurfaceVariant),
+                    Icon(
+                      Icons.calendar_today_rounded,
+                      color: cs.onSurfaceVariant,
+                    ),
                     const SizedBox(width: 16),
                     Expanded(
                       child: Text(
@@ -370,7 +395,10 @@ class _AddEditGoalSheetState extends State<_AddEditGoalSheet> {
                 ),
                 child: Text(
                   widget.goal == null ? 'Create Goal' : 'Save Changes',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),
@@ -394,18 +422,22 @@ class _AddEditGoalSheetState extends State<_AddEditGoalSheet> {
     final provider = Provider.of<SavingsGoalsProvider>(context, listen: false);
 
     if (widget.goal == null) {
-      provider.addGoal(SavingsGoal(
-        goalName: name,
-        targetAmount: target,
-        targetDate: _targetDate!,
-        startDate: DateTime.now(),
-      ));
+      provider.addGoal(
+        SavingsGoal(
+          goalName: name,
+          targetAmount: target,
+          targetDate: _targetDate!,
+          startDate: DateTime.now(),
+        ),
+      );
     } else {
-      provider.updateGoal(widget.goal!.copyWith(
-        goalName: name,
-        targetAmount: target,
-        targetDate: _targetDate!,
-      ));
+      provider.updateGoal(
+        widget.goal!.copyWith(
+          goalName: name,
+          targetAmount: target,
+          targetDate: _targetDate!,
+        ),
+      );
     }
 
     Navigator.pop(context);
@@ -503,7 +535,10 @@ class _GoalDetailSheet extends StatelessWidget {
             const SizedBox(height: 16),
             TextButton(
               onPressed: () {
-                Provider.of<SavingsGoalsProvider>(context, listen: false).deleteGoal(goal.id!);
+                Provider.of<SavingsGoalsProvider>(
+                  context,
+                  listen: false,
+                ).deleteGoal(goal.id!);
                 Navigator.pop(context);
               },
               style: TextButton.styleFrom(foregroundColor: cs.error),
@@ -540,7 +575,10 @@ class _GoalDetailSheet extends StatelessWidget {
             onPressed: () {
               final amount = double.tryParse(controller.text) ?? 0;
               if (amount > 0) {
-                Provider.of<SavingsGoalsProvider>(context, listen: false).addSavings(goal.id!, amount);
+                Provider.of<SavingsGoalsProvider>(
+                  context,
+                  listen: false,
+                ).addSavings(goal.id!, amount);
                 Navigator.pop(context); // close dialog
                 Navigator.pop(context); // close bottom sheet
               }

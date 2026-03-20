@@ -212,7 +212,8 @@ class SpendingStoryService {
     return StoryInsight(
       icon: _categoryIcon(top.key),
       title: 'Top Category',
-      body: '${top.key} took $pct% of your spending at ${_currFmt}${_fmt(top.value)}.',
+      body:
+          '${top.key} took $pct% of your spending at ${_currFmt}${_fmt(top.value)}.',
       type: StoryInsightType.topCategory,
     );
   }
@@ -332,10 +333,12 @@ class SpendingStoryService {
     String body;
     IconData icon;
     if (pct >= 30) {
-      body = 'You saved $pct% of your income (${_currFmt}${_fmt(amount)}). Outstanding!';
+      body =
+          'You saved $pct% of your income (${_currFmt}${_fmt(amount)}). Outstanding!';
       icon = Icons.emoji_events_rounded;
     } else if (pct >= 15) {
-      body = 'You saved $pct% of your income (${_currFmt}${_fmt(amount)}). Good going!';
+      body =
+          'You saved $pct% of your income (${_currFmt}${_fmt(amount)}). Good going!';
       icon = Icons.fitness_center_rounded;
     } else if (pct > 0) {
       body =

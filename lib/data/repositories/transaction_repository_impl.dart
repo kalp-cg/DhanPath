@@ -165,7 +165,7 @@ class TransactionRepositoryImpl implements TransactionRepository {
   Future<Result<int>> insertTransaction(Transaction transaction) async {
     try {
       await _databaseHelper.upsertAccountFromTransaction(transaction);
-      
+
       final db = await _databaseHelper.database;
       final id = await db.insert(
         'transactions',

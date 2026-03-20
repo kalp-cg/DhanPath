@@ -71,6 +71,7 @@ class TransactionProvider extends ChangeNotifier {
   // Getters
   List<Transaction> get transactions =>
       _isSearchActive ? _filteredTransactions : _transactions;
+
   /// Returns ALL transactions regardless of search filter state.
   List<Transaction> get allTransactions => _transactions;
   bool get isLoading => _isLoading;

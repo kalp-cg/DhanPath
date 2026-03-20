@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart' hide Transaction;
 import 'package:path/path.dart';
 import '../models/transaction_model.dart';
@@ -353,7 +355,9 @@ class DatabaseHelper {
       created_at TEXT NOT NULL
     )
     ''');
-    await db.execute('CREATE INDEX idx_recurring_active ON recurring_bills(is_active)');
+    await db.execute(
+      'CREATE INDEX idx_recurring_active ON recurring_bills(is_active)',
+    );
 
     // Assets table
     await db.execute('''
@@ -658,7 +662,7 @@ class DatabaseHelper {
         await db.execute('ALTER TABLE unrecognized_sms ADD COLUMN reason TEXT');
       } catch (e) {
         // Column might already exist if created via v7 block above for fresh installs
-        print('Migration v8 error (ignore if column exists): $e');
+        debugPrint('Migration v8 error (ignore if column exists): $e');
       }
     }
 
@@ -688,7 +692,7 @@ class DatabaseHelper {
         FROM unrecognized_sms_v8
         ''');
       } catch (e) {
-        print('Migration v9 data copy error: $e');
+        debugPrint('Migration v9 data copy error: $e');
       }
 
       await db.execute('DROP TABLE unrecognized_sms_v8');
@@ -699,13 +703,13 @@ class DatabaseHelper {
       try {
         await db.execute('ALTER TABLE transactions ADD COLUMN reference TEXT');
       } catch (e) {
-        print('Column reference may already exist: $e');
+        debugPrint('Column reference may already exist: $e');
       }
 
       try {
         await db.execute('ALTER TABLE transactions ADD COLUMN balance REAL');
       } catch (e) {
-        print('Column balance may already exist: $e');
+        debugPrint('Column balance may already exist: $e');
       }
 
       try {
@@ -713,7 +717,7 @@ class DatabaseHelper {
           'ALTER TABLE transactions ADD COLUMN credit_limit REAL',
         );
       } catch (e) {
-        print('Column credit_limit may already exist: $e');
+        debugPrint('Column credit_limit may already exist: $e');
       }
 
       try {
@@ -721,7 +725,7 @@ class DatabaseHelper {
           'ALTER TABLE transactions ADD COLUMN is_from_card INTEGER DEFAULT 0',
         );
       } catch (e) {
-        print('Column is_from_card may already exist: $e');
+        debugPrint('Column is_from_card may already exist: $e');
       }
 
       try {
@@ -729,7 +733,7 @@ class DatabaseHelper {
           'ALTER TABLE transactions ADD COLUMN currency TEXT DEFAULT \'INR\'',
         );
       } catch (e) {
-        print('Column currency may already exist: $e');
+        debugPrint('Column currency may already exist: $e');
       }
 
       try {
@@ -737,13 +741,13 @@ class DatabaseHelper {
           'ALTER TABLE transactions ADD COLUMN from_account TEXT',
         );
       } catch (e) {
-        print('Column from_account may already exist: $e');
+        debugPrint('Column from_account may already exist: $e');
       }
 
       try {
         await db.execute('ALTER TABLE transactions ADD COLUMN to_account TEXT');
       } catch (e) {
-        print('Column to_account may already exist: $e');
+        debugPrint('Column to_account may already exist: $e');
       }
 
       try {
@@ -751,7 +755,7 @@ class DatabaseHelper {
           'ALTER TABLE transactions ADD COLUMN transaction_hash TEXT',
         );
       } catch (e) {
-        print('Column transaction_hash may already exist: $e');
+        debugPrint('Column transaction_hash may already exist: $e');
       }
     }
 
@@ -814,12 +818,12 @@ class DatabaseHelper {
         ],
       );
 
-      print('🧹 Cleaned up bad IPO mandate data from database');
+      debugPrint('🧹 Cleaned up bad IPO mandate data from database');
     }
 
     if (oldVersion < 14) {
       // Add new feature tables
-      print(
+      debugPrint(
         'Adding new feature tables (bills, EMIs, tags, splits, goals, net worth)...',
       );
 
@@ -908,7 +912,7 @@ class DatabaseHelper {
           'ALTER TABLE transactions ADD COLUMN receipt_path TEXT',
         );
       } catch (e) {
-        print('receipt_path column may already exist: $e');
+        debugPrint('receipt_path column may already exist: $e');
       }
 
       // Split Bills
@@ -1039,13 +1043,13 @@ class DatabaseHelper {
         'created_at': now,
       });
 
-      print('New feature tables added successfully');
+      debugPrint('New feature tables added successfully');
     }
 
     if (oldVersion < 15) {
       // Nuclear fix: drop and recreate unrecognized_sms with correct schema
       // This is safe because unrecognized SMS data is non-critical and regenerated on next scan
-      print('🔧 Recreating unrecognized_sms with correct schema...');
+      debugPrint('🔧 Recreating unrecognized_sms with correct schema...');
       try {
         await db.execute('DROP TABLE IF EXISTS unrecognized_sms');
         await db.execute('''
@@ -1059,15 +1063,15 @@ class DatabaseHelper {
           created_at TEXT NOT NULL DEFAULT ''
         )
         ''');
-        print('unrecognized_sms table recreated successfully');
+        debugPrint('unrecognized_sms table recreated successfully');
       } catch (e) {
-        print('unrecognized_sms recreation error: $e');
+        debugPrint('unrecognized_sms recreation error: $e');
       }
     }
 
     // Version 16: Add Credit Cards, Income, and Receipts tables
     if (oldVersion < 16) {
-      print('🔧 Adding Credit Cards, Income, and Receipts tables...');
+      debugPrint('🔧 Adding Credit Cards, Income, and Receipts tables...');
 
       // Credit Cards table
       await db.execute('''
@@ -1145,12 +1149,14 @@ class DatabaseHelper {
         'CREATE INDEX IF NOT EXISTS idx_receipt_processed ON receipts(is_processed)',
       );
 
-      print('Credit Cards, Income, and Receipts tables added successfully');
+      debugPrint(
+        'Credit Cards, Income, and Receipts tables added successfully',
+      );
     }
 
     // Version 17: Fix unrecognized_sms schema (missing reason/received_at/is_processed columns)
     if (oldVersion < 17) {
-      print('🔧 v17: Fixing unrecognized_sms schema...');
+      debugPrint('🔧 v17: Fixing unrecognized_sms schema...');
       try {
         await db.execute('DROP TABLE IF EXISTS unrecognized_sms');
         await db.execute('''
@@ -1164,15 +1170,15 @@ class DatabaseHelper {
           created_at TEXT NOT NULL DEFAULT ''
         )
         ''');
-        print('unrecognized_sms schema fixed');
+        debugPrint('unrecognized_sms schema fixed');
       } catch (e) {
-        print('v17 migration error: $e');
+        debugPrint('v17 migration error: $e');
       }
     }
 
     // v18: Add performance indexes on transactions
     if (oldVersion < 18) {
-      print('🔧 v18: Adding transaction indexes...');
+      debugPrint('🔧 v18: Adding transaction indexes...');
       try {
         await db.execute(
           'CREATE INDEX IF NOT EXISTS idx_txn_date ON transactions(date)',
@@ -1189,35 +1195,36 @@ class DatabaseHelper {
         await db.execute(
           'CREATE INDEX IF NOT EXISTS idx_txn_hash ON transactions(transaction_hash)',
         );
-        print('Transaction indexes added');
+        debugPrint('Transaction indexes added');
       } catch (e) {
-        print('v18 migration error: $e');
+        debugPrint('v18 migration error: $e');
       }
     }
   }
 
   /// Auto-creates or updates bank account based on parsed transaction SMS data
   Future<void> upsertAccountFromTransaction(Transaction transaction) async {
-    if (transaction.accountNumber == null || transaction.accountNumber!.isEmpty) return;
-    
+    if (transaction.accountNumber == null || transaction.accountNumber!.isEmpty)
+      return;
+
     final db = await instance.database;
     final accountNum = transaction.accountNumber!;
     final bankName = transaction.bankName ?? 'Unknown Bank';
-    
+
     // Check if account exists
     final accounts = await db.query(
       'accounts',
       where: 'account_number = ?',
       whereArgs: [accountNum],
     );
-    
+
     if (accounts.isEmpty) {
       // Auto-create account with null balance so user can enter initial balance later
       await db.insert('accounts', {
         'bank_name': bankName,
         'account_number': accountNum,
         'account_type': transaction.isFromCard ? 'Credit Card' : 'Savings',
-        'current_balance': transaction.balance, 
+        'current_balance': transaction.balance,
         'is_active': 1,
       });
     } else {
@@ -1225,24 +1232,25 @@ class DatabaseHelper {
       final accountMap = accounts.first;
       double? dbBalance = accountMap['current_balance'] as double?;
       double? newBalance;
-      
+
       // If the SMS explicitly contains the balance exactly, sync it
       if (transaction.balance != null) {
         newBalance = transaction.balance;
       } else if (dbBalance != null) {
         // Dynamically adjust balance if it was already initialized
-        if (transaction.type.name == 'expense' || transaction.type.name == 'credit') {
+        if (transaction.type.name == 'expense' ||
+            transaction.type.name == 'credit') {
           newBalance = dbBalance - transaction.amount;
         } else if (transaction.type.name == 'income') {
           newBalance = dbBalance + transaction.amount;
         }
       }
-      
+
       if (newBalance != null && newBalance != dbBalance) {
         await db.update(
-          'accounts', 
-          {'current_balance': newBalance}, 
-          where: 'id = ?', 
+          'accounts',
+          {'current_balance': newBalance},
+          where: 'id = ?',
           whereArgs: [accountMap['id']],
         );
       }
@@ -1371,9 +1379,11 @@ class DatabaseHelper {
       whereArgs: ['ACTIVE'],
       orderBy: 'merchant_name ASC',
     );
-    print('Database query returned ${results.length} active subscriptions');
+    debugPrint(
+      'Database query returned ${results.length} active subscriptions',
+    );
     for (var sub in results) {
-      print(
+      debugPrint(
         '  - ${sub['merchant_name']}: ₹${sub['amount']} (state: ${sub['state']})',
       );
     }
@@ -1732,10 +1742,7 @@ class DatabaseHelper {
 
   Future<List<Map<String, dynamic>>> getAllRecurringBills() async {
     final db = await instance.database;
-    return await db.query(
-      'recurring_bills',
-      orderBy: 'day_of_month ASC',
-    );
+    return await db.query('recurring_bills', orderBy: 'day_of_month ASC');
   }
 
   Future<int> updateRecurringBill(int id, Map<String, dynamic> bill) async {

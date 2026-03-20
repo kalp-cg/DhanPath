@@ -7,7 +7,6 @@ import 'package:provider/provider.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
-
 import 'theme/app_theme.dart';
 import 'providers/transaction_provider.dart';
 import 'providers/theme_provider.dart';
@@ -26,8 +25,6 @@ import 'services/notification_service.dart';
 import 'services/smart_notification_engine.dart';
 import 'services/user_preferences_service.dart';
 import 'widgets/bottom_nav_bar.dart';
-
-
 
 void main() async {
   // Global error handler — catches all uncaught async + sync errors
@@ -62,25 +59,25 @@ void main() async {
       }
 
       // Initialize notification service (non-blocking)
-     try {
-  await NotificationService().initialize();
-  final engine = SmartNotificationEngine();
-  await engine.scheduleRecurringNotifications();
-  engine.runAllChecks(); // fire-and-forget
+      try {
+        await NotificationService().initialize();
+        final engine = SmartNotificationEngine();
+        await engine.scheduleRecurringNotifications();
+        engine.runAllChecks(); // fire-and-forget
 
-  // TEST NOTIFICATION — remove after confirming it works
-  Future.delayed(const Duration(seconds: 3), () {
-    NotificationService().showTransactionNotification(
-      amount: 340,
-      merchant: 'Swiggy',
-      type: 'expense',
-      category: 'Food & Dining',
-      bankName: 'HDFC',
-    );
-  });
-} catch (e) {
-  debugPrint('Notification init error: $e');
-}
+        // TEST NOTIFICATION — remove after confirming it works
+        Future.delayed(const Duration(seconds: 3), () {
+          NotificationService().showTransactionNotification(
+            amount: 340,
+            merchant: 'Swiggy',
+            type: 'expense',
+            category: 'Food & Dining',
+            bankName: 'HDFC',
+          );
+        });
+      } catch (e) {
+        debugPrint('Notification init error: $e');
+      }
 
       // Initialize currency preferences
       try {
@@ -105,8 +102,6 @@ void main() async {
         DeviceOrientation.portraitUp,
         DeviceOrientation.portraitDown,
       ]);
-
-
 
       runApp(
         MultiProvider(

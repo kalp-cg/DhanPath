@@ -266,8 +266,14 @@ abstract class BankParser {
     // e.g. "Rs.34.00 Dr. from A/C" → "Rs.34.00 debited from A/C"
     //       "Cr. to gsrtc111@icici" → "credited to gsrtc111@icici"
     String normalizedMessage = lowerMessage;
-    normalizedMessage = normalizedMessage.replaceAll(RegExp(r'\bdr\.\s'), 'debited ');
-    normalizedMessage = normalizedMessage.replaceAll(RegExp(r'\bcr\.\s'), 'credited ');
+    normalizedMessage = normalizedMessage.replaceAll(
+      RegExp(r'\bdr\.\s'),
+      'debited ',
+    );
+    normalizedMessage = normalizedMessage.replaceAll(
+      RegExp(r'\bcr\.\s'),
+      'credited ',
+    );
 
     // When BOTH "debited" and "credited" appear, use position & context:
     //   "Rs.450 debited A/c...credited to Faisal" → expense (your money left)
@@ -312,7 +318,6 @@ abstract class BankParser {
       return TransactionType.expense;
     }
 
-
     return null;
   }
 
@@ -334,9 +339,15 @@ abstract class BankParser {
         caseSensitive: false,
       ),
       // AT_PATTERN: at [MERCHANT] followed by (on, made, Ref, or end/dot)
-      RegExp(r'at\s+([^\.\n]+?)(?:\s+on|\s+made|\s+Ref|[\.$])', caseSensitive: false),
+      RegExp(
+        r'at\s+([^\.\n]+?)(?:\s+on|\s+made|\s+Ref|[\.$])',
+        caseSensitive: false,
+      ),
       // FOR_PATTERN
-      RegExp(r'for\s+([^\.\n]+?)(?:\s+on|\s+at|\s+Ref|[\.$])', caseSensitive: false),
+      RegExp(
+        r'for\s+([^\.\n]+?)(?:\s+on|\s+at|\s+Ref|[\.$])',
+        caseSensitive: false,
+      ),
     ];
 
     for (final pattern in patterns) {

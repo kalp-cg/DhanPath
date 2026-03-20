@@ -22,7 +22,13 @@ import '../models/transaction_model.dart';
 ///  - Frugality: savings rate
 /// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-enum PersonalityType { guardian, strategist, spontaneous, achiever, socialSpender }
+enum PersonalityType {
+  guardian,
+  strategist,
+  spontaneous,
+  achiever,
+  socialSpender,
+}
 
 class PersonalityTrait {
   final String name;
@@ -78,9 +84,15 @@ class MoneyPersonalityEngine {
       return _insufficientData(now, active.length);
     }
 
-    final expenses = active.where((t) => t.type == TransactionType.expense).toList();
-    final incomes = active.where((t) => t.type == TransactionType.income).toList();
-    final investments = active.where((t) => t.type == TransactionType.investment).toList();
+    final expenses = active
+        .where((t) => t.type == TransactionType.expense)
+        .toList();
+    final incomes = active
+        .where((t) => t.type == TransactionType.income)
+        .toList();
+    final investments = active
+        .where((t) => t.type == TransactionType.investment)
+        .toList();
 
     // ── Calculate raw scores ──
 
@@ -153,15 +165,16 @@ class MoneyPersonalityEngine {
 
   // ── Discipline: How consistent is spending week-to-week? ──
   static int _calcDiscipline(List<Transaction> expenses, DateTime now) {
-    final last60 = expenses.where(
-      (t) => t.date.isAfter(now.subtract(const Duration(days: 60))),
-    ).toList();
+    final last60 = expenses
+        .where((t) => t.date.isAfter(now.subtract(const Duration(days: 60))))
+        .toList();
     if (last60.length < 5) return 50;
 
     // Group by week
     final weeklyTotals = <int, double>{};
     for (final t in last60) {
-      final weekNum = t.date.difference(now.subtract(const Duration(days: 60))).inDays ~/ 7;
+      final weekNum =
+          t.date.difference(now.subtract(const Duration(days: 60))).inDays ~/ 7;
       weeklyTotals[weekNum] = (weeklyTotals[weekNum] ?? 0) + t.amount;
     }
     if (weeklyTotals.length < 3) return 50;
@@ -181,7 +194,9 @@ class MoneyPersonalityEngine {
 
     final socialCats = {'Gift', 'Donation', 'Social', 'Charity'};
     final social = expenses.where(
-      (t) => socialCats.any((c) => t.category.toLowerCase().contains(c.toLowerCase())),
+      (t) => socialCats.any(
+        (c) => t.category.toLowerCase().contains(c.toLowerCase()),
+      ),
     );
     final socialTotal = social.fold(0.0, (s, t) => s + t.amount);
     final totalExpense = expenses.fold(0.0, (s, t) => s + t.amount);
@@ -193,7 +208,8 @@ class MoneyPersonalityEngine {
 
   // ── Risk Tolerance: Investment ratio ──
   static int _calcRiskTolerance(
-    List<Transaction> investments, List<Transaction> incomes,
+    List<Transaction> investments,
+    List<Transaction> incomes,
   ) {
     if (incomes.isEmpty) return 30;
 
@@ -207,9 +223,9 @@ class MoneyPersonalityEngine {
 
   // ── Impulsiveness: Spending variance day-to-day ──
   static int _calcImpulsiveness(List<Transaction> expenses, DateTime now) {
-    final last30 = expenses.where(
-      (t) => t.date.isAfter(now.subtract(const Duration(days: 30))),
-    ).toList();
+    final last30 = expenses
+        .where((t) => t.date.isAfter(now.subtract(const Duration(days: 30))))
+        .toList();
     if (last30.length < 5) return 50;
 
     final dailyTotals = <String, double>{};
@@ -230,14 +246,16 @@ class MoneyPersonalityEngine {
 
   // ── Frugality: Savings rate ──
   static int _calcFrugality(
-    List<Transaction> expenses, List<Transaction> incomes, DateTime now,
+    List<Transaction> expenses,
+    List<Transaction> incomes,
+    DateTime now,
   ) {
-    final last90 = expenses.where(
-      (t) => t.date.isAfter(now.subtract(const Duration(days: 90))),
-    ).toList();
-    final last90Income = incomes.where(
-      (t) => t.date.isAfter(now.subtract(const Duration(days: 90))),
-    ).toList();
+    final last90 = expenses
+        .where((t) => t.date.isAfter(now.subtract(const Duration(days: 90))))
+        .toList();
+    final last90Income = incomes
+        .where((t) => t.date.isAfter(now.subtract(const Duration(days: 90))))
+        .toList();
 
     if (last90Income.isEmpty) return 50;
 
@@ -283,8 +301,10 @@ class MoneyPersonalityEngine {
           'subtitle': 'Cautious & Consistent',
           'description':
               'You\'re a natural protector of your finances. You prefer stability over risk, and your consistent spending patterns show strong financial discipline. You\'re the type who reads the fine print.',
-          'strengths': 'Strong savings habit|Consistent spending patterns|Financial emergency readiness|Low debt risk',
-          'watchOuts': 'May miss growth opportunities|Could be too conservative with investments|Might under-enjoy life experiences',
+          'strengths':
+              'Strong savings habit|Consistent spending patterns|Financial emergency readiness|Low debt risk',
+          'watchOuts':
+              'May miss growth opportunities|Could be too conservative with investments|Might under-enjoy life experiences',
           'mantra': '"Security today builds freedom tomorrow."',
         };
       case PersonalityType.strategist:
@@ -294,8 +314,10 @@ class MoneyPersonalityEngine {
           'subtitle': 'Planned & Balanced',
           'description':
               'You approach money like a chess game — always thinking moves ahead. Your balanced approach to spending and saving puts you in a strong financial position. You make money work for you.',
-          'strengths': 'Balanced spending & saving|Goal-oriented financial decisions|Diversified financial approach|Good risk management',
-          'watchOuts': 'Over-analysis can delay action|May miss spontaneous joys|Could be inflexible when plans change',
+          'strengths':
+              'Balanced spending & saving|Goal-oriented financial decisions|Diversified financial approach|Good risk management',
+          'watchOuts':
+              'Over-analysis can delay action|May miss spontaneous joys|Could be inflexible when plans change',
           'mantra': '"Every rupee has a job. Plan the work, work the plan."',
         };
       case PersonalityType.spontaneous:
@@ -305,8 +327,10 @@ class MoneyPersonalityEngine {
           'subtitle': 'Flexible & Experience-Driven',
           'description':
               'You live in the moment and value experiences over things. Your spending is variable but reflects a rich life. With just a bit more structure, you could have the best of both worlds.',
-          'strengths': 'Rich life experiences|Flexible & adaptable|Open to new opportunities|Values quality of life',
-          'watchOuts': 'Inconsistent savings|Impulse purchases can add up|Emergency fund may be low|Hard to predict monthly expenses',
+          'strengths':
+              'Rich life experiences|Flexible & adaptable|Open to new opportunities|Values quality of life',
+          'watchOuts':
+              'Inconsistent savings|Impulse purchases can add up|Emergency fund may be low|Hard to predict monthly expenses',
           'mantra': '"Live fully today, but save a seat for tomorrow."',
         };
       case PersonalityType.achiever:
@@ -316,8 +340,10 @@ class MoneyPersonalityEngine {
           'subtitle': 'Growth-Oriented & Ambitious',
           'description':
               'You see money as a tool for growth. You\'re willing to invest and take calculated risks. Your focus on building wealth shows in your investment choices and income diversification.',
-          'strengths': 'Growth-oriented mindset|Willing to invest for returns|Income diversification|Long-term wealth building',
-          'watchOuts': 'May take excessive risks|Could neglect short-term enjoyment|Emergency buffer might be thin|Overconfidence in returns',
+          'strengths':
+              'Growth-oriented mindset|Willing to invest for returns|Income diversification|Long-term wealth building',
+          'watchOuts':
+              'May take excessive risks|Could neglect short-term enjoyment|Emergency buffer might be thin|Overconfidence in returns',
           'mantra': '"Invest in yourself — the returns are unlimited."',
         };
       case PersonalityType.socialSpender:
@@ -327,9 +353,12 @@ class MoneyPersonalityEngine {
           'subtitle': 'Generous & Community-Driven',
           'description':
               'You value relationships and experiences with others. Your spending reflects a generous heart — you\'re the first to pick up the tab. Building in a savings buffer would make you unstoppable.',
-          'strengths': 'Strong relationships|Generous nature|Rich social life|Values community',
-          'watchOuts': 'Social pressure can increase spending|May neglect personal savings|Gift/dining budget may be high|Hard to say no to plans',
-          'mantra': '"Generosity starts with being generous to your future self too."',
+          'strengths':
+              'Strong relationships|Generous nature|Rich social life|Values community',
+          'watchOuts':
+              'Social pressure can increase spending|May neglect personal savings|Gift/dining budget may be high|Hard to say no to plans',
+          'mantra':
+              '"Generosity starts with being generous to your future self too."',
         };
     }
   }
@@ -339,24 +368,34 @@ class MoneyPersonalityEngine {
 
     switch (trait) {
       case 'discipline':
-        if (level == 'high') return 'Your spending is remarkably consistent week-to-week. You rarely deviate from your patterns.';
-        if (level == 'moderate') return 'You maintain decent spending consistency with occasional splurges.';
+        if (level == 'high')
+          return 'Your spending is remarkably consistent week-to-week. You rarely deviate from your patterns.';
+        if (level == 'moderate')
+          return 'You maintain decent spending consistency with occasional splurges.';
         return 'Your spending varies significantly — some weeks high, some low.';
       case 'generosity':
-        if (level == 'high') return 'You\'re notably generous — social and gift spending is a meaningful part of your budget.';
-        if (level == 'moderate') return 'You balance personal and social spending well.';
+        if (level == 'high')
+          return 'You\'re notably generous — social and gift spending is a meaningful part of your budget.';
+        if (level == 'moderate')
+          return 'You balance personal and social spending well.';
         return 'You spend conservatively on social occasions and gifts.';
       case 'risk':
-        if (level == 'high') return 'You actively invest a significant portion of your income. Growth-oriented mindset!';
-        if (level == 'moderate') return 'You invest some but keep most money in safe instruments.';
+        if (level == 'high')
+          return 'You actively invest a significant portion of your income. Growth-oriented mindset!';
+        if (level == 'moderate')
+          return 'You invest some but keep most money in safe instruments.';
         return 'You prefer safety over growth — minimal investment activity detected.';
       case 'impulse':
-        if (level == 'high') return 'Your daily spending varies a lot — some big spending days mixed with quiet ones.';
-        if (level == 'moderate') return 'Occasional unplanned purchases, but generally controlled.';
+        if (level == 'high')
+          return 'Your daily spending varies a lot — some big spending days mixed with quiet ones.';
+        if (level == 'moderate')
+          return 'Occasional unplanned purchases, but generally controlled.';
         return 'Very controlled spending — you rarely make impulse purchases.';
       case 'frugality':
-        if (level == 'high') return 'Excellent savings rate! You spend well below your means.';
-        if (level == 'moderate') return 'Decent savings — room to optimize but not in danger zone.';
+        if (level == 'high')
+          return 'Excellent savings rate! You spend well below your means.';
+        if (level == 'moderate')
+          return 'Decent savings — room to optimize but not in danger zone.';
         return 'Spending is close to or exceeding income. Building a buffer would help.';
       default:
         return '';
@@ -365,7 +404,9 @@ class MoneyPersonalityEngine {
 
   static double _coefficientOfVariation(List<double> values, double mean) {
     if (mean == 0 || values.length < 2) return 0;
-    final variance = values.map((v) => (v - mean) * (v - mean)).reduce((a, b) => a + b) / values.length;
+    final variance =
+        values.map((v) => (v - mean) * (v - mean)).reduce((a, b) => a + b) /
+        values.length;
     final stdDev = _sqrt(variance);
     return stdDev / mean;
   }
@@ -399,7 +440,8 @@ class MoneyPersonalityEngine {
       traits: [],
       strengths: ['You\'ve started tracking — that\'s step one!'],
       watchOuts: ['Add more transactions for accurate analysis'],
-      financialMantra: '"The journey of a thousand miles begins with a single step."',
+      financialMantra:
+          '"The journey of a thousand miles begins with a single step."',
       confidenceScore: 0.1,
       analyzedAt: now,
       transactionsAnalyzed: count,

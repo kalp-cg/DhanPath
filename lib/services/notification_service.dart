@@ -2,7 +2,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
-import 'dart:math';
+
 import 'notification_content.dart';
 
 /// -------------------------------------------------------------------
@@ -114,7 +114,7 @@ class NotificationService {
     required String merchant,
     required String type, // "expense" | "income" | "transfer"
     required String category,
-    String? bankName, 
+    String? bankName,
   }) async {
     if (!await _isEnabled('notify_transactions')) return;
     await _ensureInit();
@@ -433,6 +433,7 @@ class NotificationService {
   Future<void> _ensureInit() async {
     if (!_isInitialized) await initialize();
   }
+
   Future<void> showPushNotification(String title, String body) async {
     await _ensureInit();
     await _notifications.show(
@@ -467,7 +468,9 @@ class NotificationService {
     await _ensureInit();
 
     // Schedule 3 days from now
-    final scheduledDate = tz.TZDateTime.now(tz.local).add(const Duration(days: 3));
+    final scheduledDate = tz.TZDateTime.now(
+      tz.local,
+    ).add(const Duration(days: 3));
     final content = NotificationContent.getInactivityNudge();
 
     await _notifications.zonedSchedule(

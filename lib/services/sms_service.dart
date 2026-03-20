@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/widgets.dart';
@@ -19,7 +21,7 @@ void backgroundMessageHandler(SmsMessage message) async {
   // MUST initialize when running in a background isolate!
   WidgetsFlutterBinding.ensureInitialized();
   DartPluginRegistrant.ensureInitialized();
-  
+
   // MUST initialize notifications for background isolates!
   await NotificationService().initialize();
 
@@ -42,18 +44,19 @@ void backgroundMessageHandler(SmsMessage message) async {
       final from = receivedDate
           .subtract(const Duration(minutes: 2))
           .toIso8601String();
-      final to = receivedDate
-          .add(const Duration(minutes: 2))
-          .toIso8601String();
+      final to = receivedDate.add(const Duration(minutes: 2)).toIso8601String();
       final typeStr = transaction.type.name;
       final existing = await db.query(
         'transactions',
-        where: 'amount = ? AND type = ? AND date BETWEEN ? AND ? AND is_deleted = 0',
+        where:
+            'amount = ? AND type = ? AND date BETWEEN ? AND ? AND is_deleted = 0',
         whereArgs: [transaction.amount, typeStr, from, to],
         limit: 1,
       );
       if (existing.isNotEmpty) {
-        print('⏭️ Skipped duplicate transaction: ${transaction.merchantName} Rs.${transaction.amount}');
+        debugPrint(
+          '⏭️ Skipped duplicate transaction: ${transaction.merchantName} Rs.${transaction.amount}',
+        );
         return;
       }
 
@@ -80,7 +83,7 @@ void backgroundMessageHandler(SmsMessage message) async {
 
           // Check if already completed
           if (currentPaidMonths >= tenureMonths) {
-            print('EMI already completed: ${matchingEmi['lender_name']}');
+            debugPrint('EMI already completed: ${matchingEmi['lender_name']}');
           } else {
             final newPaidMonths = currentPaidMonths + 1;
             final isCompleted = newPaidMonths >= tenureMonths;
@@ -103,7 +106,7 @@ void backgroundMessageHandler(SmsMessage message) async {
               where: 'id = ?',
               whereArgs: [matchingEmi['id']],
             );
-            print(
+            debugPrint(
               isCompleted
                   ? 'EMI COMPLETED: ${matchingEmi['lender_name']} - All ${tenureMonths} months paid!'
                   : 'EMI updated: ${matchingEmi['lender_name']} - Month ${newPaidMonths}/${tenureMonths}',
@@ -138,7 +141,7 @@ void backgroundMessageHandler(SmsMessage message) async {
           'created_at': now,
         });
 
-        print(
+        debugPrint(
           'Split Bill created: ${splitBill.billName} with ${splitBill.personName}',
         );
       }
@@ -167,7 +170,7 @@ void backgroundMessageHandler(SmsMessage message) async {
           'tag_id': tags.first['id'],
           'created_at': DateTime.now().toIso8601String(),
         }, conflictAlgorithm: ConflictAlgorithm.ignore);
-        print('Transaction auto-tagged: $tagName');
+        debugPrint('Transaction auto-tagged: $tagName');
       }
 
       // 4. Check if it's a Bill SMS - auto-create bill reminder
@@ -190,7 +193,7 @@ void backgroundMessageHandler(SmsMessage message) async {
           'updated_at': now.toIso8601String(),
         }, conflictAlgorithm: ConflictAlgorithm.replace);
 
-        print('Bill Reminder auto-created: ${billDetected.billName}');
+        debugPrint('Bill Reminder auto-created: ${billDetected.billName}');
       }
 
       // 5. Update Net Worth if it's a major transaction (asset/liability change)
@@ -217,10 +220,10 @@ void backgroundMessageHandler(SmsMessage message) async {
           'net_worth': totalAssets - totalLiabilities,
           'created_at': DateTime.now().toIso8601String(),
         }, conflictAlgorithm: ConflictAlgorithm.replace);
-        print('Net Worth snapshot created');
+        debugPrint('Net Worth snapshot created');
       }
 
-      print(
+      debugPrint(
         'Auto-detection complete for transaction: ${transaction.merchantName}',
       );
 
@@ -234,7 +237,7 @@ void backgroundMessageHandler(SmsMessage message) async {
           bankName: transaction.bankName,
         );
       } catch (e) {
-        print('Notification error: $e');
+        debugPrint('Notification error: $e');
       }
 
       // Notify UI if we are in main isolate
@@ -256,14 +259,17 @@ void backgroundMessageHandler(SmsMessage message) async {
 }
 
 class SmsService {
-  static final StreamController<void> _transactionUpdateController = StreamController<void>.broadcast();
-  static Stream<void> get onTransactionUpdated => _transactionUpdateController.stream;
+  static final StreamController<void> _transactionUpdateController =
+      StreamController<void>.broadcast();
+  static Stream<void> get onTransactionUpdated =>
+      _transactionUpdateController.stream;
 
   static void notifyTransactionUpdated() {
     if (!_transactionUpdateController.isClosed) {
       _transactionUpdateController.add(null);
     }
   }
+
   // ... existing code ...
   final Telephony telephony = Telephony.instance;
 
@@ -359,12 +365,12 @@ class SmsService {
 
           // Step 2: DB check for cross-batch / cross-scan duplicates.
           // This works because each insert is now committed immediately (no batch).
-          final from = DateTime.fromMillisecondsSinceEpoch(tsMs)
-              .subtract(const Duration(minutes: 2))
-              .toIso8601String();
-          final to = DateTime.fromMillisecondsSinceEpoch(tsMs)
-              .add(const Duration(minutes: 2))
-              .toIso8601String();
+          final from = DateTime.fromMillisecondsSinceEpoch(
+            tsMs,
+          ).subtract(const Duration(minutes: 2)).toIso8601String();
+          final to = DateTime.fromMillisecondsSinceEpoch(
+            tsMs,
+          ).add(const Duration(minutes: 2)).toIso8601String();
           final existing = await db.query(
             'transactions',
             where:
@@ -406,10 +412,7 @@ class SmsService {
       await prefs.setInt('last_sms_scan_timestamp', newestTimestamp);
     }
 
-    return ScanResult(
-      totalSmsRead: messages.length,
-      transactionsFound: count,
-    );
+    return ScanResult(totalSmsRead: messages.length, transactionsFound: count);
   }
 }
 

@@ -26,7 +26,9 @@ class MoneyPersonalityScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('Money Personality')),
       body: Consumer<TransactionProvider>(
         builder: (context, provider, _) {
-          final personality = MoneyPersonalityEngine.analyze(provider.allTransactions);
+          final personality = MoneyPersonalityEngine.analyze(
+            provider.allTransactions,
+          );
 
           return ListView(
             padding: const EdgeInsets.only(bottom: 40),
@@ -44,7 +46,10 @@ class MoneyPersonalityScreen extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppTheme.radiusLg),
                   boxShadow: [
                     BoxShadow(
-                      color: _personalityGradient(personality.type, isDark).first.withOpacity(0.3),
+                      color: _personalityGradient(
+                        personality.type,
+                        isDark,
+                      ).first.withOpacity(0.3),
                       blurRadius: 20,
                       offset: const Offset(0, 8),
                     ),
@@ -52,11 +57,7 @@ class MoneyPersonalityScreen extends StatelessWidget {
                 ),
                 child: Column(
                   children: [
-                    Icon(
-                      personality.icon,
-                      size: 64,
-                      color: Colors.white,
-                    ),
+                    Icon(personality.icon, size: 64, color: Colors.white),
                     const SizedBox(height: 12),
                     Text(
                       personality.title,
@@ -74,7 +75,10 @@ class MoneyPersonalityScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 16),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.15),
                         borderRadius: BorderRadius.circular(20),
@@ -115,10 +119,15 @@ class MoneyPersonalityScreen extends StatelessWidget {
               if (personality.traits.isNotEmpty) ...[
                 SectionHeader(title: 'Your Traits'),
                 DhanPathCard(
-                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
                   padding: const EdgeInsets.all(16),
                   child: Column(
-                    children: personality.traits.map((trait) => _TraitBar(trait: trait)).toList(),
+                    children: personality.traits
+                        .map((trait) => _TraitBar(trait: trait))
+                        .toList(),
                   ),
                 ),
               ],
@@ -135,7 +144,11 @@ class MoneyPersonalityScreen extends StatelessWidget {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(Icons.check_circle_rounded, size: 16, color: AppTheme.budgetSafe),
+                          Icon(
+                            Icons.check_circle_rounded,
+                            size: 16,
+                            color: AppTheme.budgetSafe,
+                          ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
@@ -162,7 +175,11 @@ class MoneyPersonalityScreen extends StatelessWidget {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(Icons.visibility_rounded, size: 16, color: AppTheme.budgetWarning),
+                          Icon(
+                            Icons.visibility_rounded,
+                            size: 16,
+                            color: AppTheme.budgetWarning,
+                          ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
@@ -179,7 +196,10 @@ class MoneyPersonalityScreen extends StatelessWidget {
 
               // ── Mantra ──
               Container(
-                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                margin: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
                   color: cs.primary.withOpacity(0.08),
@@ -188,7 +208,11 @@ class MoneyPersonalityScreen extends StatelessWidget {
                 ),
                 child: Column(
                   children: [
-                    Icon(Icons.self_improvement_rounded, size: 32, color: cs.primary),
+                    Icon(
+                      Icons.self_improvement_rounded,
+                      size: 32,
+                      color: cs.primary,
+                    ),
                     const SizedBox(height: 8),
                     Text(
                       'Your Financial Mantra',
@@ -253,7 +277,11 @@ class _TraitBar extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(trait.icon, size: 16, color: Theme.of(context).colorScheme.primary),
+              Icon(
+                trait.icon,
+                size: 16,
+                color: Theme.of(context).colorScheme.primary,
+              ),
               const SizedBox(width: 6),
               Text(
                 trait.name,

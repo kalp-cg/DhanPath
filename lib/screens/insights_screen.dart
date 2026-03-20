@@ -37,7 +37,6 @@ class _InsightsScreenState extends State<InsightsScreen>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final cs = theme.colorScheme;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -65,11 +64,7 @@ class _InsightsScreenState extends State<InsightsScreen>
       ),
       body: TabBarView(
         controller: _tabController,
-        children: const [
-          _TipsTab(),
-          _BreakdownTab(),
-          _TrendsTab(),
-        ],
+        children: const [_TipsTab(), _BreakdownTab(), _TrendsTab()],
       ),
     );
   }
@@ -115,15 +110,13 @@ class _TipsTab extends StatelessWidget {
 
     return Consumer<TransactionProvider>(
       builder: (context, provider, _) {
-        final insights =
-            SmartInsightsEngine.analyze(provider.allTransactions);
+        final insights = SmartInsightsEngine.analyze(provider.allTransactions);
 
         if (insights.isEmpty) {
           return const EmptyStateWidget(
             icon: Icons.lightbulb_outlined,
             title: 'No Tips Yet',
-            subtitle:
-                'Keep tracking your spending and tips will appear here.',
+            subtitle: 'Keep tracking your spending and tips will appear here.',
           );
         }
 
@@ -140,9 +133,7 @@ class _TipsTab extends StatelessWidget {
               decoration: BoxDecoration(
                 color: isDark ? cs.surface : Colors.white,
                 borderRadius: BorderRadius.circular(16),
-                border: Border(
-                  left: BorderSide(color: color, width: 4),
-                ),
+                border: Border(left: BorderSide(color: color, width: 4)),
                 boxShadow: isDark
                     ? null
                     : [
@@ -219,14 +210,14 @@ class _BreakdownTabState extends State<_BreakdownTab> {
     switch (_selectedPeriod) {
       case _TimePeriod.thisMonth:
         return transactions
-            .where(
-                (t) => t.date.year == now.year && t.date.month == now.month)
+            .where((t) => t.date.year == now.year && t.date.month == now.month)
             .toList();
       case _TimePeriod.lastMonth:
         final last = DateTime(now.year, now.month - 1);
         return transactions
-            .where((t) =>
-                t.date.year == last.year && t.date.month == last.month)
+            .where(
+              (t) => t.date.year == last.year && t.date.month == last.month,
+            )
             .toList();
       case _TimePeriod.allTime:
         return transactions;
@@ -245,12 +236,13 @@ class _BreakdownTabState extends State<_BreakdownTab> {
     }
 
     return totals.entries
-        .map((e) => CategorySpending(
-              category: e.key,
-              amount: e.value,
-              percentage:
-                  totalSpending > 0 ? (e.value / totalSpending * 100) : 0,
-            ))
+        .map(
+          (e) => CategorySpending(
+            category: e.key,
+            amount: e.value,
+            percentage: totalSpending > 0 ? (e.value / totalSpending * 100) : 0,
+          ),
+        )
         .toList()
       ..sort((a, b) => b.amount.compareTo(a.amount));
   }
@@ -345,8 +337,7 @@ class _BreakdownTabState extends State<_BreakdownTab> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Total spent',
-                            style: theme.textTheme.labelMedium),
+                        Text('Total spent', style: theme.textTheme.labelMedium),
                         const SizedBox(height: 4),
                         Text(
                           _formatAmount(totalSpent),
@@ -361,8 +352,10 @@ class _BreakdownTabState extends State<_BreakdownTab> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Text('$txCount transactions',
-                            style: theme.textTheme.labelSmall),
+                        Text(
+                          '$txCount transactions',
+                          style: theme.textTheme.labelSmall,
+                        ),
                         const SizedBox(height: 4),
                         Text(
                           '${categories.length} categories',
@@ -378,8 +371,9 @@ class _BreakdownTabState extends State<_BreakdownTab> {
               // Category breakdown
               Text(
                 'Where your money went',
-                style: theme.textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w600),
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               const SizedBox(height: 12),
               if (categories.isEmpty)
@@ -394,8 +388,9 @@ class _BreakdownTabState extends State<_BreakdownTab> {
               // Top merchants
               Text(
                 'Where you spend most',
-                style: theme.textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w600),
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               const SizedBox(height: 12),
               if (merchants.isEmpty)
@@ -434,8 +429,7 @@ class _BreakdownTabState extends State<_BreakdownTab> {
     );
   }
 
-  Widget _buildCategoryRow(
-      CategorySpending cat, IconData icon, bool isDark) {
+  Widget _buildCategoryRow(CategorySpending cat, IconData icon, bool isDark) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
 
@@ -450,8 +444,7 @@ class _BreakdownTabState extends State<_BreakdownTab> {
               color: cs.primaryContainer.withOpacity(isDark ? 0.3 : 0.5),
               borderRadius: BorderRadius.circular(10),
             ),
-            child:
-                Icon(icon, size: 18, color: cs.onPrimaryContainer),
+            child: Icon(icon, size: 18, color: cs.onPrimaryContainer),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -461,13 +454,17 @@ class _BreakdownTabState extends State<_BreakdownTab> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(cat.category,
-                        style: theme.textTheme.bodyMedium
-                            ?.copyWith(fontWeight: FontWeight.w500)),
+                    Text(
+                      cat.category,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
                     Text(
                       _formatAmount(cat.amount),
-                      style: theme.textTheme.bodyMedium
-                          ?.copyWith(fontWeight: FontWeight.w600),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ],
                 ),
@@ -479,8 +476,7 @@ class _BreakdownTabState extends State<_BreakdownTab> {
                     backgroundColor: isDark
                         ? Colors.white.withOpacity(0.06)
                         : const Color(0xFFF0F0F0),
-                    valueColor:
-                        AlwaysStoppedAnimation<Color>(cs.primary),
+                    valueColor: AlwaysStoppedAnimation<Color>(cs.primary),
                     minHeight: 5,
                   ),
                 ),
@@ -501,8 +497,7 @@ class _BreakdownTabState extends State<_BreakdownTab> {
     );
   }
 
-  Widget _buildMerchantRow(
-      String name, double amount, int count, bool isDark) {
+  Widget _buildMerchantRow(String name, double amount, int count, bool isDark) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
 
@@ -533,11 +528,14 @@ class _BreakdownTabState extends State<_BreakdownTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(name,
-                    style: theme.textTheme.bodyMedium
-                        ?.copyWith(fontWeight: FontWeight.w500),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
+                Text(
+                  name,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 Text(
                   '$count transaction${count > 1 ? 's' : ''}',
                   style: theme.textTheme.bodySmall,
@@ -547,8 +545,9 @@ class _BreakdownTabState extends State<_BreakdownTab> {
           ),
           Text(
             _formatAmount(amount),
-            style: theme.textTheme.bodyMedium
-                ?.copyWith(fontWeight: FontWeight.w700),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ],
       ),
@@ -559,8 +558,8 @@ class _BreakdownTabState extends State<_BreakdownTab> {
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Center(
-          child: Text(text,
-              style: Theme.of(context).textTheme.bodyMedium)),
+        child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
+      ),
     );
   }
 }
@@ -587,30 +586,35 @@ class _TrendsTab extends StatelessWidget {
           final day = DateTime(now.year, now.month, now.day - (6 - i));
           final nextDay = day.add(const Duration(days: 1));
           return transactions
-              .where((t) =>
-                  t.type == TransactionType.expense &&
-                  !t.date.isBefore(day) &&
-                  t.date.isBefore(nextDay))
+              .where(
+                (t) =>
+                    t.type == TransactionType.expense &&
+                    !t.date.isBefore(day) &&
+                    t.date.isBefore(nextDay),
+              )
               .fold(0.0, (sum, t) => sum + t.amount);
         });
 
-        final maxSpending = weeklySpending.reduce(
-            (a, b) => a > b ? a : b);
+        final maxSpending = weeklySpending.reduce((a, b) => a > b ? a : b);
 
         // Monthly comparison
         final thisMonthSpent = transactions
-            .where((t) =>
-                t.type == TransactionType.expense &&
-                t.date.year == now.year &&
-                t.date.month == now.month)
+            .where(
+              (t) =>
+                  t.type == TransactionType.expense &&
+                  t.date.year == now.year &&
+                  t.date.month == now.month,
+            )
             .fold(0.0, (sum, t) => sum + t.amount);
 
         final lastMonthDate = DateTime(now.year, now.month - 1);
         final lastMonthSpent = transactions
-            .where((t) =>
-                t.type == TransactionType.expense &&
-                t.date.year == lastMonthDate.year &&
-                t.date.month == lastMonthDate.month)
+            .where(
+              (t) =>
+                  t.type == TransactionType.expense &&
+                  t.date.year == lastMonthDate.year &&
+                  t.date.month == lastMonthDate.month,
+            )
             .fold(0.0, (sum, t) => sum + t.amount);
 
         final changePercent = lastMonthSpent > 0
@@ -639,9 +643,12 @@ class _TrendsTab extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Month-over-Month',
-                        style: theme.textTheme.titleSmall
-                            ?.copyWith(fontWeight: FontWeight.w600)),
+                    Text(
+                      'Month-over-Month',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                     const SizedBox(height: 12),
                     Row(
                       children: [
@@ -667,7 +674,9 @@ class _TrendsTab extends StatelessWidget {
                     const SizedBox(height: 12),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 6),
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: changePercent <= 0
                             ? cs.primary.withOpacity(0.1)
@@ -691,20 +700,27 @@ class _TrendsTab extends StatelessWidget {
               const SizedBox(height: 24),
 
               // Weekly spending bar chart
-              Text('Last 7 Days',
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w600)),
+              Text(
+                'Last 7 Days',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
               const SizedBox(height: 16),
               SizedBox(
                 height: 180,
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: List.generate(7, (i) {
-                    final day =
-                        DateTime(now.year, now.month, now.day - (6 - i));
+                    final day = DateTime(
+                      now.year,
+                      now.month,
+                      now.day - (6 - i),
+                    );
                     final amount = weeklySpending[i];
-                    final fraction =
-                        maxSpending > 0 ? amount / maxSpending : 0.0;
+                    final fraction = maxSpending > 0
+                        ? amount / maxSpending
+                        : 0.0;
                     final isToday = i == 6;
 
                     return Expanded(
@@ -731,7 +747,8 @@ class _TrendsTab extends StatelessWidget {
                                 color: isToday
                                     ? cs.primary
                                     : cs.primary.withOpacity(
-                                        isDark ? 0.3 : 0.2),
+                                        isDark ? 0.3 : 0.2,
+                                      ),
                                 borderRadius: BorderRadius.circular(4),
                               ),
                             ),
@@ -762,8 +779,7 @@ class _TrendsTab extends StatelessWidget {
     );
   }
 
-  Widget _monthBox(
-      String label, String amount, bool isDark, ColorScheme cs) {
+  Widget _monthBox(String label, String amount, bool isDark, ColorScheme cs) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -775,14 +791,19 @@ class _TrendsTab extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label,
-              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+          Text(
+            label,
+            style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+          ),
           const SizedBox(height: 4),
-          Text(amount,
-              style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: cs.onSurface)),
+          Text(
+            amount,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: cs.onSurface,
+            ),
+          ),
         ],
       ),
     );

@@ -44,13 +44,10 @@ class SavingsGoalsProvider extends ChangeNotifier {
   Future<void> updateGoal(SavingsGoal goal) async {
     if (goal.id == null) return;
     try {
-      await DatabaseHelper.instance.updateSavingsGoal(
-        goal.id!,
-        {
-          ...goal.toMap(),
-          'updated_at': DateTime.now().toIso8601String(),
-        },
-      );
+      await DatabaseHelper.instance.updateSavingsGoal(goal.id!, {
+        ...goal.toMap(),
+        'updated_at': DateTime.now().toIso8601String(),
+      });
       final index = _goals.indexWhere((g) => g.id == goal.id);
       if (index != -1) {
         _goals[index] = goal;
@@ -69,17 +66,19 @@ class SavingsGoalsProvider extends ChangeNotifier {
 
     final goal = _goals[index];
     final newAmount = goal.currentAmount + amount;
-    
+
     // Check if goal completed
-    final newStatus = newAmount >= goal.targetAmount ? 'completed' : goal.status;
+    final newStatus = newAmount >= goal.targetAmount
+        ? 'completed'
+        : goal.status;
 
     final updatedGoal = goal.copyWith(
       currentAmount: newAmount,
       status: newStatus,
     );
-    
+
     await updateGoal(updatedGoal);
-    
+
     // If completed, we might want to refresh to remove it from "active" list
     // depending on the app's requirement. For now, if "completed", it will
     // disappear on next load since `getAllSavingsGoals` only queries 'active'.
@@ -99,7 +98,7 @@ class SavingsGoalsProvider extends ChangeNotifier {
       rethrow;
     }
   }
-  
+
   void _sortGoals() {
     _goals.sort((a, b) => a.targetDate.compareTo(b.targetDate));
   }

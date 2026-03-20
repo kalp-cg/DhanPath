@@ -232,7 +232,13 @@ class _QuickExpenseScreenState extends State<QuickExpenseScreen> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(catIcon, size: 18, color: isSelected ? cs.primary : cs.onSurface.withOpacity(0.6)),
+                          Icon(
+                            catIcon,
+                            size: 18,
+                            color: isSelected
+                                ? cs.primary
+                                : cs.onSurface.withOpacity(0.6),
+                          ),
                           const SizedBox(width: 6),
                           Text(
                             cat,

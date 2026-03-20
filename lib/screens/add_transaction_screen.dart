@@ -93,21 +93,20 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       category: _selectedCategory,
       type: _selectedType,
       date: dateTime,
-      description:
-          _noteController.text.isEmpty ? null : _noteController.text,
+      description: _noteController.text.isEmpty ? null : _noteController.text,
       smsBody: uniqueSmsBody,
     );
 
     final id = await DatabaseHelper.instance.create(transaction);
 
     if (mounted) {
-      final provider =
-          Provider.of<TransactionProvider>(context, listen: false);
+      final provider = Provider.of<TransactionProvider>(context, listen: false);
       provider.loadTransactions();
       Navigator.pop(context);
 
-      final typeLabel =
-          _selectedType == TransactionType.income ? 'Income' : 'Expense';
+      final typeLabel = _selectedType == TransactionType.income
+          ? 'Income'
+          : 'Expense';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('$typeLabel saved'),
@@ -182,9 +181,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               const SizedBox(height: 16),
               Text(
                 'All Categories',
-                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                style: Theme.of(
+                  ctx,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 12),
               Expanded(
@@ -220,7 +219,13 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(icon, size: 24, color: isSelected ? cs.primary : cs.onSurface.withOpacity(0.7)),
+                            Icon(
+                              icon,
+                              size: 24,
+                              color: isSelected
+                                  ? cs.primary
+                                  : cs.onSurface.withOpacity(0.7),
+                            ),
                             const SizedBox(height: 6),
                             Text(
                               cat,
@@ -295,8 +300,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                   setState(() => _selectedType = set.first);
                 },
                 style: SegmentedButton.styleFrom(
-                  selectedBackgroundColor:
-                      typeColor.withOpacity(isDark ? 0.2 : 0.12),
+                  selectedBackgroundColor: typeColor.withOpacity(
+                    isDark ? 0.2 : 0.12,
+                  ),
                   selectedForegroundColor: typeColor,
                 ),
               ),
@@ -379,14 +385,14 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                     labelStyle: TextStyle(
                       fontSize: 12,
                       color: isSelected ? cs.primary : cs.onSurfaceVariant,
-                      fontWeight:
-                          isSelected ? FontWeight.w600 : FontWeight.w400,
+                      fontWeight: isSelected
+                          ? FontWeight.w600
+                          : FontWeight.w400,
                     ),
                     side: isSelected
                         ? BorderSide(color: cs.primary.withOpacity(0.5))
                         : BorderSide(color: cs.outlineVariant),
-                    onSelected: (_) =>
-                        setState(() => _selectedCategory = cat),
+                    onSelected: (_) => setState(() => _selectedCategory = cat),
                   );
                 },
               ),
@@ -509,9 +515,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 ? Colors.white.withOpacity(0.04)
                 : cs.surfaceContainerHighest.withOpacity(0.4),
             borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-            border: Border.all(
-              color: cs.outlineVariant.withOpacity(0.5),
-            ),
+            border: Border.all(color: cs.outlineVariant.withOpacity(0.5)),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,

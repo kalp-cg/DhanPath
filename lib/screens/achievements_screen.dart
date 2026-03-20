@@ -53,11 +53,7 @@ class AchievementsScreen extends StatelessWidget {
                 ),
                 child: Column(
                   children: [
-                    Icon(
-                      stats.level.icon,
-                      size: 48,
-                      color: Colors.white,
-                    ),
+                    Icon(stats.level.icon, size: 48, color: Colors.white),
                     const SizedBox(height: 8),
                     Text(
                       'Level ${stats.level.level}',
@@ -101,7 +97,9 @@ class AchievementsScreen extends StatelessWidget {
                             value: stats.level.progress,
                             minHeight: 10,
                             backgroundColor: Colors.white.withOpacity(0.2),
-                            valueColor: const AlwaysStoppedAnimation(Colors.white),
+                            valueColor: const AlwaysStoppedAnimation(
+                              Colors.white,
+                            ),
                           ),
                         ),
                       ],
@@ -115,11 +113,23 @@ class AchievementsScreen extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
                   children: [
-                    _QuickStat(icon: Icons.local_fire_department_rounded, label: 'Streak', value: '${stats.currentStreak} days'),
+                    _QuickStat(
+                      icon: Icons.local_fire_department_rounded,
+                      label: 'Streak',
+                      value: '${stats.currentStreak} days',
+                    ),
                     const SizedBox(width: 8),
-                    _QuickStat(icon: Icons.emoji_events_rounded, label: 'Best', value: '${stats.longestStreak} days'),
+                    _QuickStat(
+                      icon: Icons.emoji_events_rounded,
+                      label: 'Best',
+                      value: '${stats.longestStreak} days',
+                    ),
                     const SizedBox(width: 8),
-                    _QuickStat(icon: Icons.beach_access_rounded, label: 'No-Spend', value: '${stats.noSpendDays} days'),
+                    _QuickStat(
+                      icon: Icons.beach_access_rounded,
+                      label: 'No-Spend',
+                      value: '${stats.noSpendDays} days',
+                    ),
                     const SizedBox(width: 8),
                     _QuickStat(
                       icon: Icons.military_tech_rounded,
@@ -141,7 +151,11 @@ class AchievementsScreen extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.track_changes_rounded, size: 20, color: cs.primary),
+                    Icon(
+                      Icons.track_changes_rounded,
+                      size: 20,
+                      color: cs.primary,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -154,7 +168,10 @@ class AchievementsScreen extends StatelessWidget {
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                          Text(stats.nextMilestone, style: theme.textTheme.bodySmall),
+                          Text(
+                            stats.nextMilestone,
+                            style: theme.textTheme.bodySmall,
+                          ),
                         ],
                       ),
                     ),
@@ -169,7 +186,9 @@ class AchievementsScreen extends StatelessWidget {
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Row(
-                    children: stats.recentUnlocks.map((b) => _RecentBadge(badge: b)).toList(),
+                    children: stats.recentUnlocks
+                        .map((b) => _RecentBadge(badge: b))
+                        .toList(),
                   ),
                 ),
               ],
@@ -247,7 +266,9 @@ class _QuickStat extends StatelessWidget {
           color: theme.cardTheme.color ?? cs.surface,
           borderRadius: BorderRadius.circular(AppTheme.radiusMd),
           border: Border.all(
-            color: isDark ? Colors.white.withOpacity(0.08) : const Color(0xFFE0E0E0),
+            color: isDark
+                ? Colors.white.withOpacity(0.08)
+                : const Color(0xFFE0E0E0),
           ),
         ),
         child: Column(
@@ -261,7 +282,10 @@ class _QuickStat extends StatelessWidget {
               ),
               textAlign: TextAlign.center,
             ),
-            Text(label, style: theme.textTheme.labelSmall?.copyWith(fontSize: 9)),
+            Text(
+              label,
+              style: theme.textTheme.labelSmall?.copyWith(fontSize: 9),
+            ),
           ],
         ),
       ),
@@ -335,13 +359,17 @@ class _BadgeCard extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: badge.isUnlocked
-                ? (isDark ? cs.primary.withOpacity(0.08) : cs.primaryContainer.withOpacity(0.3))
+                ? (isDark
+                      ? cs.primary.withOpacity(0.08)
+                      : cs.primaryContainer.withOpacity(0.3))
                 : (isDark ? const Color(0xFF1A1A1A) : const Color(0xFFF5F5F5)),
             borderRadius: BorderRadius.circular(AppTheme.radiusMd),
             border: Border.all(
               color: badge.isUnlocked
                   ? cs.primary.withOpacity(0.3)
-                  : (isDark ? Colors.white.withOpacity(0.05) : const Color(0xFFE0E0E0)),
+                  : (isDark
+                        ? Colors.white.withOpacity(0.05)
+                        : const Color(0xFFE0E0E0)),
             ),
           ),
           child: Column(
@@ -370,7 +398,9 @@ class _BadgeCard extends StatelessWidget {
                     value: badge.progress,
                     minHeight: 4,
                     backgroundColor: cs.surfaceContainerHighest,
-                    valueColor: AlwaysStoppedAnimation(cs.primary.withOpacity(0.5)),
+                    valueColor: AlwaysStoppedAnimation(
+                      cs.primary.withOpacity(0.5),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -380,8 +410,7 @@ class _BadgeCard extends StatelessWidget {
                     style: theme.textTheme.labelSmall?.copyWith(fontSize: 8),
                   ),
               ],
-              if (badge.isUnlocked)
-                _RarityDot(rarity: badge.rarity),
+              if (badge.isUnlocked) _RarityDot(rarity: badge.rarity),
             ],
           ),
         ),
@@ -434,7 +463,11 @@ class _BadgeCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.check_circle_rounded, size: 16, color: AppTheme.budgetSafe),
+                  Icon(
+                    Icons.check_circle_rounded,
+                    size: 16,
+                    color: AppTheme.budgetSafe,
+                  ),
                   const SizedBox(width: 4),
                   Text(
                     'Unlocked!',
@@ -474,9 +507,7 @@ class _RarityDot extends StatelessWidget {
       decoration: BoxDecoration(
         color: color,
         shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(color: color.withOpacity(0.5), blurRadius: 4),
-        ],
+        boxShadow: [BoxShadow(color: color.withOpacity(0.5), blurRadius: 4)],
       ),
     );
   }

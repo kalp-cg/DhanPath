@@ -52,8 +52,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Provider.of<TransactionProvider>(context, listen: false)
-          .loadTransactions();
+      Provider.of<TransactionProvider>(
+        context,
+        listen: false,
+      ).loadTransactions();
       _ringAnimController.forward();
     });
   }
@@ -112,8 +114,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
       final result = await _smsService.scanInbox();
       if (mounted) {
-        Provider.of<TransactionProvider>(context, listen: false)
-            .loadTransactions();
+        Provider.of<TransactionProvider>(
+          context,
+          listen: false,
+        ).loadTransactions();
         final msg = result.transactionsFound > 0
             ? 'Found ${result.transactionsFound} transactions'
             : 'Scanned ${result.totalSmsRead} SMS — no new transactions';
@@ -123,8 +127,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Error: ${e.toString()}')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error: ${e.toString()}')));
       }
     } finally {
       if (mounted) setState(() => _isSyncing = false);
@@ -160,8 +165,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         if (!hasPermission) return;
         final result = await _smsService.scanInbox(resetScan: true);
         if (mounted) {
-          Provider.of<TransactionProvider>(context, listen: false)
-              .loadTransactions();
+          Provider.of<TransactionProvider>(
+            context,
+            listen: false,
+          ).loadTransactions();
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
@@ -173,8 +180,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         }
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text('Error: ${e.toString()}')));
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('Error: ${e.toString()}')));
         }
       } finally {
         if (mounted) setState(() => _isSyncing = false);
@@ -450,7 +458,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         onLongPress: () {
           // Hidden test for notifications
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Testing transaction notification...')),
+            const SnackBar(
+              content: Text('Testing transaction notification...'),
+            ),
           );
           NotificationService().showTransactionNotification(
             amount: 500,
@@ -500,11 +510,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : Icon(
-                  icon,
-                  size: 20,
-                  color: cs.onSurface.withOpacity(0.6),
-                ),
+              : Icon(icon, size: 20, color: cs.onSurface.withOpacity(0.6)),
         ),
       ),
     );
@@ -521,8 +527,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     required bool isDark,
   }) {
     final remaining = (dailyBudget - todaySpent).clamp(0.0, double.infinity);
-    final progress =
-        dailyBudget > 0 ? (todaySpent / dailyBudget).clamp(0.0, 1.5) : 0.0;
+    final progress = dailyBudget > 0
+        ? (todaySpent / dailyBudget).clamp(0.0, 1.5)
+        : 0.0;
     final isOverBudget = todaySpent > dailyBudget && dailyBudget > 0;
 
     // Ring color: green → amber → red based on usage percentage
@@ -556,9 +563,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           width: 0.5,
         ),
       ),
-      color: isDark
-          ? const Color(0xFF0F1A0F)
-          : cs.primary.withOpacity(0.03),
+      color: isDark ? const Color(0xFF0F1A0F) : cs.primary.withOpacity(0.03),
       margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
@@ -573,7 +578,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   height: 200,
                   child: CustomPaint(
                     painter: _HeroBudgetRingPainter(
-                      progress: (progress * _ringAnimation.value).clamp(0.0, 1.0),
+                      progress: (progress * _ringAnimation.value).clamp(
+                        0.0,
+                        1.0,
+                      ),
                       color: ringColor,
                       trackColor: isDark
                           ? Colors.white.withOpacity(0.08)
@@ -586,9 +594,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(
-                            dailyBudget > 0
-                                ? _formatAmount(remaining)
-                                : '--',
+                            dailyBudget > 0 ? _formatAmount(remaining) : '--',
                             style: TextStyle(
                               fontSize: 36,
                               fontWeight: FontWeight.w300,
@@ -736,9 +742,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: 16),
             decoration: BoxDecoration(
-              color: isDark
-                  ? color.withOpacity(0.1)
-                  : color.withOpacity(0.06),
+              color: isDark ? color.withOpacity(0.1) : color.withOpacity(0.06),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
                 color: isDark
@@ -791,8 +795,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       child: Column(
         children: [
           ListTile(
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 4,
+              vertical: 2,
+            ),
             leading: Container(
               width: 44,
               height: 44,
@@ -834,10 +840,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 const SizedBox(height: 2),
                 Text(
                   timeStr,
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: cs.onSurfaceVariant,
-                  ),
+                  style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
                 ),
               ],
             ),
@@ -868,8 +871,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     required bool isDark,
   }) {
     final savings = breakdown.income - breakdown.expenses;
-    final savingsRate =
-        breakdown.income > 0 ? (savings / breakdown.income * 100) : 0.0;
+    final savingsRate = breakdown.income > 0
+        ? (savings / breakdown.income * 100)
+        : 0.0;
 
     return Card(
       elevation: 0,
@@ -886,8 +890,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           children: [
             Row(
               children: [
-                Icon(Icons.calendar_month_rounded,
-                    size: 18, color: cs.primary),
+                Icon(Icons.calendar_month_rounded, size: 18, color: cs.primary),
                 const SizedBox(width: 8),
                 Text(
                   'This Month',
@@ -895,8 +898,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 ),
                 const Spacer(),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: savings >= 0
                         ? cs.primary.withOpacity(0.1)
@@ -930,18 +935,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     savingsRate >= 20
                         ? cs.primary
                         : savingsRate >= 10
-                            ? AppTheme.budgetWarning
-                            : cs.error,
+                        ? AppTheme.budgetWarning
+                        : cs.error,
                   ),
                 ),
               ),
               const SizedBox(height: 6),
               Text(
                 '${savingsRate.toStringAsFixed(0)}% savings rate',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: cs.onSurfaceVariant,
-                ),
+                style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
               ),
             ],
           ],

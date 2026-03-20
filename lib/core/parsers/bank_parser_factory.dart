@@ -58,7 +58,7 @@ class BankParserFactory {
     BarclaysBankParser(),
     EmiratesNBDParser(),
     ADCBParser(),
-    
+
     // Generic Fallback for 100+ Indian Banks
     GenericIndianBankParser(),
   ];
@@ -80,7 +80,9 @@ class BankParserFactory {
     int timestamp,
   ) {
     // Reject blacklisted (spam/scam) senders early
-    final senderUpper = sender.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
+    final senderUpper = sender
+        .replaceAll(RegExp(r'[^A-Za-z0-9]'), '')
+        .toUpperCase();
     if (CompiledPatterns.blacklistedSenderIds.contains(senderUpper)) {
       return null;
     }

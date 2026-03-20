@@ -490,7 +490,11 @@ class _BrandFooter extends StatelessWidget {
             child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.account_balance_wallet_rounded, size: 18, color: AppTheme.brandGreen),
+                const Icon(
+                  Icons.account_balance_wallet_rounded,
+                  size: 18,
+                  color: AppTheme.brandGreen,
+                ),
                 SizedBox(width: 8),
                 Text(
                   'DhanPath',

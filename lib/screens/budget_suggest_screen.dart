@@ -32,7 +32,8 @@ class BudgetSuggestScreen extends StatelessWidget {
             return const EmptyStateWidget(
               icon: Icons.auto_fix_high_outlined,
               title: 'Not Enough Data',
-              subtitle: 'Track expenses for at least 1 month to get personalized budget suggestions.',
+              subtitle:
+                  'Track expenses for at least 1 month to get personalized budget suggestions.',
             );
           }
 
@@ -47,16 +48,17 @@ class BudgetSuggestScreen extends StatelessWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [
-                      const Color(0xFF1B5E30),
-                      const Color(0xFF2E7D32),
-                    ],
+                    colors: [const Color(0xFF1B5E30), const Color(0xFF2E7D32)],
                   ),
                   borderRadius: BorderRadius.circular(AppTheme.radiusLg),
                 ),
                 child: Column(
                   children: [
-                    Icon(Icons.lightbulb_outline_rounded, size: 36, color: Colors.white),
+                    Icon(
+                      Icons.lightbulb_outline_rounded,
+                      size: 36,
+                      color: Colors.white,
+                    ),
                     const SizedBox(height: 8),
                     Text(
                       'Your Budget Plan',
@@ -79,7 +81,9 @@ class BudgetSuggestScreen extends StatelessWidget {
                         Expanded(
                           child: _PlanStat(
                             label: 'Current',
-                            value: CurrencyHelper.format(plan.totalCurrentSpend),
+                            value: CurrencyHelper.format(
+                              plan.totalCurrentSpend,
+                            ),
                             isHighlighted: false,
                           ),
                         ),
@@ -87,7 +91,9 @@ class BudgetSuggestScreen extends StatelessWidget {
                         Expanded(
                           child: _PlanStat(
                             label: 'Suggested',
-                            value: CurrencyHelper.format(plan.totalSuggestedBudget),
+                            value: CurrencyHelper.format(
+                              plan.totalSuggestedBudget,
+                            ),
                             isHighlighted: true,
                           ),
                         ),
@@ -95,7 +101,10 @@ class BudgetSuggestScreen extends StatelessWidget {
                         Expanded(
                           child: _PlanStat(
                             label: 'Savings/mo',
-                            value: CurrencyHelper.format(plan.totalCurrentSpend - plan.totalSuggestedBudget),
+                            value: CurrencyHelper.format(
+                              plan.totalCurrentSpend -
+                                  plan.totalSuggestedBudget,
+                            ),
                             isHighlighted: true,
                           ),
                         ),
@@ -125,7 +134,9 @@ class BudgetSuggestScreen extends StatelessWidget {
                           child: _SavingsRateBar(
                             label: 'Current',
                             rate: plan.currentSavingsRate,
-                            color: plan.currentSavingsRate >= 0.2 ? AppTheme.budgetSafe : AppTheme.budgetWarning,
+                            color: plan.currentSavingsRate >= 0.2
+                                ? AppTheme.budgetSafe
+                                : AppTheme.budgetWarning,
                           ),
                         ),
                         const SizedBox(width: 16),
@@ -133,7 +144,9 @@ class BudgetSuggestScreen extends StatelessWidget {
                           child: _SavingsRateBar(
                             label: 'With Plan',
                             rate: plan.suggestedSavingsRate,
-                            color: plan.suggestedSavingsRate >= 0.2 ? AppTheme.budgetSafe : AppTheme.budgetWarning,
+                            color: plan.suggestedSavingsRate >= 0.2
+                                ? AppTheme.budgetSafe
+                                : AppTheme.budgetWarning,
                           ),
                         ),
                       ],
@@ -145,9 +158,7 @@ class BudgetSuggestScreen extends StatelessWidget {
               // ── Category Suggestions ──
               SectionHeader(title: 'Category Budgets'),
 
-              ...plan.suggestions.map(
-                (s) => _SuggestionCard(suggestion: s),
-              ),
+              ...plan.suggestions.map((s) => _SuggestionCard(suggestion: s)),
 
               // ── Overall Advice ──
               Container(
@@ -161,7 +172,11 @@ class BudgetSuggestScreen extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.track_changes_rounded, size: 24, color: cs.primary),
+                    Icon(
+                      Icons.track_changes_rounded,
+                      size: 24,
+                      color: cs.primary,
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -299,7 +314,9 @@ class _SuggestionCard extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
 
     final difficultyColor = _difficultyColor(suggestion.difficulty);
-    final difficultyLabel = suggestion.difficulty.name[0].toUpperCase() + suggestion.difficulty.name.substring(1);
+    final difficultyLabel =
+        suggestion.difficulty.name[0].toUpperCase() +
+        suggestion.difficulty.name.substring(1);
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -307,7 +324,9 @@ class _SuggestionCard extends StatelessWidget {
         color: theme.cardTheme.color ?? cs.surface,
         borderRadius: BorderRadius.circular(AppTheme.radiusLg),
         border: Border.all(
-          color: isDark ? Colors.white.withOpacity(0.08) : const Color(0xFFE0E0E0),
+          color: isDark
+              ? Colors.white.withOpacity(0.08)
+              : const Color(0xFFE0E0E0),
         ),
       ),
       child: Padding(
@@ -334,20 +353,28 @@ class _SuggestionCard extends StatelessWidget {
                         children: [
                           if (suggestion.isEssential) ...[
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
                               decoration: BoxDecoration(
                                 color: cs.outline.withOpacity(0.12),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
                                 'Essential',
-                                style: theme.textTheme.labelSmall?.copyWith(fontSize: 9),
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontSize: 9,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 4),
                           ],
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
                               color: difficultyColor.withOpacity(0.12),
                               borderRadius: BorderRadius.circular(6),
@@ -393,7 +420,9 @@ class _SuggestionCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         CurrencyHelper.format(suggestion.currentAverage),
-                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ],
                   ),

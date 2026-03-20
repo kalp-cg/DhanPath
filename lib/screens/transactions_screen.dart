@@ -8,7 +8,7 @@ import '../widgets/dhanpath_components.dart';
 import '../theme/app_theme.dart';
 import '../utils/category_icons.dart';
 import 'transaction_detail_screen.dart';
-import 'settings_screen.dart';
+
 import '../services/export_service.dart';
 import '../services/user_preferences_service.dart';
 
@@ -50,8 +50,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         break;
       case 1: // This Week
         final weekStart = now.subtract(Duration(days: now.weekday - 1));
-        final start =
-            DateTime(weekStart.year, weekStart.month, weekStart.day);
+        final start = DateTime(weekStart.year, weekStart.month, weekStart.day);
         filtered = filtered.where((t) => !t.date.isBefore(start)).toList();
         break;
       case 2: // All
@@ -192,7 +191,12 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               cs,
             ),
             if (t.bankName != null && t.bankName!.isNotEmpty)
-              _detailRow('Bank', t.bankName!, Icons.account_balance_rounded, cs),
+              _detailRow(
+                'Bank',
+                t.bankName!,
+                Icons.account_balance_rounded,
+                cs,
+              ),
             if (t.description != null && t.description!.isNotEmpty)
               _detailRow('Note', t.description!, Icons.notes_rounded, cs),
             const SizedBox(height: 20),
@@ -225,8 +229,11 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                       Navigator.pop(ctx);
                       _confirmDelete(t);
                     },
-                    icon: Icon(Icons.delete_outline_rounded,
-                        size: 18, color: cs.error),
+                    icon: Icon(
+                      Icons.delete_outline_rounded,
+                      size: 18,
+                      color: cs.error,
+                    ),
                     label: Text('Delete', style: TextStyle(color: cs.error)),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(0, 44),
@@ -242,8 +249,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     );
   }
 
-  Widget _detailRow(
-      String label, String value, IconData icon, ColorScheme cs) {
+  Widget _detailRow(String label, String value, IconData icon, ColorScheme cs) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -252,10 +258,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           const SizedBox(width: 12),
           Text(
             label,
-            style: TextStyle(
-              fontSize: 13,
-              color: cs.onSurfaceVariant,
-            ),
+            style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
           ),
           const Spacer(),
           Flexible(
@@ -298,10 +301,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     );
 
     if (confirmed == true && mounted) {
-      final provider =
-          Provider.of<TransactionProvider>(context, listen: false);
-      final success =
-          await provider.deleteTransaction(t.id!, permanent: false);
+      final provider = Provider.of<TransactionProvider>(context, listen: false);
+      final success = await provider.deleteTransaction(t.id!, permanent: false);
       if (mounted && success) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -331,12 +332,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               icon: const Icon(Icons.download_outlined),
               tooltip: 'Export',
               onPressed: () async {
-                final transactions =
-                    _filterTransactions(provider.transactions);
+                final transactions = _filterTransactions(provider.transactions);
                 if (transactions.isEmpty) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                        content: Text('No transactions to export')),
+                    const SnackBar(content: Text('No transactions to export')),
                   );
                   return;
                 }
@@ -405,11 +404,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                     _buildPeriodChip('All', 2),
                     const SizedBox(width: 16),
                     // Vertical divider
-                    Container(
-                      width: 1,
-                      height: 20,
-                      color: cs.outlineVariant,
-                    ),
+                    Container(width: 1, height: 20, color: cs.outlineVariant),
                     const SizedBox(width: 16),
                     _buildTypeChip('All Types', null),
                     const SizedBox(width: 8),
@@ -485,7 +480,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                         children: [
                           _buildMinorSummary('Income', income, cs.income),
                           Container(
-                              width: 1, height: 24, color: cs.outlineVariant),
+                            width: 1,
+                            height: 24,
+                            color: cs.outlineVariant,
+                          ),
                           _buildMinorSummary(
                             'Net',
                             income - expense,
@@ -519,7 +517,12 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                             children: [
                               // Date header with daily total
                               Padding(
-                                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  16,
+                                  16,
+                                  4,
+                                ),
                                 child: Row(
                                   children: [
                                     Expanded(
@@ -527,9 +530,9 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                                         entry.key,
                                         style: theme.textTheme.labelMedium
                                             ?.copyWith(
-                                          fontWeight: FontWeight.w600,
-                                          color: cs.onSurfaceVariant,
-                                        ),
+                                              fontWeight: FontWeight.w600,
+                                              color: cs.onSurfaceVariant,
+                                            ),
                                       ),
                                     ),
                                     if (dailyTotal > 0)
@@ -545,8 +548,9 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                                 ),
                               ),
                               // Transaction tiles with swipe-to-delete
-                              ...entry.value
-                                  .map((t) => _buildDismissibleTile(t)),
+                              ...entry.value.map(
+                                (t) => _buildDismissibleTile(t),
+                              ),
                             ],
                           );
                         },
@@ -582,8 +586,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         child: Icon(Icons.delete_outline_rounded, color: cs.error),
       ),
       child: ListTile(
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
         leading: Container(
           width: 44,
           height: 44,

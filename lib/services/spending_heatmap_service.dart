@@ -72,9 +72,23 @@ class HeatmapData {
 
 class SpendingHeatmapService {
   static const _weekdayNames = [
-    'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday',
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
   ];
-  static const _weekdayShort = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  static const _weekdayShort = [
+    'Mon',
+    'Tue',
+    'Wed',
+    'Thu',
+    'Fri',
+    'Sat',
+    'Sun',
+  ];
 
   /// Generate heatmap data for the last N months (default: 6)
   static HeatmapData generate(
@@ -86,30 +100,40 @@ class SpendingHeatmapService {
     final endDate = DateTime(now.year, now.month, now.day);
 
     final expenses = allTransactions
-        .where((t) =>
-            !t.isDeleted &&
-            t.type == TransactionType.expense &&
-            !t.date.isBefore(startDate) &&
-            !t.date.isAfter(endDate))
+        .where(
+          (t) =>
+              !t.isDeleted &&
+              t.type == TransactionType.expense &&
+              !t.date.isBefore(startDate) &&
+              !t.date.isAfter(endDate),
+        )
         .toList();
 
     // Group by date
     final dailyMap = <String, List<Transaction>>{};
     for (final t in expenses) {
-      final key = '${t.date.year}-${t.date.month.toString().padLeft(2, '0')}-${t.date.day.toString().padLeft(2, '0')}';
+      final key =
+          '${t.date.year}-${t.date.month.toString().padLeft(2, '0')}-${t.date.day.toString().padLeft(2, '0')}';
       dailyMap.putIfAbsent(key, () => []).add(t);
     }
 
     // Calculate percentiles for intensity thresholds
-    final allDailyAmounts = dailyMap.values
-        .map((txns) => txns.fold(0.0, (s, t) => s + t.amount))
-        .where((a) => a > 0)
-        .toList()
-      ..sort();
+    final allDailyAmounts =
+        dailyMap.values
+            .map((txns) => txns.fold(0.0, (s, t) => s + t.amount))
+            .where((a) => a > 0)
+            .toList()
+          ..sort();
 
-    final p25 = allDailyAmounts.isEmpty ? 0.0 : _percentile(allDailyAmounts, 25);
-    final p50 = allDailyAmounts.isEmpty ? 0.0 : _percentile(allDailyAmounts, 50);
-    final p75 = allDailyAmounts.isEmpty ? 0.0 : _percentile(allDailyAmounts, 75);
+    final p25 = allDailyAmounts.isEmpty
+        ? 0.0
+        : _percentile(allDailyAmounts, 25);
+    final p50 = allDailyAmounts.isEmpty
+        ? 0.0
+        : _percentile(allDailyAmounts, 50);
+    final p75 = allDailyAmounts.isEmpty
+        ? 0.0
+        : _percentile(allDailyAmounts, 75);
 
     // Generate all days in range
     final days = <HeatmapDay>[];
@@ -119,7 +143,8 @@ class SpendingHeatmapService {
     int totalTxns = 0;
 
     while (!current.isAfter(endDate)) {
-      final key = '${current.year}-${current.month.toString().padLeft(2, '0')}-${current.day.toString().padLeft(2, '0')}';
+      final key =
+          '${current.year}-${current.month.toString().padLeft(2, '0')}-${current.day.toString().padLeft(2, '0')}';
       final dayTxns = dailyMap[key] ?? [];
       final dayAmount = dayTxns.fold(0.0, (s, t) => s + t.amount);
 
@@ -139,23 +164,27 @@ class SpendingHeatmapService {
 
       final intensity = _intensity(dayAmount, p25, p50, p75);
 
-      days.add(HeatmapDay(
-        date: current,
-        amount: dayAmount,
-        transactionCount: dayTxns.length,
-        intensity: intensity,
-        topCategory: topCat,
-        tooltip: dayAmount > 0
-            ? '${_formatDate(current)}: ${CurrencyHelper.format(dayAmount)} (${dayTxns.length} txns)'
-            : '${_formatDate(current)}: No spending',
-      ));
+      days.add(
+        HeatmapDay(
+          date: current,
+          amount: dayAmount,
+          transactionCount: dayTxns.length,
+          intensity: intensity,
+          topCategory: topCat,
+          tooltip: dayAmount > 0
+              ? '${_formatDate(current)}: ${CurrencyHelper.format(dayAmount)} (${dayTxns.length} txns)'
+              : '${_formatDate(current)}: No spending',
+        ),
+      );
 
       current = current.add(const Duration(days: 1));
     }
 
     final totalDays = days.length;
     final zeroDays = days.where((d) => d.amount == 0).length;
-    final avgDaily = totalDays > 0 ? totalSpend / (totalDays - zeroDays).clamp(1, 9999) : 0.0;
+    final avgDaily = totalDays > 0
+        ? totalSpend / (totalDays - zeroDays).clamp(1, 9999)
+        : 0.0;
 
     // Weekday averages
     final weekdayTotals = List.filled(7, 0.0);
@@ -169,18 +198,24 @@ class SpendingHeatmapService {
     final weekdayAverages = List.generate(7, (i) {
       return HeatmapWeekStats(
         label: _weekdayShort[i],
-        averageSpend: weekdayCounts[i] > 0 ? weekdayTotals[i] / weekdayCounts[i] : 0,
+        averageSpend: weekdayCounts[i] > 0
+            ? weekdayTotals[i] / weekdayCounts[i]
+            : 0,
         dayIndex: i + 1,
       );
     });
 
     // Find busiest & quietest day
-    final busiestIdx = weekdayAverages.reduce(
-      (a, b) => a.averageSpend > b.averageSpend ? a : b,
-    ).dayIndex - 1;
-    final quietestIdx = weekdayAverages.reduce(
-      (a, b) => a.averageSpend < b.averageSpend ? a : b,
-    ).dayIndex - 1;
+    final busiestIdx =
+        weekdayAverages
+            .reduce((a, b) => a.averageSpend > b.averageSpend ? a : b)
+            .dayIndex -
+        1;
+    final quietestIdx =
+        weekdayAverages
+            .reduce((a, b) => a.averageSpend < b.averageSpend ? a : b)
+            .dayIndex -
+        1;
 
     // Overall top category
     final overallCatMap = <String, double>{};
@@ -207,7 +242,12 @@ class SpendingHeatmapService {
     );
   }
 
-  static HeatmapIntensity _intensity(double amount, double p25, double p50, double p75) {
+  static HeatmapIntensity _intensity(
+    double amount,
+    double p25,
+    double p50,
+    double p75,
+  ) {
     if (amount <= 0) return HeatmapIntensity.zero;
     if (amount <= p25) return HeatmapIntensity.low;
     if (amount <= p50) return HeatmapIntensity.medium;
@@ -222,7 +262,20 @@ class SpendingHeatmapService {
   }
 
   static String _formatDate(DateTime d) {
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
     return '${months[d.month - 1]} ${d.day}';
   }
 }

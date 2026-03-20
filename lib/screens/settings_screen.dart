@@ -178,7 +178,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     setState(() => _simpleModeEnabled = val);
                     if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(val ? 'Simple Mode enabled' : 'Simple Mode disabled')),
+                        SnackBar(
+                          content: Text(
+                            val
+                                ? 'Simple Mode enabled'
+                                : 'Simple Mode disabled',
+                          ),
+                        ),
                       );
                     }
                   },

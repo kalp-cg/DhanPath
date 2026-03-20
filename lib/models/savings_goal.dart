@@ -1,5 +1,3 @@
-import 'package:flutter/material.dart';
-
 class SavingsGoal {
   final int? id;
   final String goalName;

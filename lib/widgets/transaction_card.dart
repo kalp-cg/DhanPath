@@ -83,9 +83,7 @@ class TransactionCard extends StatelessWidget {
                   color: color.withOpacity(isDark ? 0.2 : 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Center(
-                child: Icon(catIcon, size: 22, color: color),
-                ),
+                child: Center(child: Icon(catIcon, size: 22, color: color)),
               ),
               const SizedBox(width: 14),
 

@@ -32,9 +32,7 @@ class _SpendingHeatmapScreenState extends State<SpendingHeatmapScreen> {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: AppBar(
-        title: const Text('Spending Heatmap'),
-      ),
+      appBar: AppBar(title: const Text('Spending Heatmap')),
       body: Consumer<TransactionProvider>(
         builder: (context, provider, _) {
           final data = SpendingHeatmapService.generate(
@@ -60,7 +58,9 @@ class _SpendingHeatmapScreenState extends State<SpendingHeatmapScreen> {
                         selectedColor: cs.primary.withOpacity(0.2),
                         labelStyle: TextStyle(
                           color: isSelected ? cs.primary : cs.onSurface,
-                          fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                          fontWeight: isSelected
+                              ? FontWeight.w600
+                              : FontWeight.w400,
                         ),
                       ),
                     );
@@ -126,15 +126,17 @@ class _SpendingHeatmapScreenState extends State<SpendingHeatmapScreen> {
                       children: [
                         Text('Less', style: theme.textTheme.labelSmall),
                         const SizedBox(width: 4),
-                        ...HeatmapIntensity.values.map((i) => Container(
-                          width: 12,
-                          height: 12,
-                          margin: const EdgeInsets.only(left: 2),
-                          decoration: BoxDecoration(
-                            color: _intensityColor(i, isDark),
-                            borderRadius: BorderRadius.circular(2),
+                        ...HeatmapIntensity.values.map(
+                          (i) => Container(
+                            width: 12,
+                            height: 12,
+                            margin: const EdgeInsets.only(left: 2),
+                            decoration: BoxDecoration(
+                              color: _intensityColor(i, isDark),
+                              borderRadius: BorderRadius.circular(2),
+                            ),
                           ),
-                        )),
+                        ),
                         const SizedBox(width: 4),
                         Text('More', style: theme.textTheme.labelSmall),
                       ],
@@ -160,13 +162,15 @@ class _SpendingHeatmapScreenState extends State<SpendingHeatmapScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    ...data.weekdayAverages.map((w) => _WeekdayBar(
-                      stats: w,
-                      maxAvg: data.weekdayAverages
-                          .map((x) => x.averageSpend)
-                          .reduce((a, b) => a > b ? a : b),
-                      isBusiest: w.label == data.busiestDay.substring(0, 3),
-                    )),
+                    ...data.weekdayAverages.map(
+                      (w) => _WeekdayBar(
+                        stats: w,
+                        maxAvg: data.weekdayAverages
+                            .map((x) => x.averageSpend)
+                            .reduce((a, b) => a > b ? a : b),
+                        isBusiest: w.label == data.busiestDay.substring(0, 3),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -198,7 +202,8 @@ class _SpendingHeatmapScreenState extends State<SpendingHeatmapScreen> {
                     _PatternRow(
                       icon: Icons.label_rounded,
                       label: 'Top Category',
-                      value: '${data.topCategory} (${CurrencyHelper.format(data.topCategoryAmount)})',
+                      value:
+                          '${data.topCategory} (${CurrencyHelper.format(data.topCategoryAmount)})',
                     ),
                     _PatternRow(
                       icon: Icons.trending_up_rounded,
@@ -317,10 +322,14 @@ class _HeatmapGrid extends StatelessWidget {
           ),
           child: GestureDetector(
             onTapDown: (details) {
-              final col = (details.localPosition.dx / (cellSize + cellGap)).floor();
-              final row = (details.localPosition.dy / (cellSize + cellGap)).floor();
+              final col = (details.localPosition.dx / (cellSize + cellGap))
+                  .floor();
+              final row = (details.localPosition.dy / (cellSize + cellGap))
+                  .floor();
               final idx = col * 7 + row;
-              if (idx >= 0 && idx < paddedDays.length && paddedDays[idx] != null) {
+              if (idx >= 0 &&
+                  idx < paddedDays.length &&
+                  paddedDays[idx] != null) {
                 onDayTap(paddedDays[idx]!);
               }
             },
@@ -362,10 +371,19 @@ class _HeatmapPainter extends CustomPainter {
       final row = i % 7;
       final x = col * (cellSize + cellGap);
       final y = row * (cellSize + cellGap);
-      final rect = RRect.fromLTRBR(x, y, x + cellSize, y + cellSize, const Radius.circular(2));
+      final rect = RRect.fromLTRBR(
+        x,
+        y,
+        x + cellSize,
+        y + cellSize,
+        const Radius.circular(2),
+      );
 
       if (day != null) {
-        paint.color = _SpendingHeatmapScreenState._intensityColor(day.intensity, isDark);
+        paint.color = _SpendingHeatmapScreenState._intensityColor(
+          day.intensity,
+          isDark,
+        );
         canvas.drawRRect(rect, paint);
 
         // Highlight selected
@@ -407,7 +425,9 @@ class _StatChip extends StatelessWidget {
           color: theme.cardTheme.color ?? cs.surface,
           borderRadius: BorderRadius.circular(AppTheme.radiusMd),
           border: Border.all(
-            color: isDark ? Colors.white.withOpacity(0.08) : const Color(0xFFE0E0E0),
+            color: isDark
+                ? Colors.white.withOpacity(0.08)
+                : const Color(0xFFE0E0E0),
           ),
         ),
         child: Column(

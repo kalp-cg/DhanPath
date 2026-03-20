@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../theme/app_theme.dart';
+
 import 'settings_screen.dart';
 import 'achievements_screen.dart';
 import 'money_personality_screen.dart';
@@ -125,8 +125,7 @@ class MoreScreen extends StatelessWidget {
             color: const Color(0xFF6C5CE7),
             isDark: isDark,
             cs: cs,
-            onTap: () =>
-                _navigate(context, const MoneyPersonalityScreen()),
+            onTap: () => _navigate(context, const MoneyPersonalityScreen()),
           ),
           _buildTile(
             context,
@@ -203,28 +202,19 @@ class MoreScreen extends StatelessWidget {
         ),
         title: Text(
           label,
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
         subtitle: Text(
           subtitle,
-          style: TextStyle(
-            fontSize: 12,
-            color: cs.onSurfaceVariant,
-          ),
+          style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
         ),
         trailing: Icon(
           Icons.chevron_right_rounded,
           color: cs.onSurfaceVariant,
           size: 20,
         ),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         onTap: () {
           HapticFeedback.selectionClick();
           onTap();

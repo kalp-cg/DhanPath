@@ -40,24 +40,14 @@ class WeeklyDigestScreen extends StatelessWidget {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: digest.isBetterThanLastWeek
-                        ? [
-                            const Color(0xFF1B5E30),
-                            const Color(0xFF2E7D32),
-                          ]
-                        : [
-                            const Color(0xFF4A148C),
-                            const Color(0xFF7B1FA2),
-                          ],
+                        ? [const Color(0xFF1B5E30), const Color(0xFF2E7D32)]
+                        : [const Color(0xFF4A148C), const Color(0xFF7B1FA2)],
                   ),
                   borderRadius: BorderRadius.circular(AppTheme.radiusLg),
                 ),
                 child: Column(
                   children: [
-                    Icon(
-                      digest.headlineIcon,
-                      size: 48,
-                      color: Colors.white,
-                    ),
+                    Icon(digest.headlineIcon, size: 48, color: Colors.white),
                     const SizedBox(height: 8),
                     Text(
                       digest.headline,
@@ -77,7 +67,10 @@ class WeeklyDigestScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 16),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.15),
                         borderRadius: BorderRadius.circular(20),
@@ -103,7 +96,9 @@ class WeeklyDigestScreen extends StatelessWidget {
                 child: Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  children: digest.highlights.map((h) => _HighlightChip(item: h)).toList(),
+                  children: digest.highlights
+                      .map((h) => _HighlightChip(item: h))
+                      .toList(),
                 ),
               ),
 
@@ -133,7 +128,10 @@ class WeeklyDigestScreen extends StatelessWidget {
               // ── Category Changes ──
               if (digest.categoryChanges.isNotEmpty) ...[
                 DhanPathCard(
-                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
                   padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -165,7 +163,11 @@ class WeeklyDigestScreen extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.lightbulb_outline_rounded, size: 24, color: cs.primary),
+                    Icon(
+                      Icons.lightbulb_outline_rounded,
+                      size: 24,
+                      color: cs.primary,
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -231,7 +233,9 @@ class WeeklyDigestScreen extends StatelessWidget {
               shape: BoxShape.circle,
             ),
             child: Icon(
-              isPositive ? Icons.trending_up_rounded : Icons.trending_down_rounded,
+              isPositive
+                  ? Icons.trending_up_rounded
+                  : Icons.trending_down_rounded,
               color: isPositive ? cs.income : cs.expense,
               size: 28,
             ),
@@ -242,7 +246,20 @@ class WeeklyDigestScreen extends StatelessWidget {
   }
 
   static String _formatDateRange(DateTime start, DateTime end) {
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
     if (start.month == end.month) {
       return '${months[start.month - 1]} ${start.day}-${end.day}';
     }
@@ -268,13 +285,19 @@ class _HighlightChip extends StatelessWidget {
         color: theme.cardTheme.color ?? cs.surface,
         borderRadius: BorderRadius.circular(AppTheme.radiusMd),
         border: Border.all(
-          color: isDark ? Colors.white.withOpacity(0.08) : const Color(0xFFE0E0E0),
+          color: isDark
+              ? Colors.white.withOpacity(0.08)
+              : const Color(0xFFE0E0E0),
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(item.icon, size: 22, color: Theme.of(context).colorScheme.primary),
+          Icon(
+            item.icon,
+            size: 22,
+            color: Theme.of(context).colorScheme.primary,
+          ),
           const SizedBox(height: 6),
           Text(
             item.value,

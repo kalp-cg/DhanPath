@@ -33,13 +33,16 @@ class SmartInsightsScreen extends StatelessWidget {
       ),
       body: Consumer<TransactionProvider>(
         builder: (context, provider, _) {
-          final insights = SmartInsightsEngine.analyze(provider.allTransactions);
+          final insights = SmartInsightsEngine.analyze(
+            provider.allTransactions,
+          );
 
           if (insights.isEmpty) {
             return const EmptyStateWidget(
               icon: Icons.psychology_outlined,
               title: 'No Insights Yet',
-              subtitle: 'Keep tracking your transactions and insights will appear here automatically.',
+              subtitle:
+                  'Keep tracking your transactions and insights will appear here automatically.',
             );
           }
 
@@ -102,7 +105,10 @@ class SmartInsightsScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildSeverityChips(BuildContext context, List<SmartInsight> insights) {
+  Widget _buildSeverityChips(
+    BuildContext context,
+    List<SmartInsight> insights,
+  ) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
 
@@ -113,13 +119,33 @@ class SmartInsightsScreen extends StatelessWidget {
 
     final chipData = [
       if (counts[InsightSeverity.critical] != null)
-        (Icons.error_rounded, 'Critical', counts[InsightSeverity.critical]!, AppTheme.expenseDark),
+        (
+          Icons.error_rounded,
+          'Critical',
+          counts[InsightSeverity.critical]!,
+          AppTheme.expenseDark,
+        ),
       if (counts[InsightSeverity.warning] != null)
-        (Icons.warning_rounded, 'Warning', counts[InsightSeverity.warning]!, AppTheme.budgetWarning),
+        (
+          Icons.warning_rounded,
+          'Warning',
+          counts[InsightSeverity.warning]!,
+          AppTheme.budgetWarning,
+        ),
       if (counts[InsightSeverity.positive] != null)
-        (Icons.check_circle_rounded, 'Positive', counts[InsightSeverity.positive]!, AppTheme.budgetSafe),
+        (
+          Icons.check_circle_rounded,
+          'Positive',
+          counts[InsightSeverity.positive]!,
+          AppTheme.budgetSafe,
+        ),
       if (counts[InsightSeverity.neutral] != null)
-        (Icons.info_rounded, 'Info', counts[InsightSeverity.neutral]!, cs.outline),
+        (
+          Icons.info_rounded,
+          'Info',
+          counts[InsightSeverity.neutral]!,
+          cs.outline,
+        ),
     ];
 
     return SingleChildScrollView(
@@ -211,7 +237,9 @@ class _InsightCard extends StatelessWidget {
         color: theme.cardTheme.color ?? cs.surface,
         borderRadius: BorderRadius.circular(AppTheme.radiusLg),
         border: Border.all(
-          color: isDark ? Colors.white.withOpacity(0.08) : const Color(0xFFE0E0E0),
+          color: isDark
+              ? Colors.white.withOpacity(0.08)
+              : const Color(0xFFE0E0E0),
         ),
       ),
       child: Column(
@@ -222,7 +250,9 @@ class _InsightCard extends StatelessWidget {
             height: 3,
             decoration: BoxDecoration(
               color: severityColor,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(AppTheme.radiusLg)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(AppTheme.radiusLg),
+              ),
             ),
           ),
 
@@ -266,7 +296,10 @@ class _InsightCard extends StatelessWidget {
                     ),
                     // Severity badge
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: severityColor.withOpacity(0.15),
                         borderRadius: BorderRadius.circular(12),
@@ -295,10 +328,14 @@ class _InsightCard extends StatelessWidget {
                 ),
 
                 // ── Impact amount ──
-                if (insight.impactAmount != null && insight.impactAmount! > 0) ...[
+                if (insight.impactAmount != null &&
+                    insight.impactAmount! > 0) ...[
                   const SizedBox(height: 12),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
                       color: severityColor.withOpacity(0.08),
                       borderRadius: BorderRadius.circular(8),
@@ -364,7 +401,8 @@ class _InsightCard extends StatelessWidget {
   }
 
   String _formatCurrency(double amount) {
-    if (amount >= 10000000) return '₹${(amount / 10000000).toStringAsFixed(1)}Cr';
+    if (amount >= 10000000)
+      return '₹${(amount / 10000000).toStringAsFixed(1)}Cr';
     if (amount >= 100000) return '₹${(amount / 100000).toStringAsFixed(1)}L';
     if (amount >= 1000) return '₹${(amount / 1000).toStringAsFixed(1)}K';
     return '₹${amount.toStringAsFixed(0)}';

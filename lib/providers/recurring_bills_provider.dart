@@ -30,7 +30,9 @@ class RecurringBillsProvider extends ChangeNotifier {
 
   Future<void> addBill(RecurringBill bill) async {
     try {
-      final id = await DatabaseHelper.instance.insertRecurringBill(bill.toMap());
+      final id = await DatabaseHelper.instance.insertRecurringBill(
+        bill.toMap(),
+      );
       final newBill = bill.copyWith(id: id);
       _bills.add(newBill);
       _sortBills();

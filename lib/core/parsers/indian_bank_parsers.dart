@@ -265,7 +265,6 @@ class KotakBankParser extends BankParser {
 
     return super.extractMerchant(message, sender);
   }
-
 }
 
 /// Generic parser for 100+ Indian banks using sender ID mapping
@@ -280,7 +279,7 @@ class GenericIndianBankParser extends BankParser {
     // Extract the strict 6-char sender ID (e.g. BZ-HDFCBK -> HDFCBK)
     // Or just check if the sender string contains any known key
     final cleanSender = _extractSenderId(sender);
-    
+
     // Check strict map first
     if (CompiledPatterns.senderIdToBankName.containsKey(cleanSender)) {
       _bankName = CompiledPatterns.senderIdToBankName[cleanSender]!;
@@ -294,7 +293,7 @@ class GenericIndianBankParser extends BankParser {
         return true;
       }
     }
-    
+
     return false;
   }
 
@@ -307,4 +306,3 @@ class GenericIndianBankParser extends BankParser {
     return fullSender.toUpperCase();
   }
 }
-

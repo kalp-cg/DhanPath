@@ -14,7 +14,6 @@ class RecurringBillsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final cs = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
@@ -48,23 +47,29 @@ class RecurringBillsScreen extends StatelessWidget {
           final today = now.day;
 
           // Compute summaries
-          final totalThisMonth = provider.bills.fold(0.0, (sum, b) => sum + b.amount);
-          
+          final totalThisMonth = provider.bills.fold(
+            0.0,
+            (sum, b) => sum + b.amount,
+          );
+
           // Split into Due Soon and Later This Month
           final targetDueSoon = provider.bills.where((b) {
-             int diff = b.dayOfMonth - today;
-             if (diff < 0) diff += 30; // rough approximation for next month
-             return diff <= 7;
+            int diff = b.dayOfMonth - today;
+            if (diff < 0) diff += 30; // rough approximation for next month
+            return diff <= 7;
           }).toList();
 
-          final targetLater = provider.bills.where((b) => !targetDueSoon.contains(b)).toList();
+          final targetLater = provider.bills
+              .where((b) => !targetDueSoon.contains(b))
+              .toList();
 
           return CustomScrollView(
             slivers: [
               SliverToBoxAdapter(
                 child: SummaryCard(
                   title: 'Total Monthly Bills',
-                  amount: '${CurrencyHelper.symbol}${NumberFormat('#,##,###').format(totalThisMonth)}',
+                  amount:
+                      '${CurrencyHelper.symbol}${NumberFormat('#,##,###').format(totalThisMonth)}',
                   subtitle: '${provider.bills.length} active bills',
                   icon: Icons.autorenew_rounded,
                 ),
@@ -75,7 +80,8 @@ class RecurringBillsScreen extends StatelessWidget {
                 ),
                 SliverList(
                   delegate: SliverChildBuilderDelegate(
-                    (context, index) => _BillCard(bill: targetDueSoon[index], isDark: isDark),
+                    (context, index) =>
+                        _BillCard(bill: targetDueSoon[index], isDark: isDark),
                     childCount: targetDueSoon.length,
                   ),
                 ),
@@ -86,11 +92,14 @@ class RecurringBillsScreen extends StatelessWidget {
                 ),
                 SliverList(
                   delegate: SliverChildBuilderDelegate(
-                    (context, index) => _BillCard(bill: targetLater[index], isDark: isDark),
+                    (context, index) =>
+                        _BillCard(bill: targetLater[index], isDark: isDark),
                     childCount: targetLater.length,
                   ),
                 ),
-                const SliverToBoxAdapter(child: SizedBox(height: 100)), // FAB padding
+                const SliverToBoxAdapter(
+                  child: SizedBox(height: 100),
+                ), // FAB padding
               ],
             ],
           );
@@ -135,13 +144,14 @@ class _BillCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    
+
     final daysUntil = _calculateDaysUntil(bill.dayOfMonth);
     final isDueSoon = daysUntil <= 3;
-    final isPaid = bill.lastPaid != null && 
-                   bill.lastPaid!.month == DateTime.now().month && 
-                   bill.lastPaid!.year == DateTime.now().year;
-    
+    final isPaid =
+        bill.lastPaid != null &&
+        bill.lastPaid!.month == DateTime.now().month &&
+        bill.lastPaid!.year == DateTime.now().year;
+
     final categoryColor = _getCategoryColor(bill.category);
 
     return DhanPathCard(
@@ -188,19 +198,25 @@ class _BillCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
-                  color: isPaid 
+                  color: isPaid
                       ? AppTheme.budgetSuccess.withOpacity(0.1)
-                      : (isDueSoon ? theme.colorScheme.error.withOpacity(0.1) : cs.surfaceContainerHighest),
+                      : (isDueSoon
+                            ? theme.colorScheme.error.withOpacity(0.1)
+                            : cs.surfaceContainerHighest),
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: Text(
-                  isPaid ? 'Paid' : (daysUntil == 0 ? 'Today' : 'In $daysUntil d'),
+                  isPaid
+                      ? 'Paid'
+                      : (daysUntil == 0 ? 'Today' : 'In $daysUntil d'),
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w600,
-                    color: isPaid 
-                        ? AppTheme.budgetSuccess 
-                        : (isDueSoon ? theme.colorScheme.error : cs.onSurfaceVariant),
+                    color: isPaid
+                        ? AppTheme.budgetSuccess
+                        : (isDueSoon
+                              ? theme.colorScheme.error
+                              : cs.onSurfaceVariant),
                   ),
                 ),
               ),
@@ -214,17 +230,26 @@ class _BillCard extends StatelessWidget {
   int _calculateDaysUntil(int dayOfMonth) {
     final now = DateTime.now();
     int diff = dayOfMonth - now.day;
-    if (diff < 0) diff += DateTime(now.year, now.month + 1, 0).day; // Wrap around to next month correctly based on days in month
+    if (diff < 0)
+      diff += DateTime(
+        now.year,
+        now.month + 1,
+        0,
+      ).day; // Wrap around to next month correctly based on days in month
     return diff;
   }
 
   String _getOrdinalIndicator(int maxDay) {
     if (maxDay >= 11 && maxDay <= 13) return 'th';
     switch (maxDay % 10) {
-      case 1: return 'st';
-      case 2: return 'nd';
-      case 3: return 'rd';
-      default: return 'th';
+      case 1:
+        return 'st';
+      case 2:
+        return 'nd';
+      case 3:
+        return 'rd';
+      default:
+        return 'th';
     }
   }
 
@@ -312,7 +337,10 @@ class _BillDetailSheet extends StatelessWidget {
                 Expanded(
                   child: FilledButton.icon(
                     onPressed: () {
-                      Provider.of<RecurringBillsProvider>(context, listen: false).markAsPaid(bill.id!);
+                      Provider.of<RecurringBillsProvider>(
+                        context,
+                        listen: false,
+                      ).markAsPaid(bill.id!);
                       Navigator.pop(context);
                     },
                     icon: const Icon(Icons.check_circle_rounded),
@@ -353,7 +381,10 @@ class _BillDetailSheet extends StatelessWidget {
             const SizedBox(height: 16),
             TextButton(
               onPressed: () {
-                Provider.of<RecurringBillsProvider>(context, listen: false).deleteBill(bill.id!);
+                Provider.of<RecurringBillsProvider>(
+                  context,
+                  listen: false,
+                ).deleteBill(bill.id!);
                 Navigator.pop(context);
               },
               style: TextButton.styleFrom(foregroundColor: cs.error),
@@ -382,7 +413,11 @@ class _AddEditBillSheetState extends State<_AddEditBillSheet> {
   int _dayOfMonth = 1;
 
   final List<String> _categories = [
-    'Subscriptions', 'Bills & Utilities', 'Rent / EMIs', 'Insurance', 'Other'
+    'Subscriptions',
+    'Bills & Utilities',
+    'Rent / EMIs',
+    'Insurance',
+    'Other',
   ];
 
   @override
@@ -393,7 +428,7 @@ class _AddEditBillSheetState extends State<_AddEditBillSheet> {
       _amountController.text = widget.bill!.amount.toStringAsFixed(0);
       _category = widget.bill!.category;
       _dayOfMonth = widget.bill!.dayOfMonth;
-      
+
       if (!_categories.contains(_category)) {
         _categories.add(_category);
       }
@@ -449,7 +484,9 @@ class _AddEditBillSheetState extends State<_AddEditBillSheet> {
                     decoration: InputDecoration(
                       labelText: 'Bill Name',
                       hintText: 'Netflix, Rent, etc.',
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
                     ),
                   ),
                 ),
@@ -458,11 +495,15 @@ class _AddEditBillSheetState extends State<_AddEditBillSheet> {
                   flex: 1,
                   child: TextField(
                     controller: _amountController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     decoration: InputDecoration(
                       labelText: 'Amount',
                       prefixText: CurrencyHelper.symbol,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
                     ),
                   ),
                 ),
@@ -473,9 +514,13 @@ class _AddEditBillSheetState extends State<_AddEditBillSheet> {
               value: _category,
               decoration: InputDecoration(
                 labelText: 'Category',
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
               ),
-              items: _categories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+              items: _categories
+                  .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                  .toList(),
               onChanged: (val) {
                 if (val != null) setState(() => _category = val);
               },
@@ -484,13 +529,13 @@ class _AddEditBillSheetState extends State<_AddEditBillSheet> {
             Row(
               children: [
                 Expanded(
-                  child: Text(
-                    'Repeats on',
-                    style: theme.textTheme.bodyLarge,
-                  ),
+                  child: Text('Repeats on', style: theme.textTheme.bodyLarge),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: cs.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(8),
@@ -498,12 +543,14 @@ class _AddEditBillSheetState extends State<_AddEditBillSheet> {
                   child: DropdownButton<int>(
                     value: _dayOfMonth,
                     underline: const SizedBox(),
-                    items: List.generate(31, (i) => i + 1).map((day) => 
-                      DropdownMenuItem(
-                        value: day, 
-                        child: Text('$day${_getOrdinal(day)}')
-                      )
-                    ).toList(),
+                    items: List.generate(31, (i) => i + 1)
+                        .map(
+                          (day) => DropdownMenuItem(
+                            value: day,
+                            child: Text('$day${_getOrdinal(day)}'),
+                          ),
+                        )
+                        .toList(),
                     onChanged: (val) {
                       if (val != null) setState(() => _dayOfMonth = val);
                     },
@@ -524,7 +571,10 @@ class _AddEditBillSheetState extends State<_AddEditBillSheet> {
                 ),
                 child: Text(
                   widget.bill == null ? 'Create Bill' : 'Save Changes',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),
@@ -537,10 +587,14 @@ class _AddEditBillSheetState extends State<_AddEditBillSheet> {
   String _getOrdinal(int day) {
     if (day >= 11 && day <= 13) return 'th';
     switch (day % 10) {
-      case 1: return 'st';
-      case 2: return 'nd';
-      case 3: return 'rd';
-      default: return 'th';
+      case 1:
+        return 'st';
+      case 2:
+        return 'nd';
+      case 3:
+        return 'rd';
+      default:
+        return 'th';
     }
   }
 
@@ -555,22 +609,29 @@ class _AddEditBillSheetState extends State<_AddEditBillSheet> {
       return;
     }
 
-    final provider = Provider.of<RecurringBillsProvider>(context, listen: false);
+    final provider = Provider.of<RecurringBillsProvider>(
+      context,
+      listen: false,
+    );
 
     if (widget.bill == null) {
-      provider.addBill(RecurringBill(
-        name: name,
-        amount: amount,
-        category: _category,
-        dayOfMonth: _dayOfMonth,
-      ));
+      provider.addBill(
+        RecurringBill(
+          name: name,
+          amount: amount,
+          category: _category,
+          dayOfMonth: _dayOfMonth,
+        ),
+      );
     } else {
-      provider.updateBill(widget.bill!.copyWith(
-        name: name,
-        amount: amount,
-        category: _category,
-        dayOfMonth: _dayOfMonth,
-      ));
+      provider.updateBill(
+        widget.bill!.copyWith(
+          name: name,
+          amount: amount,
+          category: _category,
+          dayOfMonth: _dayOfMonth,
+        ),
+      );
     }
 
     Navigator.pop(context);

@@ -122,32 +122,44 @@ class WeeklyDigestService {
   /// Generate digest for the current week (Mon-Sun)
   static WeeklyDigest generate(List<Transaction> allTransactions) {
     final now = DateTime.now();
-    
+
     // Calculate current week bounds (Monday to Sunday)
     final weekday = now.weekday; // 1=Mon, 7=Sun
     final weekStart = DateTime(now.year, now.month, now.day - (weekday - 1));
-    final weekEnd = weekStart.add(const Duration(days: 6, hours: 23, minutes: 59));
+    final weekEnd = weekStart.add(
+      const Duration(days: 6, hours: 23, minutes: 59),
+    );
     final lastWeekStart = weekStart.subtract(const Duration(days: 7));
     final lastWeekEnd = weekStart.subtract(const Duration(seconds: 1));
 
     // Week number (ISO 8601 approximation)
-    final weekNumber = ((now.difference(DateTime(now.year, 1, 1)).inDays) / 7).ceil();
+    final weekNumber = ((now.difference(DateTime(now.year, 1, 1)).inDays) / 7)
+        .ceil();
 
     final active = allTransactions.where((t) => !t.isDeleted).toList();
 
     // This week's transactions
-    final thisWeekTxns = active.where(
-      (t) => !t.date.isBefore(weekStart) && !t.date.isAfter(weekEnd),
-    ).toList();
+    final thisWeekTxns = active
+        .where((t) => !t.date.isBefore(weekStart) && !t.date.isAfter(weekEnd))
+        .toList();
 
-    final thisWeekExpenses = thisWeekTxns.where((t) => t.type == TransactionType.expense).toList();
-    final thisWeekIncome = thisWeekTxns.where((t) => t.type == TransactionType.income).toList();
+    final thisWeekExpenses = thisWeekTxns
+        .where((t) => t.type == TransactionType.expense)
+        .toList();
+    final thisWeekIncome = thisWeekTxns
+        .where((t) => t.type == TransactionType.income)
+        .toList();
 
     // Last week's transactions
-    final lastWeekTxns = active.where(
-      (t) => !t.date.isBefore(lastWeekStart) && !t.date.isAfter(lastWeekEnd),
-    ).toList();
-    final lastWeekExpenses = lastWeekTxns.where((t) => t.type == TransactionType.expense).toList();
+    final lastWeekTxns = active
+        .where(
+          (t) =>
+              !t.date.isBefore(lastWeekStart) && !t.date.isAfter(lastWeekEnd),
+        )
+        .toList();
+    final lastWeekExpenses = lastWeekTxns
+        .where((t) => t.type == TransactionType.expense)
+        .toList();
 
     final totalSpent = thisWeekExpenses.fold(0.0, (s, t) => s + t.amount);
     final totalIncome = thisWeekIncome.fold(0.0, (s, t) => s + t.amount);
@@ -156,7 +168,7 @@ class WeeklyDigestService {
     final changePercent = lastWeekSpent > 0
         ? ((totalSpent - lastWeekSpent) / lastWeekSpent * 100)
         : null;
-    
+
     final isBetter = changePercent != null ? changePercent < 0 : true;
 
     // Daily breakdown for the week
@@ -168,11 +180,14 @@ class WeeklyDigestService {
       dailyCounts[idx]++;
     }
 
-    final daily = List.generate(7, (i) => DailyBreakdown(
-      dayName: _dayNames[i],
-      amount: dailyAmounts[i],
-      count: dailyCounts[i],
-    ));
+    final daily = List.generate(
+      7,
+      (i) => DailyBreakdown(
+        dayName: _dayNames[i],
+        amount: dailyAmounts[i],
+        count: dailyCounts[i],
+      ),
+    );
 
     int peakIdx = 0, quietIdx = 0;
     for (int i = 1; i < 7; i++) {
@@ -197,26 +212,43 @@ class WeeklyDigestService {
       final lw = lastWeekCats[cat] ?? 0;
       if (tw == 0 && lw == 0) continue;
       final change = lw > 0 ? ((tw - lw) / lw * 100) : (tw > 0 ? 100.0 : 0.0);
-      categoryChanges.add(CategoryChange(
-        category: cat,
-        thisWeek: tw,
-        lastWeek: lw,
-        changePercent: change,
-      ));
+      categoryChanges.add(
+        CategoryChange(
+          category: cat,
+          thisWeek: tw,
+          lastWeek: lw,
+          changePercent: change,
+        ),
+      );
     }
     categoryChanges.sort((a, b) => b.thisWeek.compareTo(a.thisWeek));
 
-    final topCat = categoryChanges.isNotEmpty ? categoryChanges.first.category : 'None';
-    final topCatAmount = categoryChanges.isNotEmpty ? categoryChanges.first.thisWeek : 0.0;
+    final topCat = categoryChanges.isNotEmpty
+        ? categoryChanges.first.category
+        : 'None';
+    final topCatAmount = categoryChanges.isNotEmpty
+        ? categoryChanges.first.thisWeek
+        : 0.0;
 
     // Generate headline
-    final headlineData = _generateHeadline(totalSpent, lastWeekSpent, changePercent, isBetter);
+    final headlineData = _generateHeadline(
+      totalSpent,
+      lastWeekSpent,
+      changePercent,
+      isBetter,
+    );
 
     // Generate highlight items
     final highlights = _generateHighlights(
-      totalSpent, totalIncome, thisWeekTxns.length,
-      changePercent, isBetter, topCat, topCatAmount,
-      dailyAmounts[peakIdx], _dayNames[peakIdx],
+      totalSpent,
+      totalIncome,
+      thisWeekTxns.length,
+      changePercent,
+      isBetter,
+      topCat,
+      topCatAmount,
+      dailyAmounts[peakIdx],
+      _dayNames[peakIdx],
     );
 
     // Weekly tip
@@ -249,81 +281,131 @@ class WeeklyDigestService {
   }
 
   static (IconData, String, String) _generateHeadline(
-    double spent, double lastWeek, double? change, bool isBetter,
+    double spent,
+    double lastWeek,
+    double? change,
+    bool isBetter,
   ) {
     if (spent == 0) {
-      return (Icons.beach_access_rounded, 'Zero spending week!', 'You didn\'t spend anything this week. Impressive!');
+      return (
+        Icons.beach_access_rounded,
+        'Zero spending week!',
+        'You didn\'t spend anything this week. Impressive!',
+      );
     }
     if (change == null) {
-      return (Icons.bar_chart_rounded, 'Week in review', 'You spent ${CurrencyHelper.format(spent)} this week.');
+      return (
+        Icons.bar_chart_rounded,
+        'Week in review',
+        'You spent ${CurrencyHelper.format(spent)} this week.',
+      );
     }
     if (isBetter && change.abs() > 20) {
-      return (Icons.celebration_rounded, 'Great week!', 'Spending down ${change.abs().round()}% vs last week');
+      return (
+        Icons.celebration_rounded,
+        'Great week!',
+        'Spending down ${change.abs().round()}% vs last week',
+      );
     }
     if (isBetter) {
-      return (Icons.check_circle_rounded, 'Steady improvement', 'Slightly better than last week');
+      return (
+        Icons.check_circle_rounded,
+        'Steady improvement',
+        'Slightly better than last week',
+      );
     }
     if (change > 50) {
-      return (Icons.warning_amber_rounded, 'Big spending week', 'Spending up ${change.round()}% vs last week');
+      return (
+        Icons.warning_amber_rounded,
+        'Big spending week',
+        'Spending up ${change.round()}% vs last week',
+      );
     }
-    return (Icons.trending_up_rounded, 'Spending increased', 'Up ${change.round()}% from last week');
+    return (
+      Icons.trending_up_rounded,
+      'Spending increased',
+      'Up ${change.round()}% from last week',
+    );
   }
 
   static List<WeeklyDigestItem> _generateHighlights(
-    double totalSpent, double totalIncome, int txnCount,
-    double? change, bool isBetter, String topCat, double topCatAmount,
-    double peakAmount, String peakDay,
+    double totalSpent,
+    double totalIncome,
+    int txnCount,
+    double? change,
+    bool isBetter,
+    String topCat,
+    double topCatAmount,
+    double peakAmount,
+    String peakDay,
   ) {
     final items = <WeeklyDigestItem>[];
 
-    items.add(WeeklyDigestItem(
-      icon: Icons.payments_rounded,
-      label: 'Total Spent',
-      value: CurrencyHelper.format(totalSpent),
-      subtext: change != null
-          ? '${isBetter ? "↓" : "↑"} ${change.abs().round()}% vs last week'
-          : null,
-      isPositive: isBetter,
-    ));
+    items.add(
+      WeeklyDigestItem(
+        icon: Icons.payments_rounded,
+        label: 'Total Spent',
+        value: CurrencyHelper.format(totalSpent),
+        subtext: change != null
+            ? '${isBetter ? "↓" : "↑"} ${change.abs().round()}% vs last week'
+            : null,
+        isPositive: isBetter,
+      ),
+    );
 
     if (totalIncome > 0) {
-      items.add(WeeklyDigestItem(
-        icon: Icons.account_balance_wallet_rounded,
-        label: 'Income Received',
-        value: CurrencyHelper.format(totalIncome),
-        subtext: totalIncome > totalSpent
-            ? 'Surplus: ${CurrencyHelper.format(totalIncome - totalSpent)}'
-            : 'Deficit: ${CurrencyHelper.format(totalSpent - totalIncome)}',
-        isPositive: totalIncome > totalSpent,
-      ));
+      items.add(
+        WeeklyDigestItem(
+          icon: Icons.account_balance_wallet_rounded,
+          label: 'Income Received',
+          value: CurrencyHelper.format(totalIncome),
+          subtext: totalIncome > totalSpent
+              ? 'Surplus: ${CurrencyHelper.format(totalIncome - totalSpent)}'
+              : 'Deficit: ${CurrencyHelper.format(totalSpent - totalIncome)}',
+          isPositive: totalIncome > totalSpent,
+        ),
+      );
     }
 
-    items.add(WeeklyDigestItem(
-      icon: Icons.label_rounded,
-      label: 'Top Category',
-      value: topCat,
-      subtext: CurrencyHelper.format(topCatAmount),
-    ));
+    items.add(
+      WeeklyDigestItem(
+        icon: Icons.label_rounded,
+        label: 'Top Category',
+        value: topCat,
+        subtext: CurrencyHelper.format(topCatAmount),
+      ),
+    );
 
-    items.add(WeeklyDigestItem(
-      icon: Icons.calendar_today_rounded,
-      label: 'Peak Day',
-      value: peakDay,
-      subtext: CurrencyHelper.format(peakAmount),
-      isPositive: false,
-    ));
+    items.add(
+      WeeklyDigestItem(
+        icon: Icons.calendar_today_rounded,
+        label: 'Peak Day',
+        value: peakDay,
+        subtext: CurrencyHelper.format(peakAmount),
+        isPositive: false,
+      ),
+    );
 
-    items.add(WeeklyDigestItem(
-      icon: Icons.format_list_numbered_rounded,
-      label: 'Transactions',
-      value: txnCount.toString(),
-      subtext: totalSpent > 0 ? 'Avg: ${CurrencyHelper.format(totalSpent / txnCount.clamp(1, 9999))}' : null,
-    ));
+    items.add(
+      WeeklyDigestItem(
+        icon: Icons.format_list_numbered_rounded,
+        label: 'Transactions',
+        value: txnCount.toString(),
+        subtext: totalSpent > 0
+            ? 'Avg: ${CurrencyHelper.format(totalSpent / txnCount.clamp(1, 9999))}'
+            : null,
+      ),
+    );
 
     return items;
   }
 
-  static String _generateTip(double? change, double spent, double income, String topCat) {
+  static String _generateTip(
+    double? change,
+    double spent,
+    double income,
+    String topCat,
+  ) {
     if (spent == 0) {
       return 'Amazing zero-spend week! Consider putting any savings toward your financial goals.';
     }

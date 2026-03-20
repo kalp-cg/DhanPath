@@ -1,5 +1,3 @@
-import 'package:flutter/material.dart';
-
 class RecurringBill {
   final int? id;
   final String name;
@@ -42,7 +40,9 @@ class RecurringBill {
       category: map['category'] as String,
       dayOfMonth: map['day_of_month'] as int,
       isActive: (map['is_active'] as int) == 1,
-      lastPaid: map['last_paid'] != null ? DateTime.parse(map['last_paid'] as String) : null,
+      lastPaid: map['last_paid'] != null
+          ? DateTime.parse(map['last_paid'] as String)
+          : null,
       createdAt: DateTime.parse(map['created_at'] as String),
     );
   }

@@ -43,8 +43,18 @@ class CompiledPatterns {
   );
   static final refRefno = RegExp(r'Refno\s+([A-Z0-9]+)', caseSensitive: false);
   // Handles "UPI Ref:DR/979247477" format - extracts numeric portion after DR/
-  static final refUpiDr = RegExp(r'UPI\s+Ref[:\s]+DR/([0-9]+)', caseSensitive: false);
-  static final refPatterns = [refUpiDr, refGeneric, refUPI, refNumber, refNo, refRefno];
+  static final refUpiDr = RegExp(
+    r'UPI\s+Ref[:\s]+DR/([0-9]+)',
+    caseSensitive: false,
+  );
+  static final refPatterns = [
+    refUpiDr,
+    refGeneric,
+    refUPI,
+    refNumber,
+    refNo,
+    refRefno,
+  ];
 
   // =====================================
   // ACCOUNT PATTERNS
@@ -534,7 +544,10 @@ class CompiledPatterns {
   // =====================================
   static final amountUSD = RegExp(r'\$\s*([0-9,]+(?:\.[0-9]{1,2})?)');
   static final amountGBP = RegExp(r'\u00A3\s*([0-9,]+(?:\.[0-9]{1,2})?)');
-  static final amountAED = RegExp(r'AED\s*([0-9,]+(?:\.[0-9]{1,2})?)', caseSensitive: false);
+  static final amountAED = RegExp(
+    r'AED\s*([0-9,]+(?:\.[0-9]{1,2})?)',
+    caseSensitive: false,
+  );
   static final amountIntlPatterns = [amountUSD, amountGBP, amountAED];
 
   // =====================================
@@ -543,17 +556,33 @@ class CompiledPatterns {
   // =====================================
   static final Map<String, String> senderIdToBankName = {
     // Public Sector
-    'SBI': 'State Bank of India', 'SBIN': 'State Bank of India', 'SBIINB': 'State Bank of India', 'SBIPSG': 'State Bank of India',
-    'PNB': 'Punjab National Bank', 'PNBSMS': 'Punjab National Bank', 'PUNBAN': 'Punjab National Bank',
-    'BOB': 'Bank of Baroda', 'BOBTXN': 'Bank of Baroda', 'BARODA': 'Bank of Baroda', 'BOBSMS': 'Bank of Baroda',
+    'SBI': 'State Bank of India',
+    'SBIN': 'State Bank of India',
+    'SBIINB': 'State Bank of India',
+    'SBIPSG': 'State Bank of India',
+    'PNB': 'Punjab National Bank',
+    'PNBSMS': 'Punjab National Bank',
+    'PUNBAN': 'Punjab National Bank',
+    'BOB': 'Bank of Baroda',
+    'BOBTXN': 'Bank of Baroda',
+    'BARODA': 'Bank of Baroda',
+    'BOBSMS': 'Bank of Baroda',
     'CANARA': 'Canara Bank', 'CANBNK': 'Canara Bank', 'CANBKS': 'Canara Bank',
-    'UNION': 'Union Bank', 'UNIONB': 'Union Bank', 'UBI': 'Union Bank', 'UBOI': 'Union Bank', 'UBIINB': 'Union Bank',
-    'BOI': 'Bank of India', 'BOIIND': 'Bank of India', 'BOISMS': 'Bank of India',
+    'UNION': 'Union Bank',
+    'UNIONB': 'Union Bank',
+    'UBI': 'Union Bank',
+    'UBOI': 'Union Bank',
+    'UBIINB': 'Union Bank',
+    'BOI': 'Bank of India',
+    'BOIIND': 'Bank of India',
+    'BOISMS': 'Bank of India',
     'INDIAN': 'Indian Bank', 'INDBNK': 'Indian Bank',
     'CENTRAL': 'Central Bank of India', 'CBIN': 'Central Bank of India',
     'IOB': 'Indian Overseas Bank', 'IOBA': 'Indian Overseas Bank',
     'UCO': 'UCO Bank', 'UCOBNK': 'UCO Bank',
-    'BOM': 'Bank of Maharashtra', 'MAHABK': 'Bank of Maharashtra', 'MAHB': 'Bank of Maharashtra',
+    'BOM': 'Bank of Maharashtra',
+    'MAHABK': 'Bank of Maharashtra',
+    'MAHB': 'Bank of Maharashtra',
     'PSB': 'Punjab & Sind Bank', 'PSBANK': 'Punjab & Sind Bank',
 
     // Private Sector
@@ -561,41 +590,75 @@ class CompiledPatterns {
     'ICICI': 'ICICI Bank', 'ICICIB': 'ICICI Bank',
     'AXIS': 'Axis Bank', 'AXISBK': 'Axis Bank',
     'KOTAK': 'Kotak Mahindra Bank', 'KOTAKB': 'Kotak Mahindra Bank',
-    'INDUS': 'IndusInd Bank', 'INDUSB': 'IndusInd Bank', 'INDB': 'IndusInd Bank',
-    'YES': 'Yes Bank', 'YESBNK': 'Yes Bank', 'YESBK': 'Yes Bank', 'YESBANK': 'Yes Bank', 'YESB': 'Yes Bank',
-    'IDFC': 'IDFC First Bank', 'IDFCFB': 'IDFC First Bank', 'IDFCBK': 'IDFC First Bank',
-    'FEDERAL': 'Federal Bank', 'FEDBNK': 'Federal Bank', 'FEDSMS': 'Federal Bank',
+    'INDUS': 'IndusInd Bank',
+    'INDUSB': 'IndusInd Bank',
+    'INDB': 'IndusInd Bank',
+    'YES': 'Yes Bank',
+    'YESBNK': 'Yes Bank',
+    'YESBK': 'Yes Bank',
+    'YESBANK': 'Yes Bank',
+    'YESB': 'Yes Bank',
+    'IDFC': 'IDFC First Bank',
+    'IDFCFB': 'IDFC First Bank',
+    'IDFCBK': 'IDFC First Bank',
+    'FEDERAL': 'Federal Bank',
+    'FEDBNK': 'Federal Bank',
+    'FEDSMS': 'Federal Bank',
     'IDBI': 'IDBI Bank', 'IDBIBK': 'IDBI Bank',
-    'BANDHAN': 'Bandhan Bank', 'BANDHN': 'Bandhan Bank', 'BANDBN': 'Bandhan Bank',
+    'BANDHAN': 'Bandhan Bank',
+    'BANDHN': 'Bandhan Bank',
+    'BANDBN': 'Bandhan Bank',
     'RBL': 'RBL Bank', 'RBLBNK': 'RBL Bank', 'RATNAKAR': 'RBL Bank',
-    'SOUTH': 'South Indian Bank', 'SIBL': 'South Indian Bank', 'SIB': 'South Indian Bank',
+    'SOUTH': 'South Indian Bank',
+    'SIBL': 'South Indian Bank',
+    'SIB': 'South Indian Bank',
     'KVB': 'Karur Vysya Bank', 'KVBANK': 'Karur Vysya Bank',
     'CUB': 'City Union Bank', 'CITYUB': 'City Union Bank',
     'J&K': 'J&K Bank', 'JKBANK': 'J&K Bank',
-    'KARNATAKA': 'Karnataka Bank', 'KARBNK': 'Karnataka Bank', 'KTKBNK': 'Karnataka Bank', 'KARB': 'Karnataka Bank',
-    'TAMIL': 'Tamilnad Mercantile Bank', 'TMB': 'Tamilnad Mercantile Bank', 'TMBBNK': 'Tamilnad Mercantile Bank',
+    'KARNATAKA': 'Karnataka Bank',
+    'KARBNK': 'Karnataka Bank',
+    'KTKBNK': 'Karnataka Bank',
+    'KARB': 'Karnataka Bank',
+    'TAMIL': 'Tamilnad Mercantile Bank',
+    'TMB': 'Tamilnad Mercantile Bank',
+    'TMBBNK': 'Tamilnad Mercantile Bank',
     'NAINITAL': 'Nainital Bank', 'NTBL': 'Nainital Bank',
     'DHAN': 'Dhanlaxmi Bank', 'DHANBA': 'Dhanlaxmi Bank',
     'CSB': 'CSB Bank', 'CSBBNK': 'CSB Bank',
     'DCB': 'DCB Bank', 'DCBBNK': 'DCB Bank',
 
     // Small Finance Banks
-    'AU': 'AU Small Finance Bank', 'AUBANK': 'AU Small Finance Bank', 'AUBK': 'AU Small Finance Bank', 'AUFIN': 'AU Small Finance Bank',
-    'EQUITAS': 'Equitas Small Finance Bank', 'EQITAS': 'Equitas Small Finance Bank',
-    'UJJIVAN': 'Ujjivan Small Finance Bank', 'UJJVAN': 'Ujjivan Small Finance Bank',
+    'AU': 'AU Small Finance Bank',
+    'AUBANK': 'AU Small Finance Bank',
+    'AUBK': 'AU Small Finance Bank',
+    'AUFIN': 'AU Small Finance Bank',
+    'EQUITAS': 'Equitas Small Finance Bank',
+    'EQITAS': 'Equitas Small Finance Bank',
+    'UJJIVAN': 'Ujjivan Small Finance Bank',
+    'UJJVAN': 'Ujjivan Small Finance Bank',
     'JANA': 'Jana Small Finance Bank', 'JANABK': 'Jana Small Finance Bank',
-    'CAPITAL': 'Capital Small Finance Bank', 'CAPFB': 'Capital Small Finance Bank',
-    'FINCARE': 'Fincare Small Finance Bank', 'FINCAR': 'Fincare Small Finance Bank',
+    'CAPITAL': 'Capital Small Finance Bank',
+    'CAPFB': 'Capital Small Finance Bank',
+    'FINCARE': 'Fincare Small Finance Bank',
+    'FINCAR': 'Fincare Small Finance Bank',
     'ESAF': 'ESAF Small Finance Bank', 'ESAFBK': 'ESAF Small Finance Bank',
-    'NORTH': 'North East Small Finance Bank', 'NESFB': 'North East Small Finance Bank',
-    'SURYODAY': 'Suryoday Small Finance Bank', 'SURYAB': 'Suryoday Small Finance Bank',
-    'UTKARSH': 'Utkarsh Small Finance Bank', 'UTKRSH': 'Utkarsh Small Finance Bank',
-    'SHIVALIK': 'Shivalik Small Finance Bank', 'SHIVAL': 'Shivalik Small Finance Bank',
+    'NORTH': 'North East Small Finance Bank',
+    'NESFB': 'North East Small Finance Bank',
+    'SURYODAY': 'Suryoday Small Finance Bank',
+    'SURYAB': 'Suryoday Small Finance Bank',
+    'UTKARSH': 'Utkarsh Small Finance Bank',
+    'UTKRSH': 'Utkarsh Small Finance Bank',
+    'SHIVALIK': 'Shivalik Small Finance Bank',
+    'SHIVAL': 'Shivalik Small Finance Bank',
     'UNITY': 'Unity Small Finance Bank', 'UNITYB': 'Unity Small Finance Bank',
 
     // Payments Banks
-    'PAYTM': 'Paytm Payments Bank', 'PAYTMB': 'Paytm Payments Bank', 'PYTM': 'Paytm Payments Bank',
-    'AIRTEL': 'Airtel Payments Bank', 'AIRBNK': 'Airtel Payments Bank', 'AIRPRB': 'Airtel Payments Bank',
+    'PAYTM': 'Paytm Payments Bank',
+    'PAYTMB': 'Paytm Payments Bank',
+    'PYTM': 'Paytm Payments Bank',
+    'AIRTEL': 'Airtel Payments Bank',
+    'AIRBNK': 'Airtel Payments Bank',
+    'AIRPRB': 'Airtel Payments Bank',
     'JIO': 'Jio Payments Bank', 'JIOBNK': 'Jio Payments Bank',
     'IPPB': 'India Post Payments Bank', 'IPPBNK': 'India Post Payments Bank',
     'FINO': 'Fino Payments Bank', 'FINOBK': 'Fino Payments Bank',
@@ -609,8 +672,10 @@ class CompiledPatterns {
     'BHARAT': 'Bharat Co-operative Bank',
     'TJSB': 'TJSB Sahakari Bank', 'TJSBBK': 'TJSB Sahakari Bank',
     'NKGSB': 'NKGSB Co-operative Bank',
-    'KALUPUR': 'Kalupur Commercial Co-op Bank', 'KCCB': 'Kalupur Commercial Co-op Bank',
-    'RAJKOT': 'Rajkot Nagarik Sahakari Bank', 'RNSB': 'Rajkot Nagarik Sahakari Bank',
+    'KALUPUR': 'Kalupur Commercial Co-op Bank',
+    'KCCB': 'Kalupur Commercial Co-op Bank',
+    'RAJKOT': 'Rajkot Nagarik Sahakari Bank',
+    'RNSB': 'Rajkot Nagarik Sahakari Bank',
     'PUNE': 'Pune People\'s Co-op Bank', 'PMC': 'Pune People\'s Co-op Bank',
     'CITIZEN': 'Citizen Credit Co-op Bank', 'CCBL': 'Citizen Credit Co-op Bank',
 
@@ -626,7 +691,9 @@ class CompiledPatterns {
     // Foreign Banks in India
     'CITI': 'Citi Bank', 'CITIBK': 'Citi Bank',
     'HSBC': 'HSBC India', 'HSBCIN': 'HSBC India',
-    'SC': 'Standard Chartered', 'SCBL': 'Standard Chartered', 'STANCB': 'Standard Chartered',
+    'SC': 'Standard Chartered',
+    'SCBL': 'Standard Chartered',
+    'STANCB': 'Standard Chartered',
     'DBS': 'DBS Bank India', 'DBSBNK': 'DBS Bank India',
     'DEUTSCHE': 'Deutsche Bank', 'DB': 'Deutsche Bank',
   };

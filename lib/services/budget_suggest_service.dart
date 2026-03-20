@@ -71,8 +71,18 @@ class BudgetPlan {
 class BudgetSuggestService {
   // Category classifications
   static const _essentialCategories = {
-    'Rent', 'EMI', 'Loan', 'Insurance', 'Utilities', 'Bills',
-    'Groceries', 'Medical', 'Health', 'Education', 'Fuel', 'Transport',
+    'Rent',
+    'EMI',
+    'Loan',
+    'Insurance',
+    'Utilities',
+    'Bills',
+    'Groceries',
+    'Medical',
+    'Health',
+    'Education',
+    'Fuel',
+    'Transport',
   };
 
   static const _categoryIcons = {
@@ -118,7 +128,9 @@ class BudgetSuggestService {
     final m3Expenses = _monthExpenses(active, month3Start, month2Start);
 
     // Calculate monthly income (average of last 3 months)
-    final incomes = active.where((t) => t.type == TransactionType.income).toList();
+    final incomes = active
+        .where((t) => t.type == TransactionType.income)
+        .toList();
     final m1Income = _monthSum(incomes, month1Start, currentStart);
     final m2Income = _monthSum(incomes, month2Start, month1Start);
     final m3Income = _monthSum(incomes, month3Start, month2Start);
@@ -156,25 +168,40 @@ class BudgetSuggestService {
       final suggested = weightedAvg * (1 - cutFactor);
       final stretch = weightedAvg * (1 - stretchCutFactor);
 
-      final difficulty = _assessDifficulty(cutFactor, stretchCutFactor, v1, v2, v3);
-      final rationale = _generateRationale(cat, weightedAvg, suggested, isEssential, v1, v2);
+      final difficulty = _assessDifficulty(
+        cutFactor,
+        stretchCutFactor,
+        v1,
+        v2,
+        v3,
+      );
+      final rationale = _generateRationale(
+        cat,
+        weightedAvg,
+        suggested,
+        isEssential,
+        v1,
+        v2,
+      );
 
       totalCurrent += weightedAvg;
       totalSuggested += suggested;
       totalStretch += stretch;
 
-      suggestions.add(BudgetSuggestion(
-        category: cat,
-        icon: _categoryIcons[cat] ?? Icons.inventory_2_rounded,
-        currentAverage: weightedAvg,
-        suggestedBudget: suggested,
-        stretchBudget: stretch,
-        potentialMonthlySaving: weightedAvg - suggested,
-        potentialAnnualSaving: (weightedAvg - suggested) * 12,
-        difficulty: difficulty,
-        rationale: rationale,
-        isEssential: isEssential,
-      ));
+      suggestions.add(
+        BudgetSuggestion(
+          category: cat,
+          icon: _categoryIcons[cat] ?? Icons.inventory_2_rounded,
+          currentAverage: weightedAvg,
+          suggestedBudget: suggested,
+          stretchBudget: stretch,
+          potentialMonthlySaving: weightedAvg - suggested,
+          potentialAnnualSaving: (weightedAvg - suggested) * 12,
+          difficulty: difficulty,
+          rationale: rationale,
+          isEssential: isEssential,
+        ),
+      );
     }
 
     // Sort: discretionary first (more actionable), then by saving potential
@@ -183,11 +210,19 @@ class BudgetSuggestService {
       return b.potentialMonthlySaving.compareTo(a.potentialMonthlySaving);
     });
 
-    final currentSavingsRate = avgIncome > 0 ? (avgIncome - totalCurrent) / avgIncome : 0.0;
-    final suggestedSavingsRate = avgIncome > 0 ? (avgIncome - totalSuggested) / avgIncome : 0.0;
+    final currentSavingsRate = avgIncome > 0
+        ? (avgIncome - totalCurrent) / avgIncome
+        : 0.0;
+    final suggestedSavingsRate = avgIncome > 0
+        ? (avgIncome - totalSuggested) / avgIncome
+        : 0.0;
 
     final advice = _generateOverallAdvice(
-      currentSavingsRate, suggestedSavingsRate, totalCurrent, totalSuggested, avgIncome,
+      currentSavingsRate,
+      suggestedSavingsRate,
+      totalCurrent,
+      totalSuggested,
+      avgIncome,
     );
 
     return BudgetPlan(
@@ -204,7 +239,9 @@ class BudgetSuggestService {
   }
 
   static Map<String, double> _monthExpenses(
-    List<Transaction> txns, DateTime start, DateTime end,
+    List<Transaction> txns,
+    DateTime start,
+    DateTime end,
   ) {
     final map = <String, double>{};
     for (final t in txns) {
@@ -217,14 +254,22 @@ class BudgetSuggestService {
     return map;
   }
 
-  static double _monthSum(List<Transaction> txns, DateTime start, DateTime end) {
+  static double _monthSum(
+    List<Transaction> txns,
+    DateTime start,
+    DateTime end,
+  ) {
     return txns
         .where((t) => !t.date.isBefore(start) && t.date.isBefore(end))
         .fold(0.0, (s, t) => s + t.amount);
   }
 
   static BudgetDifficulty _assessDifficulty(
-    double cut, double stretchCut, double v1, double v2, double v3,
+    double cut,
+    double stretchCut,
+    double v1,
+    double v2,
+    double v3,
   ) {
     // Check trend: if already decreasing, easier
     final isDecreasing = v1 < v2 && v2 < v3;
@@ -237,7 +282,12 @@ class BudgetSuggestService {
   }
 
   static String _generateRationale(
-    String cat, double avg, double suggested, bool essential, double v1, double v2,
+    String cat,
+    double avg,
+    double suggested,
+    bool essential,
+    double v1,
+    double v2,
   ) {
     if (essential) {
       return 'As an essential expense, we suggest a modest 5% buffer. Your 3-month average is ${CurrencyHelper.format(avg)}.';
@@ -252,7 +302,11 @@ class BudgetSuggestService {
   }
 
   static String _generateOverallAdvice(
-    double currentRate, double suggestedRate, double spend, double suggested, double income,
+    double currentRate,
+    double suggestedRate,
+    double spend,
+    double suggested,
+    double income,
   ) {
     final monthlySaving = spend - suggested;
     final annualSaving = monthlySaving * 12;
