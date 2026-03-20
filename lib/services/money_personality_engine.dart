@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import '../models/transaction_model.dart';
 
 /// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -7,11 +8,11 @@ import '../models/transaction_model.dart';
 /// spending patterns. Not a quiz — it's data-driven.
 ///
 /// PERSONALITY TYPES (5):
-///  1. 🛡️ Guardian — cautious, high savings rate, consistent
-///  2. 🎯 Strategist — planned, goal-oriented, balanced
-///  3. 🎭 Spontaneous — impulsive, variable, experience-driven
-///  4. 🏆 Achiever — income-focused, growth-oriented
-///  5. 🎪 Social Spender — generous, social, dining/entertainment heavy
+///  1. Guardian — cautious, high savings rate, consistent
+///  2. Strategist — planned, goal-oriented, balanced
+///  3. Spontaneous — impulsive, variable, experience-driven
+///  4. Achiever — income-focused, growth-oriented
+///  5. Social Spender — generous, social, dining/entertainment heavy
 ///
 /// TRAITS (scored 0-100):
 ///  - Discipline: consistency in spending
@@ -25,13 +26,13 @@ enum PersonalityType { guardian, strategist, spontaneous, achiever, socialSpende
 
 class PersonalityTrait {
   final String name;
-  final String emoji;
+  final IconData icon;
   final int score; // 0-100
   final String description;
 
   const PersonalityTrait({
     required this.name,
-    required this.emoji,
+    required this.icon,
     required this.score,
     required this.description,
   });
@@ -39,7 +40,7 @@ class PersonalityTrait {
 
 class MoneyPersonality {
   final PersonalityType type;
-  final String emoji;
+  final IconData icon;
   final String title;
   final String subtitle;
   final String description;
@@ -53,7 +54,7 @@ class MoneyPersonality {
 
   const MoneyPersonality({
     required this.type,
-    required this.emoji,
+    required this.icon,
     required this.title,
     required this.subtitle,
     required this.description,
@@ -101,31 +102,31 @@ class MoneyPersonalityEngine {
     final traits = [
       PersonalityTrait(
         name: 'Discipline',
-        emoji: '📏',
+        icon: Icons.straighten_rounded,
         score: disciplineScore,
         description: _traitDescription('discipline', disciplineScore),
       ),
       PersonalityTrait(
         name: 'Generosity',
-        emoji: '🤝',
+        icon: Icons.handshake_rounded,
         score: generosityScore,
         description: _traitDescription('generosity', generosityScore),
       ),
       PersonalityTrait(
         name: 'Risk Tolerance',
-        emoji: '🎲',
+        icon: Icons.casino_rounded,
         score: riskScore,
         description: _traitDescription('risk', riskScore),
       ),
       PersonalityTrait(
         name: 'Impulsiveness',
-        emoji: '⚡',
+        icon: Icons.bolt_rounded,
         score: impulseScore,
         description: _traitDescription('impulse', impulseScore),
       ),
       PersonalityTrait(
         name: 'Frugality',
-        emoji: '🪙',
+        icon: Icons.monetization_on_rounded,
         score: frugalityScore,
         description: _traitDescription('frugality', frugalityScore),
       ),
@@ -136,7 +137,7 @@ class MoneyPersonalityEngine {
 
     return MoneyPersonality(
       type: type,
-      emoji: profile['emoji']!,
+      icon: profile['icon']! as IconData,
       title: profile['title']!,
       subtitle: profile['subtitle']!,
       description: profile['description']!,
@@ -277,7 +278,7 @@ class MoneyPersonalityEngine {
     switch (type) {
       case PersonalityType.guardian:
         return {
-          'emoji': '🛡️',
+          'icon': Icons.shield_rounded,
           'title': 'The Guardian',
           'subtitle': 'Cautious & Consistent',
           'description':
@@ -288,7 +289,7 @@ class MoneyPersonalityEngine {
         };
       case PersonalityType.strategist:
         return {
-          'emoji': '🎯',
+          'icon': Icons.track_changes_rounded,
           'title': 'The Strategist',
           'subtitle': 'Planned & Balanced',
           'description':
@@ -299,7 +300,7 @@ class MoneyPersonalityEngine {
         };
       case PersonalityType.spontaneous:
         return {
-          'emoji': '🎭',
+          'icon': Icons.theater_comedy_rounded,
           'title': 'The Spontaneous',
           'subtitle': 'Flexible & Experience-Driven',
           'description':
@@ -310,7 +311,7 @@ class MoneyPersonalityEngine {
         };
       case PersonalityType.achiever:
         return {
-          'emoji': '🏆',
+          'icon': Icons.emoji_events_rounded,
           'title': 'The Achiever',
           'subtitle': 'Growth-Oriented & Ambitious',
           'description':
@@ -321,7 +322,7 @@ class MoneyPersonalityEngine {
         };
       case PersonalityType.socialSpender:
         return {
-          'emoji': '🎪',
+          'icon': Icons.festival_rounded,
           'title': 'The Social Spender',
           'subtitle': 'Generous & Community-Driven',
           'description':
@@ -390,7 +391,7 @@ class MoneyPersonalityEngine {
   static MoneyPersonality _insufficientData(DateTime now, int count) {
     return MoneyPersonality(
       type: PersonalityType.strategist,
-      emoji: '🔮',
+      icon: Icons.psychology_rounded,
       title: 'Discovering...',
       subtitle: 'More data needed',
       description:
