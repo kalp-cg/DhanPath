@@ -335,7 +335,7 @@ class _NotificationSettingsScreenState
                 onPressed: () async {
                   await NotificationService().showNotification(
                     id: 99999,
-                    title: '🔔 Test Notification',
+                    title: 'Test Notification',
                     body:
                         'If you see this with sound at the top of your screen, notifications work!',
                     payload: 'test',
