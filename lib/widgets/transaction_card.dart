@@ -54,7 +54,7 @@ class TransactionCard extends StatelessWidget {
     final isIncome = transaction.type == TransactionType.income;
     final color = _getTypeColor(cs);
     final amountPrefix = isIncome ? '+' : '-';
-    final emoji = CategoryIcons.getIcon(transaction.category);
+    final catIcon = CategoryIcons.getIcon(transaction.category);
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -84,7 +84,7 @@ class TransactionCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Center(
-                  child: Text(emoji, style: const TextStyle(fontSize: 22)),
+                child: Icon(catIcon, size: 22, color: color),
                 ),
               ),
               const SizedBox(width: 14),
