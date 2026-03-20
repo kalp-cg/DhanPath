@@ -164,6 +164,8 @@ class TransactionRepositoryImpl implements TransactionRepository {
   @override
   Future<Result<int>> insertTransaction(Transaction transaction) async {
     try {
+      await _databaseHelper.upsertAccountFromTransaction(transaction);
+      
       final db = await _databaseHelper.database;
       final id = await db.insert(
         'transactions',
@@ -466,6 +468,7 @@ class TransactionRepositoryImpl implements TransactionRepository {
       final batch = db.batch();
 
       for (var transaction in transactions) {
+        await _databaseHelper.upsertAccountFromTransaction(transaction);
         batch.insert(
           'transactions',
           transaction.toMap(),
