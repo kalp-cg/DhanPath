@@ -7,6 +7,7 @@ import '../providers/theme_provider.dart';
 import '../providers/transaction_provider.dart';
 import '../services/backup_service.dart';
 import '../services/secure_storage_service.dart';
+import '../services/user_preferences_service.dart';
 import '../screens/manage_categories_screen.dart';
 import '../screens/rules_screen.dart';
 import '../screens/unrecognized_sms_screen.dart';
@@ -28,6 +29,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _biometricEnabled = false;
   bool _biometricAvailable = false;
   bool _isLoadingLock = true;
+  bool _simpleModeEnabled = false;
   final _secureStorage = SecureStorageService();
 
   @override
@@ -48,11 +50,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           await localAuth.isDeviceSupported();
     } catch (_) {}
 
+    final simpleMode = await UserPreferencesService().isSimpleMode();
+
     if (mounted) {
       setState(() {
         _appLockEnabled = enabled;
         _biometricEnabled = biometricEnabled;
         _biometricAvailable = bioAvailable;
+        _simpleModeEnabled = simpleMode;
         _isLoadingLock = false;
       });
     }
@@ -157,139 +162,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: AppTheme.spacingSm),
         children: [
-          // ── Account Management ──
-          _SectionHeader(title: 'Account Management'),
-          _SettingsCard(
-            children: [
-              _SettingsTile(
-                icon: Icons.auto_fix_high_rounded,
-                iconColor: cs.primary,
-                title: 'Automation Rules',
-                subtitle: 'Auto-categorize transactions',
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const RulesScreen()),
-                ),
-              ),
-              const _TileDivider(),
-              _SettingsTile(
-                icon: Icons.sms_failed_outlined,
-                iconColor: cs.secondary,
-                title: 'Unrecognized SMS',
-                subtitle: 'View SMS that failed parsing',
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const UnrecognizedSmsScreen(),
-                  ),
-                ),
-              ),
-              const _TileDivider(),
-              _SettingsTile(
-                icon: Icons.category_rounded,
-                iconColor: const Color(0xFF7C4DFF),
-                title: 'Categories',
-                subtitle: 'Manage expense & income categories',
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const ManageCategoriesScreen(),
-                  ),
-                ),
-              ),
-              const _TileDivider(),
-              _SettingsTile(
-                icon: Icons.account_balance_rounded,
-                iconColor: const Color(0xFF00897B),
-                title: 'Manage Accounts',
-                subtitle: 'Add and manage bank accounts',
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const ManageAccountsScreen(),
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          // ── Data ──
-          _SectionHeader(title: 'Data'),
-          _SettingsCard(
-            children: [
-              _SettingsTile(
-                icon: Icons.file_download_rounded,
-                iconColor: cs.primary,
-                title: 'Export Transactions',
-                subtitle: 'Export to CSV or PDF',
-                onTap: () {
-                  showDialog(
-                    context: context,
-                    builder: (context) => const ExportDialog(),
-                  );
-                },
-              ),
-              const _TileDivider(),
-              _SettingsTile(
-                icon: Icons.backup_rounded,
-                iconColor: const Color(0xFF43A047),
-                title: 'Backup Data',
-                subtitle: 'Save a copy of your data',
-                onTap: () async {
-                  try {
-                    await BackupService().createBackup();
-                  } catch (e) {
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Backup failed: $e')),
-                      );
-                    }
-                  }
-                },
-              ),
-              const _TileDivider(),
-              _SettingsTile(
-                icon: Icons.restore_rounded,
-                iconColor: Theme.of(context).colorScheme.primary,
-                title: 'Restore Data',
-                subtitle: 'Restore from a backup file',
-                onTap: () async {
-                  try {
-                    bool success = await BackupService().restoreBackup();
-                    if (success && mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Restore successful!')),
-                      );
-                      Provider.of<TransactionProvider>(
-                        context,
-                        listen: false,
-                      ).loadTransactions();
-                    }
-                  } catch (e) {
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Restore failed: $e')),
-                      );
-                    }
-                  }
-                },
-              ),
-              const _TileDivider(),
-              _SettingsTile(
-                icon: Icons.delete_forever_rounded,
-                iconColor: cs.error,
-                title: 'Clear All Transactions',
-                subtitle: 'Delete all data and rescan inbox',
-                isDestructive: true,
-                onTap: _showClearDataDialog,
-              ),
-            ],
-          ),
-
           // ── Preferences ──
           _SectionHeader(title: 'Preferences'),
           _SettingsCard(
             children: [
+              _SettingsTile(
+                icon: Icons.brightness_6_rounded,
+                iconColor: const Color(0xFFE17055),
+                title: 'Simple Mode',
+                subtitle: 'Hide advanced charts & metrics',
+                trailing: Switch.adaptive(
+                  value: _simpleModeEnabled,
+                  onChanged: (val) async {
+                    await UserPreferencesService().setSimpleMode(val);
+                    setState(() => _simpleModeEnabled = val);
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(val ? 'Simple Mode enabled' : 'Simple Mode disabled')),
+                      );
+                    }
+                  },
+                ),
+              ),
+              const _TileDivider(),
               // Theme selector
               Padding(
                 padding: const EdgeInsets.symmetric(
@@ -372,7 +267,75 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   },
                 ),
               ),
+            ],
+          ),
+
+          // ── Budget ──
+          _SectionHeader(title: 'Budget'),
+          _SettingsCard(
+            children: [
+              _SettingsTile(
+                icon: Icons.category_rounded,
+                iconColor: const Color(0xFF7C4DFF),
+                title: 'Categories',
+                subtitle: 'Manage expense & income categories',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const ManageCategoriesScreen(),
+                  ),
+                ),
+              ),
               const _TileDivider(),
+              _SettingsTile(
+                icon: Icons.auto_fix_high_rounded,
+                iconColor: cs.primary,
+                title: 'Automation Rules',
+                subtitle: 'Auto-categorize transactions',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const RulesScreen()),
+                ),
+              ),
+              const _TileDivider(),
+              _SettingsTile(
+                icon: Icons.account_balance_rounded,
+                iconColor: const Color(0xFF00897B),
+                title: 'Manage Accounts',
+                subtitle: 'Add and manage bank accounts',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const ManageAccountsScreen(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          // ── Notifications ──
+          _SectionHeader(title: 'Notifications'),
+          _SettingsCard(
+            children: [
+              _SettingsTile(
+                icon: Icons.notifications_rounded,
+                iconColor: const Color(0xFFBB86FC),
+                title: 'Notification Settings',
+                subtitle: 'Alerts, reminders & smart tips',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const NotificationSettingsScreen(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          // ── Security ──
+          _SectionHeader(title: 'Security'),
+          _SettingsCard(
+            children: [
               // App Lock
               _SettingsTile(
                 icon: Icons.lock_rounded,
@@ -423,21 +386,88 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
 
-          // ── Notifications ──
-          _SectionHeader(title: 'Notifications'),
+          // ── Data ──
+          _SectionHeader(title: 'Data'),
           _SettingsCard(
             children: [
               _SettingsTile(
-                icon: Icons.notifications_rounded,
-                iconColor: const Color(0xFFBB86FC),
-                title: 'Notification Settings',
-                subtitle: 'Alerts, reminders & smart tips',
+                icon: Icons.file_download_rounded,
+                iconColor: cs.primary,
+                title: 'Export Transactions',
+                subtitle: 'Export to CSV or PDF',
+                onTap: () {
+                  showDialog(
+                    context: context,
+                    builder: (context) => const ExportDialog(),
+                  );
+                },
+              ),
+              const _TileDivider(),
+              _SettingsTile(
+                icon: Icons.backup_rounded,
+                iconColor: const Color(0xFF43A047),
+                title: 'Backup Data',
+                subtitle: 'Save a copy of your data',
+                onTap: () async {
+                  try {
+                    await BackupService().createBackup();
+                  } catch (e) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Backup failed: $e')),
+                      );
+                    }
+                  }
+                },
+              ),
+              const _TileDivider(),
+              _SettingsTile(
+                icon: Icons.restore_rounded,
+                iconColor: Theme.of(context).colorScheme.primary,
+                title: 'Restore Data',
+                subtitle: 'Restore from a backup file',
+                onTap: () async {
+                  try {
+                    bool success = await BackupService().restoreBackup();
+                    if (success && mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Restore successful!')),
+                      );
+                      Provider.of<TransactionProvider>(
+                        context,
+                        listen: false,
+                      ).loadTransactions();
+                    }
+                  } catch (e) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Restore failed: $e')),
+                      );
+                    }
+                  }
+                },
+              ),
+              const _TileDivider(),
+              _SettingsTile(
+                icon: Icons.sms_failed_outlined,
+                iconColor: cs.secondary,
+                title: 'Unrecognized SMS',
+                subtitle: 'View SMS that failed parsing',
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => const NotificationSettingsScreen(),
+                    builder: (_) => const UnrecognizedSmsScreen(),
                   ),
                 ),
+              ),
+              const _TileDivider(),
+              _SettingsTile(
+                icon: Icons.delete_forever_rounded,
+                iconColor: cs.error,
+                title: 'Clear All Transactions',
+                subtitle: 'Delete all data and rescan inbox',
+                isDestructive: true,
+                onTap: _showClearDataDialog,
               ),
             ],
           ),
