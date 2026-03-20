@@ -1,14 +1,15 @@
+import 'package:flutter/material.dart';
 import '../models/transaction_model.dart';
 
 /// A single insight card for the spending story
 class StoryInsight {
-  final String emoji;
+  final IconData icon;
   final String title;
   final String body;
   final StoryInsightType type;
 
   const StoryInsight({
-    required this.emoji,
+    required this.icon,
     required this.title,
     required this.body,
     required this.type,
@@ -168,23 +169,23 @@ class SpendingStoryService {
     final period = isCurrentMonth ? 'so far this month' : 'this month';
 
     String body;
-    String emoji;
+    IconData icon;
     if (savings > 0 && income > 0) {
       final pct = (savings / income * 100).round();
       body =
-          '$verb ₹${_fmt(expenses)} $period and saved $pct% of your income. Keep it up!';
-      emoji = '🎯';
+          '$verb ${_currFmt}${_fmt(expenses)} $period and saved $pct% of your income. Keep it up!';
+      icon = Icons.track_changes_rounded;
     } else if (savings < 0) {
       body =
-          '$verb ₹${_fmt(expenses)} $period — that\'s ₹${_fmt(-savings)} more than you earned. Time to cut back.';
-      emoji = '⚠️';
+          '$verb ${_currFmt}${_fmt(expenses)} $period — that\'s ${_currFmt}${_fmt(-savings)} more than you earned. Time to cut back.';
+      icon = Icons.warning_rounded;
     } else {
-      body = '$verb ₹${_fmt(expenses)} $period.';
-      emoji = '📊';
+      body = '$verb ${_currFmt}${_fmt(expenses)} $period.';
+      icon = Icons.bar_chart_rounded;
     }
 
     return StoryInsight(
-      emoji: emoji,
+      icon: icon,
       title: 'The Big Picture',
       body: body,
       type: StoryInsightType.headline,
@@ -209,9 +210,9 @@ class SpendingStoryService {
     final pct = (top.value / totalExp * 100).round();
 
     return StoryInsight(
-      emoji: _categoryEmoji(top.key),
+      icon: _categoryIcon(top.key),
       title: 'Top Category',
-      body: '${top.key} took $pct% of your spending at ₹${_fmt(top.value)}.',
+      body: '${top.key} took $pct% of your spending at ${_currFmt}${_fmt(top.value)}.',
       type: StoryInsightType.topCategory,
     );
   }
@@ -236,10 +237,10 @@ class SpendingStoryService {
     final count = merchantCount[top.key] ?? 1;
 
     return StoryInsight(
-      emoji: '🏪',
+      icon: Icons.store_rounded,
       title: 'Favourite Spot',
       body:
-          'You visited ${top.key} $count ${count == 1 ? 'time' : 'times'}, spending ₹${_fmt(top.value)} in total.',
+          'You visited ${top.key} $count ${count == 1 ? 'time' : 'times'}, spending ${_currFmt}${_fmt(top.value)} in total.',
       type: StoryInsightType.topMerchant,
     );
   }
@@ -258,18 +259,18 @@ class SpendingStoryService {
 
     if (diff > 0) {
       return StoryInsight(
-        emoji: '📈',
+        icon: Icons.trending_up_rounded,
         title: 'vs Last Month',
         body:
-            'You spent $pct% more than last month — that\'s ₹${_fmt(diff)} extra.',
+            'You spent $pct% more than last month — that\'s ${_currFmt}${_fmt(diff)} extra.',
         type: StoryInsightType.comparison,
       );
     } else if (diff < 0) {
       return StoryInsight(
-        emoji: '📉',
+        icon: Icons.trending_down_rounded,
         title: 'vs Last Month',
         body:
-            'Nice! You spent $pct% less than last month, saving ₹${_fmt(-diff)}.',
+            'Nice! You spent $pct% less than last month, saving ${_currFmt}${_fmt(-diff)}.',
         type: StoryInsightType.comparison,
       );
     }
@@ -298,10 +299,10 @@ class SpendingStoryService {
     final dayName = dayNames[dt.weekday - 1];
 
     return StoryInsight(
-      emoji: '💸',
+      icon: Icons.payments_rounded,
       title: 'Biggest Spending Day',
       body:
-          '$dayName, ${dt.day}${_daySuffix(dt.day)} was your heaviest day at ₹${_fmt(top.value)}.',
+          '$dayName, ${dt.day}${_daySuffix(dt.day)} was your heaviest day at ${_currFmt}${_fmt(top.value)}.',
       type: StoryInsightType.biggestDay,
     );
   }
@@ -319,7 +320,7 @@ class SpendingStoryService {
           'Only $noSpendDays no-spend ${noSpendDays == 1 ? 'day' : 'days'} this month. Try a no-spend challenge?';
     }
     return StoryInsight(
-      emoji: '🧘',
+      icon: Icons.self_improvement_rounded,
       title: 'No-Spend Days',
       body: body,
       type: StoryInsightType.noSpend,
@@ -329,23 +330,23 @@ class SpendingStoryService {
   static StoryInsight _savingsInsight(double rate, double amount) {
     final pct = (rate * 100).round();
     String body;
-    String emoji;
+    IconData icon;
     if (pct >= 30) {
-      body = 'You saved $pct% of your income (₹${_fmt(amount)}). Outstanding!';
-      emoji = '🏆';
+      body = 'You saved $pct% of your income (${_currFmt}${_fmt(amount)}). Outstanding!';
+      icon = Icons.emoji_events_rounded;
     } else if (pct >= 15) {
-      body = 'You saved $pct% of your income (₹${_fmt(amount)}). Good going!';
-      emoji = '💪';
+      body = 'You saved $pct% of your income (${_currFmt}${_fmt(amount)}). Good going!';
+      icon = Icons.fitness_center_rounded;
     } else if (pct > 0) {
       body =
-          'You saved $pct% of your income (₹${_fmt(amount)}). Aim for 20% next month!';
-      emoji = '🌱';
+          'You saved $pct% of your income (${_currFmt}${_fmt(amount)}). Aim for 20% next month!';
+      icon = Icons.eco_rounded;
     } else {
       body = 'Your savings rate is $pct%. Time to review your spending.';
-      emoji = '⚡';
+      icon = Icons.bolt_rounded;
     }
     return StoryInsight(
-      emoji: emoji,
+      icon: icon,
       title: 'Savings Score',
       body: body,
       type: StoryInsightType.savingsRate,
@@ -393,24 +394,26 @@ class SpendingStoryService {
     }
   }
 
-  static String _categoryEmoji(String category) {
+  static const _currFmt = '\u20B9';
+
+  static IconData _categoryIcon(String category) {
     const map = {
-      'Food & Dining': '🍔',
-      'Transportation': '🚗',
-      'Shopping': '🛒',
-      'Entertainment': '🎬',
-      'Utilities': '💡',
-      'Healthcare': '🏥',
-      'Education': '📚',
-      'Fitness': '💪',
-      'Banking': '🏦',
-      'Groceries': '🥦',
-      'Tuition': '🎓',
-      'Hostel & Rent': '🏠',
-      'Mess & Canteen': '🍽️',
-      'Mobile & Internet': '📱',
-      'Subscription': '🔔',
+      'Food & Dining': Icons.restaurant_rounded,
+      'Transportation': Icons.directions_car_rounded,
+      'Shopping': Icons.shopping_cart_rounded,
+      'Entertainment': Icons.movie_rounded,
+      'Utilities': Icons.lightbulb_outline_rounded,
+      'Healthcare': Icons.local_hospital_rounded,
+      'Education': Icons.school_rounded,
+      'Fitness': Icons.fitness_center_rounded,
+      'Banking': Icons.account_balance_rounded,
+      'Groceries': Icons.local_grocery_store_rounded,
+      'Tuition': Icons.school_rounded,
+      'Hostel & Rent': Icons.home_rounded,
+      'Mess & Canteen': Icons.restaurant_menu_rounded,
+      'Mobile & Internet': Icons.smartphone_rounded,
+      'Subscription': Icons.notifications_rounded,
     };
-    return map[category] ?? '📦';
+    return map[category] ?? Icons.inventory_2_rounded;
   }
 }
