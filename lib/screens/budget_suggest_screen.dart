@@ -9,7 +9,7 @@ import '../widgets/dhanpath_components.dart';
 /// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 /// Smart Budget Suggest Screen
 ///
-/// AI-powered budget recommendations per category.
+/// Budget Recommendations per category.
 /// Shows current vs suggested with projected savings.
 /// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
@@ -56,7 +56,7 @@ class BudgetSuggestScreen extends StatelessWidget {
                 ),
                 child: Column(
                   children: [
-                    const Text('💡', style: TextStyle(fontSize: 36)),
+                    Icon(Icons.lightbulb_outline_rounded, size: 36, color: Colors.white),
                     const SizedBox(height: 8),
                     Text(
                       'Your Budget Plan',
@@ -113,7 +113,7 @@ class BudgetSuggestScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '📈 Savings Rate',
+                      'Savings Rate',
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
@@ -143,7 +143,7 @@ class BudgetSuggestScreen extends StatelessWidget {
               ),
 
               // ── Category Suggestions ──
-              SectionHeader(title: '📋 Category Budgets'),
+              SectionHeader(title: 'Category Budgets'),
 
               ...plan.suggestions.map(
                 (s) => _SuggestionCard(suggestion: s),
@@ -161,7 +161,7 @@ class BudgetSuggestScreen extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('🎯', style: TextStyle(fontSize: 24)),
+                    Icon(Icons.track_changes_rounded, size: 24, color: cs.primary),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -318,7 +318,7 @@ class _SuggestionCard extends StatelessWidget {
             // Header
             Row(
               children: [
-                Text(suggestion.emoji, style: const TextStyle(fontSize: 24)),
+                Icon(suggestion.icon, size: 24, color: cs.primary),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
