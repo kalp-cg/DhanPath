@@ -310,9 +310,10 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
                         ),
                         child: Row(
                           children: [
-                            Text(
+                            Icon(
                               CategoryIcons.getIcon(entry.key),
-                              style: const TextStyle(fontSize: 24),
+                              size: 24,
+                              color: cs.primary,
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -382,7 +383,7 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
                   ),
                   const SizedBox(height: 12),
                   _buildInsightCard(
-                    '🏆',
+                    Icons.emoji_events_rounded,
                     'Biggest Expense',
                     '${_fmt(_largestExpense)} on $_largestCategory',
                     cs,
@@ -390,7 +391,7 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
                   ),
                   const SizedBox(height: 8),
                   _buildInsightCard(
-                    '🚫',
+                    Icons.do_not_disturb_on_rounded,
                     'No-Spend Days',
                     '$_noSpendDays days with no expenses',
                     cs,
@@ -398,7 +399,7 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
                   ),
                   const SizedBox(height: 8),
                   _buildInsightCard(
-                    '💡',
+                    Icons.savings_rounded,
                     'Savings Potential',
                     _totalIncome > _totalExpense
                         ? 'You saved ${_fmt(_totalIncome - _totalExpense)} this month!'
@@ -474,7 +475,7 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
   }
 
   Widget _buildInsightCard(
-    String emoji,
+    IconData icon,
     String title,
     String subtitle,
     ColorScheme cs,
@@ -493,7 +494,7 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
       ),
       child: Row(
         children: [
-          Text(emoji, style: const TextStyle(fontSize: 28)),
+          Icon(icon, size: 28, color: cs.primary),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
