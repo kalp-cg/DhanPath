@@ -39,6 +39,7 @@ class AppTheme {
   static const Color brandGreen = Color(0xFF2ECC71);
   static const Color brandPurple = Color(0xFFBB86FC);
   static const Color brandDarkCard = Color(0xFF1A1A1A);
+  static const Color budgetSuccess = Color(0xFF00C853);
 
   // ━━━ Light Theme Colors ━━━
   static const Color _lightPrimary = Color(0xFF1B8A4A);
