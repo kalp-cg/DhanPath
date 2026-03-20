@@ -60,8 +60,6 @@ dependencies:
   flutter_local_notifications: 18.0.1
   timezone: ^0.10.0
   url_launcher: ^6.2.5
-  firebase_core: ^4.5.0
-  firebase_messaging: ^16.1.2
 
 dev_dependencies:
   flutter_test:
