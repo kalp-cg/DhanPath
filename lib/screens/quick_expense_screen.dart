@@ -201,7 +201,7 @@ class _QuickExpenseScreenState extends State<QuickExpenseScreen> {
                 runSpacing: 8,
                 children: CategoryIcons.studentCategories.map((cat) {
                   final isSelected = _selectedCategory == cat;
-                  final icon = CategoryIcons.getIcon(cat);
+                  final catIcon = CategoryIcons.getIcon(cat);
                   return GestureDetector(
                     onTap: () {
                       HapticFeedback.selectionClick();
@@ -232,7 +232,7 @@ class _QuickExpenseScreenState extends State<QuickExpenseScreen> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(icon, style: const TextStyle(fontSize: 18)),
+                          Icon(catIcon, size: 18, color: isSelected ? cs.primary : cs.onSurface.withOpacity(0.6)),
                           const SizedBox(width: 6),
                           Text(
                             cat,
