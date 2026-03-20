@@ -12,39 +12,35 @@ abstract class Failure {
 
 /// Database operation failures
 class DatabaseFailure extends Failure {
-  const DatabaseFailure(String message, [dynamic error])
-    : super(message, error);
+  const DatabaseFailure(super.message, [super.error]);
 }
 
 /// Network operation failures
 class NetworkFailure extends Failure {
-  const NetworkFailure(String message, [dynamic error]) : super(message, error);
+  const NetworkFailure(super.message, [super.error]);
 }
 
 /// Validation failures
 class ValidationFailure extends Failure {
-  const ValidationFailure(String message, [dynamic error])
-    : super(message, error);
+  const ValidationFailure(super.message, [super.error]);
 }
 
 /// SMS parsing failures
 class ParsingFailure extends Failure {
-  const ParsingFailure(String message, [dynamic error]) : super(message, error);
+  const ParsingFailure(super.message, [super.error]);
 }
 
 /// Cache failures
 class CacheFailure extends Failure {
-  const CacheFailure(String message, [dynamic error]) : super(message, error);
+  const CacheFailure(super.message, [super.error]);
 }
 
 /// Permission failures
 class PermissionFailure extends Failure {
-  const PermissionFailure(String message, [dynamic error])
-    : super(message, error);
+  const PermissionFailure(super.message, [super.error]);
 }
 
 /// Unknown/unexpected failures
 class UnexpectedFailure extends Failure {
-  const UnexpectedFailure(String message, [dynamic error])
-    : super(message, error);
+  const UnexpectedFailure(super.message, [super.error]);
 }
