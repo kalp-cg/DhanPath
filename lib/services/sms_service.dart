@@ -1,3 +1,5 @@
+import 'dart:ui';
+import 'package:flutter/widgets.dart';
 import 'package:telephony/telephony.dart';
 import 'package:sqflite/sqflite.dart' hide Transaction;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,6 +14,10 @@ import '../core/parsers/bank_parser_factory.dart';
 // Top-level function for background handling (must be outside any class)
 @pragma('vm:entry-point')
 void backgroundMessageHandler(SmsMessage message) async {
+  // MUST initialize when running in a background isolate!
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
+
   String? sender = message.address;
   String? body = message.body;
   int? date = message.date;
@@ -69,7 +75,7 @@ void backgroundMessageHandler(SmsMessage message) async {
 
           // Check if already completed
           if (currentPaidMonths >= tenureMonths) {
-            print('⚠️ EMI already completed: ${matchingEmi['lender_name']}');
+            print('EMI already completed: ${matchingEmi['lender_name']}');
           } else {
             final newPaidMonths = currentPaidMonths + 1;
             final isCompleted = newPaidMonths >= tenureMonths;
@@ -94,8 +100,8 @@ void backgroundMessageHandler(SmsMessage message) async {
             );
             print(
               isCompleted
-                  ? '🎉 EMI COMPLETED: ${matchingEmi['lender_name']} - All ${tenureMonths} months paid!'
-                  : '✅ EMI updated: ${matchingEmi['lender_name']} - Month ${newPaidMonths}/${tenureMonths}',
+                  ? 'EMI COMPLETED: ${matchingEmi['lender_name']} - All ${tenureMonths} months paid!'
+                  : 'EMI updated: ${matchingEmi['lender_name']} - Month ${newPaidMonths}/${tenureMonths}',
             );
           }
         }
@@ -128,7 +134,7 @@ void backgroundMessageHandler(SmsMessage message) async {
         });
 
         print(
-          '✅ Split Bill created: ${splitBill.billName} with ${splitBill.personName}',
+          'Split Bill created: ${splitBill.billName} with ${splitBill.personName}',
         );
       }
 
@@ -156,7 +162,7 @@ void backgroundMessageHandler(SmsMessage message) async {
           'tag_id': tags.first['id'],
           'created_at': DateTime.now().toIso8601String(),
         }, conflictAlgorithm: ConflictAlgorithm.ignore);
-        print('✅ Transaction auto-tagged: $tagName');
+        print('Transaction auto-tagged: $tagName');
       }
 
       // 4. Check if it's a Bill SMS - auto-create bill reminder
@@ -179,7 +185,7 @@ void backgroundMessageHandler(SmsMessage message) async {
           'updated_at': now.toIso8601String(),
         }, conflictAlgorithm: ConflictAlgorithm.replace);
 
-        print('✅ Bill Reminder auto-created: ${billDetected.billName}');
+        print('Bill Reminder auto-created: ${billDetected.billName}');
       }
 
       // 5. Update Net Worth if it's a major transaction (asset/liability change)
@@ -206,11 +212,11 @@ void backgroundMessageHandler(SmsMessage message) async {
           'net_worth': totalAssets - totalLiabilities,
           'created_at': DateTime.now().toIso8601String(),
         }, conflictAlgorithm: ConflictAlgorithm.replace);
-        print('✅ Net Worth snapshot created');
+        print('Net Worth snapshot created');
       }
 
       print(
-        '🎯 Auto-detection complete for transaction: ${transaction.merchantName}',
+        'Auto-detection complete for transaction: ${transaction.merchantName}',
       );
 
       // ── Fire smart notification for this new transaction ──
@@ -223,7 +229,7 @@ void backgroundMessageHandler(SmsMessage message) async {
           bankName: transaction.bankName,
         );
       } catch (e) {
-        print('⚠️ Notification error: $e');
+        print('Notification error: $e');
       }
     } else {
       // Save to Unrecognized SMS if BankParserFactory didn't recognize it
@@ -250,20 +256,21 @@ class SmsService {
     );
   }
 
-  /// Request SMS permission using the telephony plugin's own SMS-only method.
-  /// Falls back to permission_handler if telephony's method returns null.
   Future<bool> requestPermissions() async {
-    try {
-      // Use telephony's OWN SMS-only permission request (not PhoneAndSms
-      // which also requests READ_PHONE_STATE that isn't in the manifest).
-      final result = await telephony.requestSmsPermissions;
-      if (result == true) return true;
-    } catch (_) {
-      // telephony plugin threw (e.g. permission denied) — try fallback
+    // Request SMS permission
+    final smsStatus = await Permission.sms.status;
+    if (!smsStatus.isGranted) {
+      final result = await Permission.sms.request();
+      if (!result.isGranted) return false;
     }
-    // Fallback: use permission_handler which handles the dialog properly
-    final status = await Permission.sms.request();
-    return status.isGranted;
+
+    // Request notification permission (Android 13+)
+    final notifStatus = await Permission.notification.status;
+    if (!notifStatus.isGranted) {
+      await Permission.notification.request();
+    }
+
+    return true;
   }
 
   /// Scan the SMS inbox for new transactions.
