@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import '../models/transaction_model.dart';
 import 'user_preferences_service.dart';
 
@@ -10,14 +11,14 @@ import 'user_preferences_service.dart';
 /// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 class WeeklyDigestItem {
-  final String emoji;
+  final IconData icon;
   final String label;
   final String value;
   final String? subtext;
   final bool isPositive;
 
   const WeeklyDigestItem({
-    required this.emoji,
+    required this.icon,
     required this.label,
     required this.value,
     this.subtext,
@@ -57,7 +58,7 @@ class WeeklyDigest {
   final int weekNumber;
 
   // Headlines
-  final String headlineEmoji;
+  final IconData headlineIcon;
   final String headline;
   final String subHeadline;
 
@@ -93,7 +94,7 @@ class WeeklyDigest {
     required this.weekStart,
     required this.weekEnd,
     required this.weekNumber,
-    required this.headlineEmoji,
+    required this.headlineIcon,
     required this.headline,
     required this.subHeadline,
     required this.totalSpent,
@@ -225,7 +226,7 @@ class WeeklyDigestService {
       weekStart: weekStart,
       weekEnd: weekEnd,
       weekNumber: weekNumber,
-      headlineEmoji: headlineData.$1,
+      headlineIcon: headlineData.$1,
       headline: headlineData.$2,
       subHeadline: headlineData.$3,
       totalSpent: totalSpent,
@@ -247,25 +248,25 @@ class WeeklyDigestService {
     );
   }
 
-  static (String, String, String) _generateHeadline(
+  static (IconData, String, String) _generateHeadline(
     double spent, double lastWeek, double? change, bool isBetter,
   ) {
     if (spent == 0) {
-      return ('🏖️', 'Zero spending week!', 'You didn\'t spend anything this week. Impressive!');
+      return (Icons.beach_access_rounded, 'Zero spending week!', 'You didn\'t spend anything this week. Impressive!');
     }
     if (change == null) {
-      return ('📊', 'Week in review', 'You spent ${CurrencyHelper.format(spent)} this week.');
+      return (Icons.bar_chart_rounded, 'Week in review', 'You spent ${CurrencyHelper.format(spent)} this week.');
     }
     if (isBetter && change.abs() > 20) {
-      return ('🎉', 'Great week!', 'Spending down ${change.abs().round()}% vs last week');
+      return (Icons.celebration_rounded, 'Great week!', 'Spending down ${change.abs().round()}% vs last week');
     }
     if (isBetter) {
-      return ('✅', 'Steady improvement', 'Slightly better than last week');
+      return (Icons.check_circle_rounded, 'Steady improvement', 'Slightly better than last week');
     }
     if (change > 50) {
-      return ('⚠️', 'Big spending week', 'Spending up ${change.round()}% vs last week');
+      return (Icons.warning_amber_rounded, 'Big spending week', 'Spending up ${change.round()}% vs last week');
     }
-    return ('📈', 'Spending increased', 'Up ${change.round()}% from last week');
+    return (Icons.trending_up_rounded, 'Spending increased', 'Up ${change.round()}% from last week');
   }
 
   static List<WeeklyDigestItem> _generateHighlights(
@@ -276,7 +277,7 @@ class WeeklyDigestService {
     final items = <WeeklyDigestItem>[];
 
     items.add(WeeklyDigestItem(
-      emoji: '💸',
+      icon: Icons.payments_rounded,
       label: 'Total Spent',
       value: CurrencyHelper.format(totalSpent),
       subtext: change != null
@@ -287,7 +288,7 @@ class WeeklyDigestService {
 
     if (totalIncome > 0) {
       items.add(WeeklyDigestItem(
-        emoji: '💰',
+        icon: Icons.account_balance_wallet_rounded,
         label: 'Income Received',
         value: CurrencyHelper.format(totalIncome),
         subtext: totalIncome > totalSpent
@@ -298,14 +299,14 @@ class WeeklyDigestService {
     }
 
     items.add(WeeklyDigestItem(
-      emoji: '🏷️',
+      icon: Icons.label_rounded,
       label: 'Top Category',
       value: topCat,
       subtext: CurrencyHelper.format(topCatAmount),
     ));
 
     items.add(WeeklyDigestItem(
-      emoji: '📅',
+      icon: Icons.calendar_today_rounded,
       label: 'Peak Day',
       value: peakDay,
       subtext: CurrencyHelper.format(peakAmount),
@@ -313,7 +314,7 @@ class WeeklyDigestService {
     ));
 
     items.add(WeeklyDigestItem(
-      emoji: '🔢',
+      icon: Icons.format_list_numbered_rounded,
       label: 'Transactions',
       value: txnCount.toString(),
       subtext: totalSpent > 0 ? 'Avg: ${CurrencyHelper.format(totalSpent / txnCount.clamp(1, 9999))}' : null,
@@ -324,17 +325,17 @@ class WeeklyDigestService {
 
   static String _generateTip(double? change, double spent, double income, String topCat) {
     if (spent == 0) {
-      return '💡 Amazing zero-spend week! Consider putting any savings toward your financial goals.';
+      return 'Amazing zero-spend week! Consider putting any savings toward your financial goals.';
     }
     if (change != null && change > 50) {
-      return '💡 Spending surged this week. Try setting a daily budget for next week — even a loose target helps reduce impulse buys by 20%.';
+      return 'Spending surged this week. Try setting a daily budget for next week — even a loose target helps reduce impulse buys by 20%.';
     }
     if (change != null && change < -20) {
-      return '💡 Great discipline this week! Consistency is key — studies show it takes 66 days to form a habit. Keep it going!';
+      return 'Great discipline this week! Consistency is key — studies show it takes 66 days to form a habit. Keep it going!';
     }
     if (income > 0 && spent > income) {
-      return '💡 You spent more than you earned this week. Review your $topCat spending — small daily cuts add up fast.';
+      return 'You spent more than you earned this week. Review your $topCat spending — small daily cuts add up fast.';
     }
-    return '💡 Track every expense, no matter how small. Research shows that awareness alone reduces overspending by 15%.';
+    return 'Track every expense, no matter how small. Research shows that awareness alone reduces overspending by 15%.';
   }
 }
