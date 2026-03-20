@@ -53,9 +53,10 @@ class AchievementsScreen extends StatelessWidget {
                 ),
                 child: Column(
                   children: [
-                    Text(
-                      stats.level.emoji,
-                      style: const TextStyle(fontSize: 48),
+                    Icon(
+                      stats.level.icon,
+                      size: 48,
+                      color: Colors.white,
                     ),
                     const SizedBox(height: 8),
                     Text(
@@ -114,14 +115,14 @@ class AchievementsScreen extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
                   children: [
-                    _QuickStat(emoji: '🔥', label: 'Streak', value: '${stats.currentStreak} days'),
+                    _QuickStat(icon: Icons.local_fire_department_rounded, label: 'Streak', value: '${stats.currentStreak} days'),
                     const SizedBox(width: 8),
-                    _QuickStat(emoji: '🏆', label: 'Best', value: '${stats.longestStreak} days'),
+                    _QuickStat(icon: Icons.emoji_events_rounded, label: 'Best', value: '${stats.longestStreak} days'),
                     const SizedBox(width: 8),
-                    _QuickStat(emoji: '🏖️', label: 'No-Spend', value: '${stats.noSpendDays} days'),
+                    _QuickStat(icon: Icons.beach_access_rounded, label: 'No-Spend', value: '${stats.noSpendDays} days'),
                     const SizedBox(width: 8),
                     _QuickStat(
-                      emoji: '🎖️',
+                      icon: Icons.military_tech_rounded,
                       label: 'Badges',
                       value: '${stats.unlockedCount}/${stats.totalBadges}',
                     ),
@@ -140,7 +141,7 @@ class AchievementsScreen extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    const Text('🎯', style: TextStyle(fontSize: 20)),
+                    Icon(Icons.track_changes_rounded, size: 20, color: cs.primary),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -163,7 +164,7 @@ class AchievementsScreen extends StatelessWidget {
 
               // ── Recent Unlocks ──
               if (stats.recentUnlocks.isNotEmpty) ...[
-                SectionHeader(title: '🆕 Recently Unlocked'),
+                SectionHeader(title: 'Recently Unlocked'),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -185,11 +186,11 @@ class AchievementsScreen extends StatelessWidget {
   List<Widget> _buildBadgeCategories(BuildContext context, List<Badge> badges) {
     final widgets = <Widget>[];
     final categories = {
-      BadgeCategory.tracking: '📊 Tracking',
-      BadgeCategory.saving: '💰 Saving',
-      BadgeCategory.streak: '🔥 Streaks',
-      BadgeCategory.milestone: '🏆 Milestones',
-      BadgeCategory.special: '⭐ Special',
+      BadgeCategory.tracking: 'Tracking',
+      BadgeCategory.saving: 'Saving',
+      BadgeCategory.streak: 'Streaks',
+      BadgeCategory.milestone: 'Milestones',
+      BadgeCategory.special: 'Special',
     };
 
     for (final entry in categories.entries) {
@@ -223,12 +224,12 @@ class AchievementsScreen extends StatelessWidget {
 }
 
 class _QuickStat extends StatelessWidget {
-  final String emoji;
+  final IconData icon;
   final String label;
   final String value;
 
   const _QuickStat({
-    required this.emoji,
+    required this.icon,
     required this.label,
     required this.value,
   });
@@ -251,7 +252,7 @@ class _QuickStat extends StatelessWidget {
         ),
         child: Column(
           children: [
-            Text(emoji, style: const TextStyle(fontSize: 18)),
+            Icon(icon, size: 18, color: cs.primary),
             const SizedBox(height: 4),
             Text(
               value,
@@ -296,7 +297,7 @@ class _RecentBadge extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Text(badge.emoji, style: const TextStyle(fontSize: 32)),
+          Icon(badge.icon, size: 32, color: cs.primary),
           const SizedBox(height: 6),
           Text(
             badge.name,
@@ -345,12 +346,10 @@ class _BadgeCard extends StatelessWidget {
           ),
           child: Column(
             children: [
-              Text(
-                badge.emoji,
-                style: TextStyle(
-                  fontSize: 28,
-                  color: badge.isUnlocked ? null : Colors.grey,
-                ),
+              Icon(
+                badge.icon,
+                size: 28,
+                color: badge.isUnlocked ? cs.primary : Colors.grey,
               ),
               const SizedBox(height: 4),
               Text(
@@ -400,7 +399,7 @@ class _BadgeCard extends StatelessWidget {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(badge.emoji, style: const TextStyle(fontSize: 56)),
+            Icon(badge.icon, size: 56, color: cs.primary),
             const SizedBox(height: 12),
             Text(
               badge.name,
@@ -432,12 +431,19 @@ class _BadgeCard extends StatelessWidget {
             ],
             if (badge.isUnlocked) ...[
               const SizedBox(height: 8),
-              Text(
-                '✅ Unlocked!',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: AppTheme.budgetSafe,
-                  fontWeight: FontWeight.w700,
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.check_circle_rounded, size: 16, color: AppTheme.budgetSafe),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Unlocked!',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: AppTheme.budgetSafe,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
             ],
           ],
