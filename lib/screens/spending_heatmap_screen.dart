@@ -74,19 +74,19 @@ class _SpendingHeatmapScreenState extends State<SpendingHeatmapScreen> {
                 child: Row(
                   children: [
                     _StatChip(
-                      emoji: '💸',
+                      icon: Icons.payments_rounded,
                       label: 'Total',
                       value: CurrencyHelper.format(data.totalSpend),
                     ),
                     const SizedBox(width: 8),
                     _StatChip(
-                      emoji: '📊',
+                      icon: Icons.bar_chart_rounded,
                       label: 'Daily Avg',
                       value: CurrencyHelper.format(data.avgDailySpend),
                     ),
                     const SizedBox(width: 8),
                     _StatChip(
-                      emoji: '🏖️',
+                      icon: Icons.beach_access_rounded,
                       label: 'Zero Days',
                       value: '${data.zeroDays}',
                     ),
@@ -154,7 +154,7 @@ class _SpendingHeatmapScreenState extends State<SpendingHeatmapScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '📅 Weekday Breakdown',
+                      'Weekday Breakdown',
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
@@ -179,29 +179,29 @@ class _SpendingHeatmapScreenState extends State<SpendingHeatmapScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '💡 Key Patterns',
+                      'Key Patterns',
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 12),
                     _PatternRow(
-                      emoji: '🔥',
+                      icon: Icons.local_fire_department_rounded,
                       label: 'Busiest Day',
                       value: data.busiestDay,
                     ),
                     _PatternRow(
-                      emoji: '🧘',
+                      icon: Icons.self_improvement_rounded,
                       label: 'Quietest Day',
                       value: data.quietestDay,
                     ),
                     _PatternRow(
-                      emoji: '🏷️',
+                      icon: Icons.label_rounded,
                       label: 'Top Category',
                       value: '${data.topCategory} (${CurrencyHelper.format(data.topCategoryAmount)})',
                     ),
                     _PatternRow(
-                      emoji: '📈',
+                      icon: Icons.trending_up_rounded,
                       label: 'Max Daily Spend',
                       value: CurrencyHelper.format(data.maxDailySpend),
                     ),
@@ -384,12 +384,12 @@ class _HeatmapPainter extends CustomPainter {
 }
 
 class _StatChip extends StatelessWidget {
-  final String emoji;
+  final IconData icon;
   final String label;
   final String value;
 
   const _StatChip({
-    required this.emoji,
+    required this.icon,
     required this.label,
     required this.value,
   });
@@ -412,7 +412,7 @@ class _StatChip extends StatelessWidget {
         ),
         child: Column(
           children: [
-            Text(emoji, style: const TextStyle(fontSize: 20)),
+            Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary),
             const SizedBox(height: 4),
             Text(
               value,
@@ -496,12 +496,12 @@ class _WeekdayBar extends StatelessWidget {
 }
 
 class _PatternRow extends StatelessWidget {
-  final String emoji;
+  final IconData icon;
   final String label;
   final String value;
 
   const _PatternRow({
-    required this.emoji,
+    required this.icon,
     required this.label,
     required this.value,
   });
@@ -513,7 +513,7 @@ class _PatternRow extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         children: [
-          Text(emoji, style: const TextStyle(fontSize: 18)),
+          Icon(icon, size: 18, color: Theme.of(context).colorScheme.primary),
           const SizedBox(width: 10),
           Text(label, style: theme.textTheme.bodySmall),
           const Spacer(),
