@@ -288,7 +288,7 @@ class TransactionProvider extends ChangeNotifier {
     result.fold(
       (failure) {
         _errorMessage = failure.message;
-        debugPrint('❌ Error loading transactions: ${failure.message}');
+        debugPrint('Error: Error loading transactions: ${failure.message}');
       },
       (transactions) {
         _transactions = transactions;
@@ -306,7 +306,7 @@ class TransactionProvider extends ChangeNotifier {
   /// Add a new transaction using use case
   Future<bool> addTransaction(Transaction transaction) async {
     debugPrint(
-      '🔵 Adding transaction: ${transaction.merchantName}, amount: ₹${transaction.amount}, type: ${transaction.type}',
+      'Adding transaction: ${transaction.merchantName}, amount: ₹${transaction.amount}, type: ${transaction.type}',
     );
 
     final result = await _addTransactionUseCase.call(transaction);
@@ -314,18 +314,18 @@ class TransactionProvider extends ChangeNotifier {
     return result.fold(
       (failure) {
         _errorMessage = failure.message;
-        debugPrint('❌ Error adding transaction: ${failure.message}');
+        debugPrint('Error: Error adding transaction: ${failure.message}');
         notifyListeners();
         return false;
       },
       (id) async {
-        debugPrint('✅ Transaction added with ID: $id');
+        debugPrint('Transaction added with ID: $id');
         // Clear filters when adding to show all transactions including new one
         _filteredTransactions = [];
         _searchQuery = '';
         _isSearchActive = false;
         await loadTransactions();
-        debugPrint('✅ Total transactions after add: ${_transactions.length}');
+        debugPrint('Total transactions after add: ${_transactions.length}');
         return true;
       },
     );
