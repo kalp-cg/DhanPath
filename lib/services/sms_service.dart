@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/widgets.dart';
 import 'package:telephony/telephony.dart';
@@ -10,6 +11,7 @@ import 'split_bill_parser.dart';
 import 'bill_reminder_parser.dart';
 import 'smart_notification_engine.dart';
 import '../core/parsers/bank_parser_factory.dart';
+import 'notification_service.dart';
 
 // Top-level function for background handling (must be outside any class)
 @pragma('vm:entry-point')
@@ -17,6 +19,9 @@ void backgroundMessageHandler(SmsMessage message) async {
   // MUST initialize when running in a background isolate!
   WidgetsFlutterBinding.ensureInitialized();
   DartPluginRegistrant.ensureInitialized();
+  
+  // MUST initialize notifications for background isolates!
+  await NotificationService().initialize();
 
   String? sender = message.address;
   String? body = message.body;
@@ -231,6 +236,13 @@ void backgroundMessageHandler(SmsMessage message) async {
       } catch (e) {
         print('Notification error: $e');
       }
+
+      // Notify UI if we are in main isolate
+      try {
+        SmsService.notifyTransactionUpdated();
+      } catch (e) {
+        // Ignore
+      }
     } else {
       // Save to Unrecognized SMS if BankParserFactory didn't recognize it
       await DatabaseHelper.instance.insertUnrecognizedSms({
@@ -244,6 +256,14 @@ void backgroundMessageHandler(SmsMessage message) async {
 }
 
 class SmsService {
+  static final StreamController<void> _transactionUpdateController = StreamController<void>.broadcast();
+  static Stream<void> get onTransactionUpdated => _transactionUpdateController.stream;
+
+  static void notifyTransactionUpdated() {
+    if (!_transactionUpdateController.isClosed) {
+      _transactionUpdateController.add(null);
+    }
+  }
   // ... existing code ...
   final Telephony telephony = Telephony.instance;
 

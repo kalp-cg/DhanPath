@@ -8,6 +8,7 @@ import '../domain/usecases/search_transactions_usecase.dart';
 import '../services/database_helper.dart';
 import '../core/parsers/bank_parser_factory.dart';
 import '../core/utils/result.dart';
+import '../services/sms_service.dart';
 
 /// Monthly breakdown model matching Kotlin implementation
 class MonthlyBreakdown {
@@ -59,7 +60,13 @@ class TransactionProvider extends ChangeNotifier {
            deleteTransactionUseCase ?? serviceLocator.deleteTransactionUseCase,
        _searchTransactionsUseCase =
            searchTransactionsUseCase ??
-           serviceLocator.searchTransactionsUseCase;
+           serviceLocator.searchTransactionsUseCase {
+    SmsService.onTransactionUpdated.listen((_) {
+      if (_hasLoadedOnce) {
+        loadTransactions();
+      }
+    });
+  }
 
   // Getters
   List<Transaction> get transactions =>
