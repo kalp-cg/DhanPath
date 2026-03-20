@@ -58,6 +58,9 @@ class SmartNotificationEngine {
         _checkStreak(),
         _checkNoSpendDay(),
         _checkRecurringReminder(),
+        _checkUpcomingBills(),
+        _checkEMI(),
+        _checkUnsettledSplitBills(),
       ]);
       // Reset the 3-day inactivity nudge every time they interact with the app
       await _notif.scheduleInactivityNudge();
@@ -269,6 +272,109 @@ class SmartNotificationEngine {
     }
 
     await prefs.setString('_recurring_check_date', today);
+  }
+
+  // ── 10. UPCOMING BILLS ──
+  Future<void> _checkUpcomingBills() async {
+    final prefs = await SharedPreferences.getInstance();
+    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    if (prefs.getString('_upcoming_bills_check_date') == today) return;
+
+    final db = await _db.database;
+    final now = DateTime.now();
+    // Check next 3 days
+    final limitDate = now.add(const Duration(days: 3)).toIso8601String();
+
+    final result = await db.rawQuery('''
+      SELECT * FROM bill_reminders
+      WHERE is_active = 1 AND status != 'paid' AND next_due_date <= ?
+    ''', [limitDate]);
+
+    for (var row in result) {
+      final billName = row['bill_name'] as String;
+      final amount = (row['amount'] as num).toDouble();
+      
+      final key = '_bill_notified_${row['id']}_$today';
+      if (prefs.getBool(key) == true) continue;
+
+      await _notif.showActionableReminder(
+        title: 'Bill Reminder: $billName',
+        body: '₹${amount.toStringAsFixed(0)} is due soon. Make sure to pay on time to avoid late fees!',
+        payload: 'bill_${row['id']}',
+      );
+      await prefs.setBool(key, true);
+    }
+    await prefs.setString('_upcoming_bills_check_date', today);
+  }
+
+  // ── 11. EMI REMINDERS ──
+  Future<void> _checkEMI() async {
+    final prefs = await SharedPreferences.getInstance();
+    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    if (prefs.getString('_emi_check_date') == today) return;
+
+    final db = await _db.database;
+    final result = await db.rawQuery('''
+      SELECT * FROM emis
+      WHERE is_active = 1 AND paid_months < tenure_months
+    ''');
+
+    final currentDay = DateTime.now().day;
+    for (var row in result) {
+      final lenderName = row['lender_name'] as String;
+      final emiAmount = (row['emi_amount'] as num).toDouble();
+      final startDateStr = row['start_date'] as String;
+      
+      try {
+        final startDate = DateTime.parse(startDateStr);
+        final emiDay = startDate.day;
+
+        // If EMI is due in next 3 days
+        if ((emiDay - currentDay >= 0 && emiDay - currentDay <= 3) || 
+            (currentDay > 25 && emiDay <= 3)) { // End of month check
+          
+          final key = '_emi_notified_${row['id']}_${DateTime.now().month}_${DateTime.now().year}';
+          if (prefs.getBool(key) == true) continue;
+
+          await _notif.showActionableReminder(
+            title: 'EMI Alert: $lenderName',
+            body: 'Your EMI of ₹${emiAmount.toStringAsFixed(0)} is coming up soon.',
+            payload: 'emi_${row['id']}',
+          );
+          await prefs.setBool(key, true);
+        }
+      } catch (e) {
+        continue;
+      }
+    }
+    await prefs.setString('_emi_check_date', today);
+  }
+
+  // ── 12. UNSETTLED SPLIT BILLS ──
+  Future<void> _checkUnsettledSplitBills() async {
+    final prefs = await SharedPreferences.getInstance();
+    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    
+    // Only remind once a week for split bills to avoid nagging
+    if (prefs.getString('_split_bills_check_date') == today) return;
+    if (DateTime.now().weekday != DateTime.friday) return; 
+
+    final db = await _db.database;
+    final result = await db.rawQuery('''
+      SELECT COUNT(*) as cnt, SUM(total_amount) as total FROM split_bills
+      WHERE status != 'settled'
+    ''');
+
+    final count = (result.first['cnt'] as num?)?.toInt() ?? 0;
+    if (count > 0) {
+      final total = (result.first['total'] as num?)?.toDouble() ?? 0.0;
+      await _notif.showSmartTip(
+        title: 'Unsettled Split Bills',
+        body: 'You have $count unsettled split bills. Time to settle up!',
+        payload: 'screen:split_bills',
+      );
+    }
+    await prefs.setString('_split_bills_check_date', today);
   }
 
   // ── Schedule all recurring notifications ──

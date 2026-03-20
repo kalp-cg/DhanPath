@@ -1,0 +1,30 @@
+--- lib/services/actionable_notification_handler.dart
++++ lib/services/actionable_notification_handler.dart
+@@ -2,6 +2,7 @@
+ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+ import 'package:flutter/material.dart';
+ import 'database_helper.dart';
++import 'sms_service.dart';
+ 
+ @pragma('vm:entry-point')
+ void notificationTapBackground(NotificationResponse notificationResponse) async {
+@@ -22,6 +23,10 @@
+                       'updated_at': DateTime.now().toIso8601String()
+                     }, where: 'id = ?', whereArgs: [id]);
+                     debugPrint('Marked EMI $id as paid via notification action.');
++                    try {
++                       SmsService.notifyTransactionUpdated();
++                    } catch(e) {}
+                  }
+              }
+           } else if (type == 'bill') {
+@@ -31,6 +36,10 @@
+                  'updated_at': DateTime.now().toIso8601String()
+              }, where: 'id = ?', whereArgs: [id]);
+              debugPrint('Marked Bill $id as paid via notification action.');
++             try {
++                SmsService.notifyTransactionUpdated();
++             } catch(e) {}
+           }
+         }
+       }

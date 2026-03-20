@@ -1,0 +1,23 @@
+--- lib/services/notification_service.dart
++++ lib/services/notification_service.dart
+@@ -5,6 +5,7 @@
+ import 'package:timezone/timezone.dart' as tz;
+ 
+ import 'notification_content.dart';
++import 'actionable_notification_handler.dart';
+ 
+ /// -------------------------------------------------------------------
+ /// NotificationService — Singleton that handles ALL local + scheduled
+@@ -35,8 +36,12 @@
+       iOS: iosInit,
+     );
+ 
+-    await _notifications.initialize(initSettings);
++    await _notifications.initialize(
++      initSettings,
++      onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
++      onDidReceiveNotificationResponse: notificationTapBackground,
++    );
+ 
+     // Create notification channels (Android 8.0+)
+     await _createChannels();

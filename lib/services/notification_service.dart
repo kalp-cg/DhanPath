@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import 'notification_content.dart';
+import 'actionable_notification_handler.dart';
 
 /// -------------------------------------------------------------------
 /// NotificationService — Singleton that handles ALL local + scheduled
@@ -51,7 +52,11 @@ class NotificationService {
       iOS: iosInit,
     );
 
-    await _notifications.initialize(initSettings);
+    await _notifications.initialize(
+      initSettings,
+      onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
+      onDidReceiveNotificationResponse: notificationTapBackground,
+    );
 
     // Create notification channels (Android 8.0+)
     await _createChannels();
@@ -492,6 +497,43 @@ class NotificationService {
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       uiLocalNotificationDateInterpretation:
           UILocalNotificationDateInterpretation.absoluteTime,
+    );
+  }
+a
+  // ────────────────────────────────────────────
+  //  ACTIONABLE REMINDERS (EMI / Bills)
+  // ────────────────────────────────────────────
+  Future<void> showActionableReminder({
+    required String title,
+    required String body,
+    required String payload,
+  }) async {
+    if (!await _isEnabled('notify_smart_tips')) return;
+    await _ensureInit();
+
+    await _notifications.show(
+      _idSmartTip + DateTime.now().millisecondsSinceEpoch % 999,
+      title,
+      body,
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          channelInsights,
+          'Smart Insights',
+          channelDescription: 'Spending tips & weekly summaries',
+          importance: Importance.max,
+          priority: Priority.max,
+          actions: <AndroidNotificationAction>[
+            const AndroidNotificationAction(
+              'action_mark_paid', 
+              'Mark as Paid', 
+              showsUserInterface: true,
+              cancelNotification: true,
+            ),
+          ],
+        ),
+        iOS: const DarwinNotificationDetails(),
+      ),
+      payload: payload,
     );
   }
 }

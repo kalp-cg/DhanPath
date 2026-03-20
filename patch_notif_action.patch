@@ -1,0 +1,41 @@
+--- lib/services/notification_service.dart
++++ lib/services/notification_service.dart
+@@ -282,6 +282,34 @@
+     );
+   }
+ 
++  // ────────────────────────────────────────────
++  //  ACTIONABLE REMINDERS (EMI / Bills)
++  // ────────────────────────────────────────────
++  Future<void> showActionableReminder({
++    required String title,
++    required String body,
++    required String payload,
++  }) async {
++    if (!await _isEnabled('notify_smart_tips')) return;
++    await _ensureInit();
++
++    await _notifications.show(
++      _idSmartTip + DateTime.now().millisecondsSinceEpoch % 999,
++      title,
++      body,
++      NotificationDetails(
++        android: AndroidNotificationDetails(
++          channelInsights,
++          'Smart Insights',
++          channelDescription: 'Spending tips & weekly summaries',
++          importance: Importance.max,
++          priority: Priority.max,
++          actions: <AndroidNotificationAction>[
++            AndroidNotificationAction('action_mark_paid', 'Mark as Paid', showsUserInterface: true),
++          ],
++        ),
++        iOS: const DarwinNotificationDetails(),
++      ),
++      payload: payload,
++    );
++  }
++
+   // ────────────────────────────────────────────
+   //  NOTIFICATIONS CANCELLATION
+   // ────────────────────────────────────────────

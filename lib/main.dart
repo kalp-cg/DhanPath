@@ -1,3 +1,23 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/foundation.dart';
+import 'dart:async';
+import 'package:provider/provider.dart';
+import 'package:timezone/data/latest_all.dart' as tz;
+import 'package:timezone/timezone.dart' as tz;
+
+import 'theme/app_theme.dart';
+import 'providers/transaction_provider.dart';
+import 'providers/theme_provider.dart';
+import 'providers/student_budget_provider.dart';
+import 'providers/savings_goals_provider.dart';
+import 'providers/recurring_bills_provider.dart';
+import 'screens/home_screen.dart';
+import 'screens/transactions_screen.dart';
+import 'screens/insights_screen.dart';
+import 'screens/more_screen.dart';
+// Original missing imports end here
 import 'screens/app_lock_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/splash_screen.dart';
@@ -46,17 +66,6 @@ void main() async {
         final engine = SmartNotificationEngine();
         await engine.scheduleRecurringNotifications();
         engine.runAllChecks(); // fire-and-forget
-
-        // TEST NOTIFICATION — remove after confirming it works
-        Future.delayed(const Duration(seconds: 3), () {
-          NotificationService().showTransactionNotification(
-            amount: 340,
-            merchant: 'Swiggy',
-            type: 'expense',
-            category: 'Food & Dining',
-            bankName: 'HDFC',
-          );
-        });
       } catch (e) {
         debugPrint('Notification init error: $e');
       }

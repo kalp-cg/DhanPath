@@ -1,0 +1,30 @@
+--- lib/providers/transaction_provider.dart
++++ lib/providers/transaction_provider.dart
+@@ -7,6 +7,7 @@
+ import '../services/database_helper.dart';
+ import '../core/parsers/bank_parser_factory.dart';
+ import '../core/utils/result.dart';
++import '../services/sms_service.dart';
+ 
+ /// Monthly breakdown model matching Kotlin implementation
+ class MonthlyBreakdown {
+@@ -40,6 +41,9 @@
+     DeleteTransactionUseCase? deleteTransactionUseCase,
+     SearchTransactionsUseCase? searchTransactionsUseCase,
+   })  : _getAllTransactionsUseCase = getAllTransactionsUseCase ??
+             sl<GetAllTransactionsUseCase>(),
+         _addTransactionUseCase =
+             addTransactionUseCase ?? sl<AddTransactionUseCase>(),
+@@ -50,6 +54,12 @@
+             deleteTransactionUseCase ?? sl<DeleteTransactionUseCase>(),
+         _searchTransactionsUseCase =
+             searchTransactionsUseCase ?? sl<SearchTransactionsUseCase>() {
++    // Auto-refresh when background SMS service parses a new transaction
++    SmsService.onTransactionUpdated.listen((_) {
++      if (_hasLoadedOnce) {
++        loadTransactions(force: true); // Force reload to get new DB entries
++      }
++    });
+   }
+ 
+   // Getters
