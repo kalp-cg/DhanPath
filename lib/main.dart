@@ -6,9 +6,7 @@ import 'dart:async';
 import 'package:provider/provider.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
-import 'firebase_options.dart';
+
 
 import 'theme/app_theme.dart';
 import 'providers/transaction_provider.dart';
@@ -29,25 +27,13 @@ import 'services/smart_notification_engine.dart';
 import 'services/user_preferences_service.dart';
 import 'widgets/bottom_nav_bar.dart';
 
-@pragma('vm:entry-point')
-Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  debugPrint("Handling a background message: ${message.messageId}");
-}
+
 
 void main() async {
   // Global error handler — catches all uncaught async + sync errors
   runZonedGuarded(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
-      
-      // Initialize Firebase FIRST!
-      await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      );
-      
-      // Set background handler
-      FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
       // Catch Flutter framework errors
       FlutterError.onError = (FlutterErrorDetails details) {
@@ -120,32 +106,7 @@ void main() async {
         DeviceOrientation.portraitDown,
       ]);
 
-      // Request Firebase Push Notification Permissions
-      FirebaseMessaging messaging = FirebaseMessaging.instance;
-      await messaging.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-      );
 
-      // Optionally get token (useful if we send to backend later)
-      // String? fcmToken = await messaging.getToken();
-      // debugPrint('FCM Token: $fcmToken');
-
-      // Listen to foreground notifications
-      FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-        debugPrint('Got a message whilst in the foreground!');
-        debugPrint('Message data: ${message.data}');
-
-        if (message.notification != null) {
-          debugPrint('Message also contained a notification: ${message.notification}');
-          // Ask our NotificationService to show it
-          NotificationService().showPushNotification(
-            message.notification?.title ?? 'Update',
-            message.notification?.body ?? '',
-          );
-        }
-      });
 
       runApp(
         MultiProvider(
