@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import '../providers/transaction_provider.dart';
 import '../models/transaction_model.dart';
 import '../services/sms_service.dart';
+import '../services/notification_service.dart';
 import '../widgets/dhanpath_components.dart';
 import '../theme/app_theme.dart';
 import '../utils/category_icons.dart';
@@ -15,15 +16,7 @@ import 'transaction_detail_screen.dart';
 import 'transactions_screen.dart';
 import 'add_transaction_screen.dart';
 import 'settings_screen.dart';
-import 'quick_expense_screen.dart';
-import 'monthly_report_screen.dart';
-import 'spending_story_screen.dart';
 import 'smart_insights_screen.dart';
-import 'spending_heatmap_screen.dart';
-import 'weekly_digest_screen.dart';
-import 'money_personality_screen.dart';
-import 'achievements_screen.dart';
-import 'budget_suggest_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -32,22 +25,42 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   final SmsService _smsService = SmsService();
   bool _isSyncing = false;
   late String _userName;
+  bool _isSimpleMode = false;
+
+  // Animation controller for the budget ring
+  late AnimationController _ringAnimController;
+  late Animation<double> _ringAnimation;
 
   @override
   void initState() {
     super.initState();
     _initSmsService();
     _userName = CurrencyHelper.userName;
+    _loadSimpleMode();
+
+    _ringAnimController = AnimationController(
+      duration: const Duration(milliseconds: 1200),
+      vsync: this,
+    );
+    _ringAnimation = CurvedAnimation(
+      parent: _ringAnimController,
+      curve: Curves.easeOutCubic,
+    );
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Provider.of<TransactionProvider>(
-        context,
-        listen: false,
-      ).loadTransactions();
+      Provider.of<TransactionProvider>(context, listen: false)
+          .loadTransactions();
+      _ringAnimController.forward();
     });
+  }
+
+  Future<void> _loadSimpleMode() async {
+    final simple = await UserPreferencesService().isSimpleMode();
+    if (mounted) setState(() => _isSimpleMode = simple);
   }
 
   Future<void> _initSmsService() async {
@@ -59,16 +72,20 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _ringAnimController.dispose();
     super.dispose();
   }
 
   String _formatAmount(double amount) {
-    if (amount >= 10000000)
+    if (amount >= 10000000) {
       return '${CurrencyHelper.symbol}${(amount / 10000000).toStringAsFixed(1)}Cr';
-    if (amount >= 100000)
+    }
+    if (amount >= 100000) {
       return '${CurrencyHelper.symbol}${(amount / 100000).toStringAsFixed(1)}L';
-    if (amount >= 1000)
+    }
+    if (amount >= 1000) {
       return '${CurrencyHelper.symbol}${NumberFormat('#,##,###').format(amount.round())}';
+    }
     return '${CurrencyHelper.symbol}${amount.toStringAsFixed(amount == amount.roundToDouble() ? 0 : 2)}';
   }
 
@@ -85,10 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
               content: const Text('SMS permission required to scan messages'),
               action: SnackBarAction(
                 label: 'Settings',
-                onPressed: () {
-                  // Open device app settings so user can grant SMS permission
-                  openAppSettings();
-                },
+                onPressed: () => openAppSettings(),
               ),
             ),
           );
@@ -98,25 +112,19 @@ class _HomeScreenState extends State<HomeScreen> {
 
       final result = await _smsService.scanInbox();
       if (mounted) {
-        Provider.of<TransactionProvider>(
-          context,
-          listen: false,
-        ).loadTransactions();
+        Provider.of<TransactionProvider>(context, listen: false)
+            .loadTransactions();
         final msg = result.transactionsFound > 0
             ? 'Found ${result.transactionsFound} transactions'
             : 'Scanned ${result.totalSmsRead} SMS — no new transactions';
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(msg),
-            duration: const Duration(seconds: 2),
-          ),
+          SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Error: ${e.toString()}')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Error: ${e.toString()}')));
       }
     } finally {
       if (mounted) setState(() => _isSyncing = false);
@@ -150,14 +158,10 @@ class _HomeScreenState extends State<HomeScreen> {
       try {
         bool hasPermission = await _smsService.requestPermissions();
         if (!hasPermission) return;
-        // resetScan: true clears the last-scan timestamp so ALL inbox SMS
-        // are reprocessed, not just new ones since the last sync.
         final result = await _smsService.scanInbox(resetScan: true);
         if (mounted) {
-          Provider.of<TransactionProvider>(
-            context,
-            listen: false,
-          ).loadTransactions();
+          Provider.of<TransactionProvider>(context, listen: false)
+              .loadTransactions();
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
@@ -169,9 +173,8 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text('Error: ${e.toString()}')));
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text('Error: ${e.toString()}')));
         }
       } finally {
         if (mounted) setState(() => _isSyncing = false);
@@ -179,11 +182,21 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  String _getGreeting() {
+    final hour = DateTime.now().hour;
+    if (hour >= 5 && hour < 12) return 'Good morning';
+    if (hour >= 12 && hour < 17) return 'Good afternoon';
+    if (hour >= 17 && hour < 21) return 'Good evening';
+    return 'Good night';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
+    final tt = theme.textTheme;
     final isDark = theme.brightness == Brightness.dark;
+    final now = DateTime.now();
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -195,22 +208,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
           final breakdown = provider.currentMonthBreakdown;
           final recentTransactions = provider.transactions.take(5).toList();
-          final now = DateTime.now();
-
-          // Calculate stats
           final todayExpenses = provider.todaySpent;
           final dailyBudget = provider.dailyBudgetLeft;
           final streak = provider.streakDays;
-
-          final weekExpenses = provider.transactions
-              .where(
-                (t) =>
-                    t.type == TransactionType.expense &&
-                    t.date.isAfter(now.subtract(const Duration(days: 7))),
-              )
-              .fold(0.0, (sum, t) => sum + t.amount);
-
-          final thisMonthExpenses = breakdown.expenses;
 
           return SafeArea(
             child: CustomScrollView(
@@ -221,289 +221,147 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
                     child: Row(
                       children: [
-                        // Avatar
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              colors: [cs.primary.withOpacity(0.8), cs.primary],
-                            ),
-                          ),
-                          child: Center(
-                            child: Text(
-                              _userName.isNotEmpty
-                                  ? _userName[0].toUpperCase()
-                                  : 'U',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                                color: cs.onPrimary,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 14),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Hey',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w500,
-                                  color: cs.outline,
-                                  letterSpacing: 0.5,
+                                '${_getGreeting()}${_userName.isNotEmpty ? ', $_userName' : ''}',
+                                style: tt.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${_getGreeting()}${_userName.isNotEmpty ? ', $_userName' : ''}',
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
+                                DateFormat('EEEE, d MMMM').format(now),
+                                style: tt.bodySmall?.copyWith(
+                                  color: cs.onSurfaceVariant,
                                 ),
                               ),
                             ],
                           ),
                         ),
                         // Streak badge
-                        if (streak > 0)
+                        if (streak > 0) ...[
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 10,
                               vertical: 6,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFFFF3E0),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: const Color(0xFFFFB74D).withOpacity(0.3),
-                              ),
+                              color: isDark
+                                  ? const Color(0xFF3E2723)
+                                  : const Color(0xFFFFF3E0),
+                              borderRadius: BorderRadius.circular(100),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Text(
-                                  '🔥',
-                                  style: TextStyle(fontSize: 14),
+                                Icon(
+                                  Icons.local_fire_department_rounded,
+                                  size: 14,
+                                  color: isDark
+                                      ? const Color(0xFFFFAB40)
+                                      : const Color(0xFFE65100),
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
                                   '$streak',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w800,
-                                    color: Color(0xFFE65100),
+                                    color: isDark
+                                        ? const Color(0xFFFFAB40)
+                                        : const Color(0xFFE65100),
                                   ),
                                 ),
                               ],
                             ),
                           ),
+                          const SizedBox(width: 8),
+                        ],
+                        // Sync button
+                        _buildCircleButton(
+                          icon: Icons.sync_rounded,
+                          isLoading: _isSyncing,
+                          onTap: _syncSms,
+                          onLongPress: () {
+                            HapticFeedback.heavyImpact();
+                            _fullResync();
+                          },
+                          cs: cs,
+                          isDark: isDark,
+                        ),
                         const SizedBox(width: 8),
-                        // Sync
-                        if (_isSyncing)
-                          Container(
-                            width: 42,
-                            height: 42,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: isDark
-                                  ? Colors.white.withOpacity(0.06)
-                                  : cs.surfaceContainerHighest.withOpacity(0.5),
-                            ),
-                            child: const Center(
-                              child: SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              ),
-                            ),
-                          )
-                        else
-                          GestureDetector(
-                            onTap: _syncSms,
-                            onLongPress: () {
-                              HapticFeedback.heavyImpact();
-                              _fullResync();
-                            },
-                            child: Container(
-                              width: 42,
-                              height: 42,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: isDark
-                                    ? Colors.white.withOpacity(0.06)
-                                    : cs.surfaceContainerHighest.withOpacity(
-                                        0.5,
-                                      ),
-                              ),
-                              child: Icon(
-                                Icons.sync_rounded,
-                                size: 20,
-                                color: cs.onSurface.withOpacity(0.6),
-                              ),
+                        // Settings button
+                        _buildCircleButton(
+                          icon: Icons.settings_rounded,
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const SettingsScreen(),
                             ),
                           ),
-                        const SizedBox(width: 8),
-                        // Settings
-                        Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: isDark
-                                ? Colors.white.withOpacity(0.06)
-                                : cs.surfaceContainerHighest.withOpacity(0.5),
-                          ),
-                          child: IconButton(
-                            icon: Icon(
-                              Icons.settings_outlined,
-                              size: 22,
-                              color: cs.onSurface,
-                            ),
-                            onPressed: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const SettingsScreen(),
-                              ),
-                            ),
-                          ),
+                          cs: cs,
+                          isDark: isDark,
                         ),
                       ],
                     ),
                   ),
                 ),
 
-                // ─── Daily Budget Ring (HERO WIDGET) ───
-                SliverToBoxAdapter(
-                  child: RepaintBoundary(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                      child: _buildDailyBudgetCard(
-                        todaySpent: todayExpenses,
-                        dailyBudget: dailyBudget,
-                        monthlyIncome: breakdown.income,
-                        monthlyExpenses: breakdown.expenses,
-                        cs: cs,
-                        isDark: isDark,
-                      ),
-                    ),
-                  ),
-                ),
-
-                // ─── Overview Chips ───
+                // ─── Hero Daily Budget Ring ───
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-                    child: Text(
-                      'Overview',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: cs.onSurface.withOpacity(0.5),
-                      ),
+                    child: _buildHeroBudgetRing(
+                      todaySpent: todayExpenses,
+                      dailyBudget: dailyBudget,
+                      monthlyIncome: breakdown.income,
+                      monthlyExpenses: breakdown.expenses,
+                      cs: cs,
+                      tt: tt,
+                      isDark: isDark,
                     ),
                   ),
                 ),
 
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 0, 0),
-                    child: SizedBox(
-                      height: 96,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        children: [
-                          _buildSummaryChip(
-                            icon: Icons.coffee_rounded,
-                            label: 'Today',
-                            amount: _formatAmount(todayExpenses),
-                            color: cs.primary,
-                            isDark: isDark,
-                          ),
-                          const SizedBox(width: 10),
-                          _buildSummaryChip(
-                            icon: Icons.date_range_rounded,
-                            label: 'This Week',
-                            amount: _formatAmount(weekExpenses),
-                            color: cs.secondary,
-                            isDark: isDark,
-                          ),
-                          const SizedBox(width: 10),
-                          _buildSummaryChip(
-                            icon: Icons.calendar_today_rounded,
-                            label: 'This Month',
-                            amount: _formatAmount(thisMonthExpenses),
-                            color: cs.error,
-                            isDark: isDark,
-                          ),
-                          const SizedBox(width: 20),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-
-                // ─── Quick Actions ───
+                // ─── Quick Actions Row ───
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-                    child: Text(
-                      'Quick Actions',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: cs.onSurface.withOpacity(0.5),
-                      ),
-                    ),
-                  ),
-                ),
-
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
                     child: Row(
                       children: [
-                        _buildQuickActionCard(
-                          icon: Icons.bolt_rounded,
-                          label: 'Quick Expense',
-                          subtitle: 'Log in 2 taps',
+                        _buildQuickAction(
+                          icon: Icons.add_rounded,
+                          label: 'Add',
                           color: cs.primary,
                           isDark: isDark,
                           onTap: () => Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (_) => const QuickExpenseScreen(),
+                              builder: (_) => const AddTransactionScreen(),
                             ),
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        _buildQuickActionCard(
-                          icon: Icons.auto_stories_rounded,
-                          label: 'My Story',
-                          subtitle: 'Monthly recap',
+                        const SizedBox(width: 12),
+                        _buildQuickAction(
+                          icon: Icons.sync_rounded,
+                          label: 'Scan SMS',
+                          color: cs.secondary,
+                          isDark: isDark,
+                          onTap: _syncSms,
+                        ),
+                        const SizedBox(width: 12),
+                        _buildQuickAction(
+                          icon: Icons.lightbulb_rounded,
+                          label: 'Tips',
                           color: const Color(0xFFE17055),
                           isDark: isDark,
                           onTap: () => Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (_) => const SpendingStoryScreen(),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        _buildQuickActionCard(
-                          icon: Icons.assessment_rounded,
-                          label: 'Report',
-                          subtitle: 'Full breakdown',
-                          color: const Color(0xFF6C5CE7),
-                          isDark: isDark,
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const MonthlyReportScreen(),
+                              builder: (_) => const SmartInsightsScreen(),
                             ),
                           ),
                         ),
@@ -512,112 +370,18 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
 
-                // ─── Discover — New Features Hub ───
+                // ─── Recent Transactions Header ───
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-                    child: Text(
-                      'Discover',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: cs.onSurface.withOpacity(0.5),
-                      ),
-                    ),
-                  ),
-                ),
-
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 0, 0),
-                    child: SizedBox(
-                      height: 96,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        children: [
-                          _buildDiscoverCard(
-                            emoji: '🧠',
-                            label: 'AI Insights',
-                            color: const Color(0xFF6C5CE7),
-                            isDark: isDark,
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (_) => const SmartInsightsScreen()),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          _buildDiscoverCard(
-                            emoji: '🗓️',
-                            label: 'Heatmap',
-                            color: const Color(0xFF00B894),
-                            isDark: isDark,
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (_) => const SpendingHeatmapScreen()),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          _buildDiscoverCard(
-                            emoji: '📋',
-                            label: 'Weekly Digest',
-                            color: const Color(0xFFE17055),
-                            isDark: isDark,
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (_) => const WeeklyDigestScreen()),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          _buildDiscoverCard(
-                            emoji: '💡',
-                            label: 'Smart Budget',
-                            color: const Color(0xFFFDAC53),
-                            isDark: isDark,
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (_) => const BudgetSuggestScreen()),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          _buildDiscoverCard(
-                            emoji: '🎭',
-                            label: 'Personality',
-                            color: const Color(0xFFA29BFE),
-                            isDark: isDark,
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (_) => const MoneyPersonalityScreen()),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          _buildDiscoverCard(
-                            emoji: '🏆',
-                            label: 'Achievements',
-                            color: const Color(0xFFFFD700),
-                            isDark: isDark,
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (_) => const AchievementsScreen()),
-                            ),
-                          ),
-                          const SizedBox(width: 20),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-
-                // ─── Recent Transactions ───
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
+                    padding: const EdgeInsets.fromLTRB(20, 28, 20, 8),
                     child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'Recent',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: cs.onSurface.withOpacity(0.5),
+                        Expanded(
+                          child: Text(
+                            'Recent Transactions',
+                            style: tt.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                         GestureDetector(
@@ -628,11 +392,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                           child: Text(
-                            'View All',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
+                            'View all',
+                            style: tt.bodyMedium?.copyWith(
                               color: cs.primary,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
@@ -641,6 +404,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
 
+                // ─── Recent Transaction List (or Empty State) ───
                 if (recentTransactions.isEmpty)
                   SliverToBoxAdapter(
                     child: EmptyStateWidget(
@@ -656,8 +420,22 @@ class _HomeScreenState extends State<HomeScreen> {
                   SliverList(
                     delegate: SliverChildBuilderDelegate(
                       (context, index) =>
-                          _buildTransactionItem(recentTransactions[index]),
+                          _buildTransactionTile(recentTransactions[index]),
                       childCount: recentTransactions.length,
+                    ),
+                  ),
+
+                // ─── Monthly Summary Card (hidden in Simple Mode) ───
+                if (!_isSimpleMode && recentTransactions.isNotEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+                      child: _buildMonthlySummaryCard(
+                        breakdown: breakdown,
+                        cs: cs,
+                        tt: tt,
+                        isDark: isDark,
+                      ),
                     ),
                   ),
 
@@ -667,223 +445,234 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         },
       ),
-      // ─── FAB ───
-      floatingActionButton: FloatingActionButton(
-        heroTag: 'add',
-        onPressed: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const AddTransactionScreen()),
+      // FAB for adding transactions
+      floatingActionButton: GestureDetector(
+        onLongPress: () {
+          // Hidden test for notifications
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Testing transaction notification...')),
+          );
+          NotificationService().showTransactionNotification(
+            amount: 500,
+            merchant: 'Test Merchant',
+            type: 'expense',
+            category: 'Testing',
+          );
+        },
+        child: FloatingActionButton(
+          heroTag: 'add',
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const AddTransactionScreen()),
+          ),
+          elevation: 2,
+          child: const Icon(Icons.add_rounded, size: 28),
         ),
-        elevation: 2,
-        child: const Icon(Icons.add_rounded, size: 28),
       ),
     );
   }
 
-  String _getGreeting() {
-    // Pure computation — no state mutation during build
-    final hour = DateTime.now().hour;
-    if (hour >= 5 && hour < 12) return 'Good Morning';
-    if (hour >= 12 && hour < 17) return 'Good Afternoon';
-    if (hour >= 17 && hour < 21) return 'Good Evening';
-    return 'Good Night';
+  // ─── Circle Button (Sync / Settings) ───
+  Widget _buildCircleButton({
+    required IconData icon,
+    required ColorScheme cs,
+    required bool isDark,
+    bool isLoading = false,
+    VoidCallback? onTap,
+    VoidCallback? onLongPress,
+  }) {
+    return GestureDetector(
+      onTap: isLoading ? null : onTap,
+      onLongPress: onLongPress,
+      child: Container(
+        width: 42,
+        height: 42,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: isDark
+              ? Colors.white.withOpacity(0.06)
+              : cs.surfaceContainerHighest.withOpacity(0.5),
+        ),
+        child: Center(
+          child: isLoading
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Icon(
+                  icon,
+                  size: 20,
+                  color: cs.onSurface.withOpacity(0.6),
+                ),
+        ),
+      ),
+    );
   }
 
-  // ─── Daily Budget Card (HERO WIDGET — the core loop) ───
-  Widget _buildDailyBudgetCard({
+  // ─── Hero Budget Ring (THE core widget) ───
+  Widget _buildHeroBudgetRing({
     required double todaySpent,
     required double dailyBudget,
     required double monthlyIncome,
     required double monthlyExpenses,
     required ColorScheme cs,
+    required TextTheme tt,
     required bool isDark,
   }) {
     final remaining = (dailyBudget - todaySpent).clamp(0.0, double.infinity);
-    final progress = dailyBudget > 0
-        ? (todaySpent / dailyBudget).clamp(0.0, 1.5)
-        : 0.0;
+    final progress =
+        dailyBudget > 0 ? (todaySpent / dailyBudget).clamp(0.0, 1.5) : 0.0;
     final isOverBudget = todaySpent > dailyBudget && dailyBudget > 0;
-    final netBalance = monthlyIncome - monthlyExpenses;
-    final percentChange = monthlyIncome > 0
-        ? ((monthlyIncome - monthlyExpenses) / monthlyIncome * 100)
-        : 0.0;
 
-    // Ring color: green → yellow → red based on spending
+    // Ring color: green → amber → red based on usage percentage
     Color ringColor;
     String statusText;
     if (dailyBudget <= 0) {
       ringColor = cs.outline;
-      statusText = 'Set a budget to track';
-    } else if (progress <= 0.5) {
-      ringColor = const Color(0xFF2ECC71);
-      statusText = 'On track';
-    } else if (progress <= 0.8) {
-      ringColor = const Color(0xFFF39C12);
-      statusText = 'Spending up';
+      statusText = 'Set a budget to track spending';
+    } else if (progress <= 0.7) {
+      ringColor = AppTheme.budgetSafe;
+      statusText = 'You\'re on track today';
+    } else if (progress <= 0.9) {
+      ringColor = AppTheme.budgetWarning;
+      statusText = 'Spending is picking up';
     } else if (progress <= 1.0) {
-      ringColor = const Color(0xFFE74C3C);
-      statusText = 'Almost at limit';
+      ringColor = AppTheme.budgetDanger;
+      statusText = 'Almost at today\'s limit';
     } else {
-      ringColor = const Color(0xFFC0392B);
-      statusText = 'Over budget!';
+      ringColor = AppTheme.budgetDanger;
+      statusText = 'Over budget today!';
     }
 
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isDark
-              ? [const Color(0xFF1A2E1A), const Color(0xFF0D1F14)]
-              : [cs.primary.withOpacity(0.08), cs.primary.withOpacity(0.03)],
-        ),
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(
+        side: BorderSide(
           color: isDark
-              ? cs.primary.withOpacity(0.2)
-              : cs.primary.withOpacity(0.15),
+              ? cs.primary.withOpacity(0.15)
+              : cs.outlineVariant.withOpacity(0.5),
+          width: 0.5,
         ),
       ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              // ── Left: Balance info ──
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          'Monthly Balance',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            color: cs.onSurface.withOpacity(0.6),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: percentChange >= 0
-                                ? cs.primary.withOpacity(0.15)
-                                : cs.error.withOpacity(0.15),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            '${percentChange >= 0 ? '+' : ''}${percentChange.toStringAsFixed(0)}%',
+      color: isDark
+          ? const Color(0xFF0F1A0F)
+          : cs.primary.withOpacity(0.03),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+        child: Column(
+          children: [
+            // Budget Ring — HERO
+            AnimatedBuilder(
+              animation: _ringAnimation,
+              builder: (context, child) {
+                return SizedBox(
+                  width: 200,
+                  height: 200,
+                  child: CustomPaint(
+                    painter: _HeroBudgetRingPainter(
+                      progress: (progress * _ringAnimation.value).clamp(0.0, 1.0),
+                      color: ringColor,
+                      trackColor: isDark
+                          ? Colors.white.withOpacity(0.08)
+                          : cs.onSurface.withOpacity(0.06),
+                      strokeWidth: 16,
+                      isOverBudget: isOverBudget,
+                    ),
+                    child: Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            dailyBudget > 0
+                                ? _formatAmount(remaining)
+                                : '--',
                             style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: percentChange >= 0 ? cs.primary : cs.error,
+                              fontSize: 36,
+                              fontWeight: FontWeight.w300,
+                              color: cs.onSurface,
+                              letterSpacing: -1,
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _formatAmount(netBalance.abs()),
-                      style: TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.w800,
-                        color: cs.onSurface,
-                        letterSpacing: -1,
+                          const SizedBox(height: 4),
+                          Text(
+                            'left today',
+                            style: tt.bodySmall?.copyWith(
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                          if (dailyBudget > 0) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              'of ${_formatAmount(dailyBudget)} daily',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: cs.onSurfaceVariant.withOpacity(0.7),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      statusText,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: ringColor,
-                      ),
-                    ),
-                  ],
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 16),
+            // Status text
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                color: ringColor.withOpacity(isDark ? 0.15 : 0.1),
+                borderRadius: BorderRadius.circular(100),
+              ),
+              child: Text(
+                statusText,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: ringColor,
                 ),
               ),
-              // ── Right: Daily budget ring ──
-              SizedBox(
-                width: 100,
-                height: 100,
-                child: CustomPaint(
-                  painter: _DailyBudgetRingPainter(
-                    progress: progress.clamp(0.0, 1.0),
-                    color: ringColor,
-                    backgroundColor: isDark
-                        ? Colors.white.withOpacity(0.08)
-                        : cs.onSurface.withOpacity(0.06),
-                    isOverBudget: isOverBudget,
-                  ),
-                  child: Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          dailyBudget > 0 ? _formatAmount(remaining) : '--',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: cs.onSurface,
-                          ),
-                        ),
-                        Text(
-                          'left today',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w500,
-                            color: cs.onSurface.withOpacity(0.5),
-                          ),
-                        ),
-                      ],
-                    ),
+            ),
+            const SizedBox(height: 20),
+            // Income vs Expense row
+            Row(
+              children: [
+                Expanded(
+                  child: _buildIncomeExpensePill(
+                    label: 'Income',
+                    amount: _formatAmount(monthlyIncome),
+                    icon: Icons.arrow_downward_rounded,
+                    color: cs.primary,
+                    isDark: isDark,
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          // ── Bottom: Income vs Expense row ──
-          Row(
-            children: [
-              Expanded(
-                child: _buildMiniStat(
-                  label: 'Income',
-                  amount: _formatAmount(monthlyIncome),
-                  color: cs.primary,
-                  icon: Icons.arrow_downward_rounded,
-                  isDark: isDark,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildIncomeExpensePill(
+                    label: 'Spent',
+                    amount: _formatAmount(monthlyExpenses),
+                    icon: Icons.arrow_upward_rounded,
+                    color: cs.error,
+                    isDark: isDark,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _buildMiniStat(
-                  label: 'Expenses',
-                  amount: _formatAmount(monthlyExpenses),
-                  color: cs.error,
-                  icon: Icons.arrow_upward_rounded,
-                  isDark: isDark,
-                ),
-              ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildMiniStat({
+  Widget _buildIncomeExpensePill({
     required String label,
     required String amount,
-    required Color color,
     required IconData icon,
+    required Color color,
     required bool isDark,
   }) {
     final cs = Theme.of(context).colorScheme;
@@ -925,177 +714,68 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // ─── Summary Chip (Today / This Week / This Month) ───
-  Widget _buildSummaryChip({
+  // ─── Quick Action Button ───
+  Widget _buildQuickAction({
     required IconData icon,
-    required String label,
-    required String amount,
-    required Color color,
-    required bool isDark,
-  }) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-
-    return Container(
-      width: 130,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: isDark ? cs.surface : color.withOpacity(0.04),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDark
-              ? Colors.white.withOpacity(0.05)
-              : color.withOpacity(0.08),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, size: 20, color: color.withOpacity(0.7)),
-          const Spacer(),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-              color: cs.onSurface.withOpacity(0.45),
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            amount,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: cs.onSurface,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ─── Discover Card (New Features Hub) ───
-  Widget _buildDiscoverCard({
-    required String emoji,
     required String label,
     required Color color,
     required bool isDark,
     required VoidCallback onTap,
   }) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.lightImpact();
-        onTap();
-      },
-      child: Container(
-        width: 100,
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: isDark ? cs.surface : color.withOpacity(0.05),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isDark
-                ? Colors.white.withOpacity(0.05)
-                : color.withOpacity(0.08),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(emoji, style: const TextStyle(fontSize: 28)),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: cs.onSurface,
-              ),
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ─── Quick Action Card ───
-  Widget _buildQuickActionCard({
-    required IconData icon,
-    required String label,
-    required String subtitle,
-    required Color color,
-    required bool isDark,
-    required VoidCallback onTap,
-  }) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
+    final cs = Theme.of(context).colorScheme;
 
     return Expanded(
-      child: GestureDetector(
-        onTap: () {
-          HapticFeedback.lightImpact();
-          onTap();
-        },
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: isDark ? cs.surface : color.withOpacity(0.05),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () {
+            HapticFeedback.lightImpact();
+            onTap();
+          },
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            decoration: BoxDecoration(
               color: isDark
-                  ? Colors.white.withOpacity(0.06)
-                  : color.withOpacity(0.12),
+                  ? color.withOpacity(0.1)
+                  : color.withOpacity(0.06),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isDark
+                    ? color.withOpacity(0.15)
+                    : color.withOpacity(0.1),
+              ),
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(9),
-                decoration: BoxDecoration(
-                  color: color.withOpacity(isDark ? 0.2 : 0.12),
-                  borderRadius: BorderRadius.circular(12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: color.withOpacity(isDark ? 0.2 : 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, color: color, size: 22),
                 ),
-                child: Icon(icon, color: color, size: 20),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                label,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
+                const SizedBox(height: 8),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: cs.onSurface.withOpacity(0.8),
+                  ),
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  fontSize: 10,
-                  color: cs.onSurface.withOpacity(0.4),
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  // ─── Transaction Item (like Kotlin SimpleTransactionItem) ───
-  Widget _buildTransactionItem(Transaction t) {
+  // ─── Transaction Tile ───
+  Widget _buildTransactionTile(Transaction t) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
@@ -1103,29 +783,63 @@ class _HomeScreenState extends State<HomeScreen> {
     final isIncome = t.type == TransactionType.income;
     final color = _getTransactionColor(t.type, cs);
     final prefix = isIncome ? '+' : '-';
-    final emoji = CategoryIcons.getIcon(t.category);
+    final catIcon = CategoryIcons.getIcon(t.category);
+    final timeStr = DateFormat('h:mm a').format(t.date);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
         children: [
-          ListItemCard(
-            leading: BrandIcon(
-              emoji: emoji,
-              backgroundColor: color.withOpacity(isDark ? 0.2 : 0.1),
-              size: 44,
-            ),
-            title: t.merchantName.isNotEmpty
-                ? t.merchantName
-                : (t.bankName ?? 'Unknown'),
-            subtitle:
-                '${DateFormat('MMM d, h:mm a').format(t.date)} • ${t.category}',
-            trailing: Text(
-              '$prefix${_formatAmount(t.amount)}',
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: color,
+          ListTile(
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            leading: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: color.withOpacity(isDark ? 0.15 : 0.1),
+                borderRadius: BorderRadius.circular(12),
               ),
+              child: Icon(catIcon, size: 22, color: color),
+            ),
+            title: Text(
+              t.merchantName.isNotEmpty
+                  ? t.merchantName
+                  : (t.bankName ?? 'Unknown'),
+              style: theme.textTheme.bodyLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+                fontSize: 14,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              t.category,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+            trailing: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '$prefix${_formatAmount(t.amount)}',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: color,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  timeStr,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
             onTap: () => Navigator.push(
               context,
@@ -1136,12 +850,102 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           Divider(
             height: 1,
-            indent: 60,
+            indent: 52,
             color: isDark
                 ? Colors.white.withOpacity(0.05)
                 : const Color(0xFFF0F0F0),
           ),
         ],
+      ),
+    );
+  }
+
+  // ─── Monthly Summary Card (advanced — hidden in Simple Mode) ───
+  Widget _buildMonthlySummaryCard({
+    required MonthlyBreakdown breakdown,
+    required ColorScheme cs,
+    required TextTheme tt,
+    required bool isDark,
+  }) {
+    final savings = breakdown.income - breakdown.expenses;
+    final savingsRate =
+        breakdown.income > 0 ? (savings / breakdown.income * 100) : 0.0;
+
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: cs.outlineVariant, width: 0.5),
+      ),
+      color: cs.surface,
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.calendar_month_rounded,
+                    size: 18, color: cs.primary),
+                const SizedBox(width: 8),
+                Text(
+                  'This Month',
+                  style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                const Spacer(),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: savings >= 0
+                        ? cs.primary.withOpacity(0.1)
+                        : cs.error.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(100),
+                  ),
+                  child: Text(
+                    savings >= 0
+                        ? 'Saved ${_formatAmount(savings)}'
+                        : 'Over by ${_formatAmount(savings.abs())}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: savings >= 0 ? cs.primary : cs.error,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (breakdown.income > 0) ...[
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: savingsRate.clamp(0, 100) / 100,
+                  minHeight: 6,
+                  backgroundColor: isDark
+                      ? Colors.white.withOpacity(0.06)
+                      : cs.surfaceContainerHighest,
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    savingsRate >= 20
+                        ? cs.primary
+                        : savingsRate >= 10
+                            ? AppTheme.budgetWarning
+                            : cs.error,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${savingsRate.toStringAsFixed(0)}% savings rate',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -1164,45 +968,46 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-/// Custom painter for the daily budget progress ring
-class _DailyBudgetRingPainter extends CustomPainter {
-  final double progress; // 0.0 to 1.0
+/// Custom painter for the hero budget ring (280px, stroke 16)
+class _HeroBudgetRingPainter extends CustomPainter {
+  final double progress;
   final Color color;
-  final Color backgroundColor;
+  final Color trackColor;
+  final double strokeWidth;
   final bool isOverBudget;
 
-  _DailyBudgetRingPainter({
+  _HeroBudgetRingPainter({
     required this.progress,
     required this.color,
-    required this.backgroundColor,
+    required this.trackColor,
+    required this.strokeWidth,
     required this.isOverBudget,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final radius = (size.width - 12) / 2;
+    final radius = (size.width - strokeWidth) / 2;
 
-    // Background ring
-    final bgPaint = Paint()
-      ..color = backgroundColor
+    // Background track
+    final trackPaint = Paint()
+      ..color = trackColor
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 8
+      ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round;
-
-    canvas.drawCircle(center, radius, bgPaint);
+    canvas.drawCircle(center, radius, trackPaint);
 
     // Progress arc
     final progressPaint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 8
+      ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round;
 
     final sweepAngle = 2 * math.pi * progress;
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: radius),
-      -math.pi / 2, // Start from top
+      -math.pi / 2,
       sweepAngle,
       false,
       progressPaint,
@@ -1210,7 +1015,9 @@ class _DailyBudgetRingPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _DailyBudgetRingPainter oldDelegate) {
-    return oldDelegate.progress != progress || oldDelegate.color != color;
+  bool shouldRepaint(covariant _HeroBudgetRingPainter oldDelegate) {
+    return oldDelegate.progress != progress ||
+        oldDelegate.color != color ||
+        oldDelegate.trackColor != trackColor;
   }
 }
