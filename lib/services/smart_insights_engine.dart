@@ -1,8 +1,9 @@
+import 'package:flutter/material.dart';
 import '../models/transaction_model.dart';
 import 'user_preferences_service.dart';
 
 /// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-/// Smart Insights Engine — DhanPath's AI Brain
+/// Smart Insights Engine
 ///
 /// Analyzes transaction patterns to generate actionable,
 /// human-readable financial insights no competitor offers.
@@ -25,7 +26,7 @@ enum InsightCategory { spending, saving, income, pattern, alert, tip }
 
 class SmartInsight {
   final String id;
-  final String emoji;
+  final IconData icon;
   final String title;
   final String body;
   final InsightSeverity severity;
@@ -35,7 +36,7 @@ class SmartInsight {
 
   const SmartInsight({
     required this.id,
-    required this.emoji,
+    required this.icon,
     required this.title,
     required this.body,
     required this.severity,
@@ -55,7 +56,7 @@ class SmartInsightsEngine {
     if (active.length < 5) {
       insights.add(SmartInsight(
         id: 'need_data',
-        emoji: '📊',
+        icon: Icons.bar_chart_rounded,
         title: 'Keep tracking!',
         body: 'Add more transactions to unlock powerful insights about your spending patterns.',
         severity: InsightSeverity.neutral,
@@ -154,7 +155,7 @@ class SmartInsightsEngine {
     if (zScore > 2.0) {
       return SmartInsight(
         id: 'anomaly_today',
-        emoji: '🚨',
+        icon: Icons.warning_amber_rounded,
         title: 'Unusual spending today',
         body: 'You\'ve spent ${CurrencyHelper.format(todaySpent)} today — that\'s ${zScore.toStringAsFixed(1)}x above your daily average of ${CurrencyHelper.format(mean)}. Check if everything looks right.',
         severity: InsightSeverity.warning,
@@ -167,7 +168,7 @@ class SmartInsightsEngine {
     if (zScore < -1.5 && todaySpent > 0) {
       return SmartInsight(
         id: 'anomaly_low',
-        emoji: '🎉',
+        icon: Icons.celebration_rounded,
         title: 'Low spending day!',
         body: 'You\'ve only spent ${CurrencyHelper.format(todaySpent)} today — well below your ${CurrencyHelper.format(mean)} average. Nice discipline!',
         severity: InsightSeverity.positive,
@@ -217,7 +218,7 @@ class SmartInsightsEngine {
       if (changePct > 50 && thisAmount > 500) {
         insights.add(SmartInsight(
           id: 'trend_up_$cat',
-          emoji: '📈',
+          icon: Icons.trending_up_rounded,
           title: '$cat spending surging',
           body: 'On pace to spend ${changePct.round()}% more on $cat this month vs last. Projected: ${CurrencyHelper.format(thisAmount)} vs ${CurrencyHelper.format(lastAmount)} last month.',
           severity: InsightSeverity.warning,
@@ -228,7 +229,7 @@ class SmartInsightsEngine {
       } else if (changePct < -30 && lastAmount > 500) {
         insights.add(SmartInsight(
           id: 'trend_down_$cat',
-          emoji: '📉',
+          icon: Icons.trending_down_rounded,
           title: '$cat spending dropping',
           body: 'Great job! $cat spending is down ${changePct.abs().round()}% this month. You\'re saving ${CurrencyHelper.format(lastAmount - thisAmount)} vs last month.',
           severity: InsightSeverity.positive,
@@ -279,7 +280,7 @@ class SmartInsightsEngine {
       final displayName = _capitalize(topMerchant.key);
       return SmartInsight(
         id: 'loyalty_${topMerchant.key}',
-        emoji: '🏆',
+        icon: Icons.emoji_events_rounded,
         title: '$displayName loyalist!',
         body: 'You\'ve visited $displayName ${topMerchant.value} times in 3 months, spending ${CurrencyHelper.format(total)} total. That\'s ${CurrencyHelper.format(total / topMerchant.value)} per visit on average.',
         severity: InsightSeverity.neutral,
@@ -328,7 +329,7 @@ class SmartInsightsEngine {
       final potentialSaving = bestCut.value * 0.2; // Cut 20%
       return SmartInsight(
         id: 'savings_opp',
-        emoji: '💡',
+        icon: Icons.lightbulb_outline_rounded,
         title: 'Savings opportunity found',
         body: 'Your savings rate is only ${(savingsRate * 100).round()}%. Cutting ${bestCut.key} by 20% could save you ${CurrencyHelper.format(potentialSaving)}/month — that\'s ${CurrencyHelper.format(potentialSaving * 12)}/year!',
         severity: InsightSeverity.warning,
@@ -339,7 +340,7 @@ class SmartInsightsEngine {
     } else if (savingsRate >= 0.3) {
       return SmartInsight(
         id: 'savings_great',
-        emoji: '🏅',
+        icon: Icons.military_tech_rounded,
         title: 'Elite saver status',
         body: 'You\'re saving ${(savingsRate * 100).round()}% of your income — top 10% of users. At this rate, you\'ll save ${CurrencyHelper.format((totalIncome - totalExpense) * 12)} this year!',
         severity: InsightSeverity.positive,
@@ -381,7 +382,7 @@ class SmartInsightsEngine {
     if (maxVariance > 0.4) {
       return SmartInsight(
         id: 'income_irregular',
-        emoji: '⚡',
+        icon: Icons.bolt_rounded,
         title: 'Irregular income detected',
         body: 'Your income varies by up to ${(maxVariance * 100).round()}% month-to-month. Consider building a 3-month emergency buffer of ${CurrencyHelper.format(mean * 3)}.',
         severity: InsightSeverity.warning,
@@ -426,7 +427,7 @@ class SmartInsightsEngine {
       final extraPerWeekend = (weekendAvg - weekdayAvg) * 2; // 2 weekend days
       return SmartInsight(
         id: 'weekend_spender',
-        emoji: '🎭',
+        icon: Icons.theater_comedy_rounded,
         title: 'Weekend splurger alert',
         body: 'You spend ${(weekendAvg / weekdayAvg).toStringAsFixed(1)}x more on weekends (${CurrencyHelper.format(weekendAvg)}/day vs ${CurrencyHelper.format(weekdayAvg)}/day). That\'s ${CurrencyHelper.format(extraPerWeekend * 4)} extra per month.',
         severity: InsightSeverity.warning,
@@ -477,12 +478,12 @@ class SmartInsightsEngine {
     final pct = (topBucket.value / totalSpend * 100).round();
 
     if (pct > 45) {
-      final emoji = {
-        'Morning': '🌅', 'Afternoon': '☀️', 'Evening': '🌆', 'Night': '🌙',
+      final iconMap = {
+        'Morning': Icons.wb_sunny_rounded, 'Afternoon': Icons.wb_sunny_outlined, 'Evening': Icons.nights_stay_outlined, 'Night': Icons.dark_mode_rounded,
       };
       return SmartInsight(
         id: 'time_pattern',
-        emoji: emoji[topBucket.key] ?? '⏰',
+        icon: iconMap[topBucket.key] ?? Icons.schedule_rounded,
         title: '${topBucket.key} is your spending peak',
         body: '$pct% of your spending (${CurrencyHelper.format(topBucket.value)}) happens in the ${topBucket.key.toLowerCase()}. Being aware of this pattern helps you control impulse buys.',
         severity: InsightSeverity.neutral,
@@ -547,7 +548,7 @@ class SmartInsightsEngine {
     if (recurringCount > 0 && totalRecurring > 0) {
       insights.add(SmartInsight(
         id: 'recurring_total',
-        emoji: '🔄',
+        icon: Icons.replay_rounded,
         title: '$recurringCount recurring payments found',
         body: 'You have ~${CurrencyHelper.format(totalRecurring)}/month in recurring payments. Review them periodically — the average person wastes ${CurrencyHelper.format(totalRecurring * 0.15)}/month on unused subscriptions.',
         severity: InsightSeverity.neutral,
@@ -585,7 +586,7 @@ class SmartInsightsEngine {
       final deficit = totalExpense - totalIncome;
       return SmartInsight(
         id: 'burn_rate_high',
-        emoji: '🔥',
+        icon: Icons.local_fire_department_rounded,
         title: 'Burn rate critical',
         body: 'You\'re spending ${(burnRate * 100).round()}% of your income — that\'s a ${CurrencyHelper.format(deficit)} deficit this month. At this rate, you\'ll need to cut ${CurrencyHelper.format(deficit)} to break even.',
         severity: InsightSeverity.critical,
@@ -596,7 +597,7 @@ class SmartInsightsEngine {
     } else if (burnRate > 0.9) {
       return SmartInsight(
         id: 'burn_rate_warn',
-        emoji: '⚠️',
+        icon: Icons.warning_rounded,
         title: 'Thin margin',
         body: 'You\'re spending ${(burnRate * 100).round()}% of your income. Only ${CurrencyHelper.format(totalIncome - totalExpense)} left as buffer. Aim for at least 20% savings.',
         severity: InsightSeverity.warning,
@@ -631,7 +632,7 @@ class SmartInsightsEngine {
     if (concentration > 0.6) {
       return SmartInsight(
         id: 'concentration_risk',
-        emoji: '🎯',
+        icon: Icons.track_changes_rounded,
         title: '${topCat.key} dominates your budget',
         body: '${(concentration * 100).round()}% of spending goes to ${topCat.key} (${CurrencyHelper.format(topCat.value)}). High concentration in one category increases financial risk. Try diversifying.',
         severity: InsightSeverity.warning,
