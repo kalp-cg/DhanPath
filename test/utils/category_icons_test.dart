@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dhanpath/utils/category_icons.dart';
 
@@ -33,21 +34,21 @@ void main() {
       expect(CategoryIcons.icons.containsKey('Medicines'), true);
     });
 
-    test('getIcon returns correct icon for known category', () {
-      expect(CategoryIcons.getIcon('Food & Dining'), '🍔');
-      expect(CategoryIcons.getIcon('Tuition'), '🎓');
-      expect(CategoryIcons.getIcon('Books & Stationery'), '📖');
-      expect(CategoryIcons.getIcon('Hostel & Rent'), '🏠');
-      expect(CategoryIcons.getIcon('Mess & Canteen'), '🍽️');
-      expect(CategoryIcons.getIcon('College Transport'), '🚌');
-      expect(CategoryIcons.getIcon('Online Courses'), '💻');
-      expect(CategoryIcons.getIcon('Emergency'), '🚨');
+    test('getIcon returns correct icon for known categories', () {
+      expect(CategoryIcons.getIcon('Food & Dining'), Icons.restaurant_rounded);
+      expect(CategoryIcons.getIcon('Tuition'), Icons.school_rounded);
+      expect(CategoryIcons.getIcon('Books & Stationery'), Icons.menu_book_rounded);
+      expect(CategoryIcons.getIcon('Hostel & Rent'), Icons.home_rounded);
+      expect(CategoryIcons.getIcon('Mess & Canteen'), Icons.restaurant_menu_rounded);
+      expect(CategoryIcons.getIcon('College Transport'), Icons.directions_bus_rounded);
+      expect(CategoryIcons.getIcon('Online Courses'), Icons.laptop_rounded);
+      expect(CategoryIcons.getIcon('Emergency'), Icons.emergency_rounded);
     });
 
     test('getIcon returns fallback for unknown category', () {
-      expect(CategoryIcons.getIcon('NonExistentCategory'), '📦');
-      expect(CategoryIcons.getIcon(''), '📦');
-      expect(CategoryIcons.getIcon('random'), '📦');
+      expect(CategoryIcons.getIcon('NonExistentCategory'), Icons.inventory_2_rounded);
+      expect(CategoryIcons.getIcon(''), Icons.inventory_2_rounded);
+      expect(CategoryIcons.getIcon('random'), Icons.inventory_2_rounded);
     });
 
     test('studentCategories list is not empty', () {
@@ -81,13 +82,12 @@ void main() {
       expect(studentCats.length, CategoryIcons.studentCategories.length);
       for (final cat in CategoryIcons.studentCategories) {
         expect(studentCats.containsKey(cat), true);
-        expect(studentCats[cat], isNotEmpty);
+        expect(studentCats[cat], isNotNull);
       }
     });
 
     test('student categories include essential student needs', () {
       final cats = CategoryIcons.studentCategories;
-      // Core student needs
       expect(cats.contains('Food & Dining'), true);
       expect(cats.contains('Mess & Canteen'), true);
       expect(cats.contains('Books & Stationery'), true);
@@ -107,18 +107,17 @@ void main() {
       expect(unique.length, CategoryIcons.generalCategories.length);
     });
 
-    test('icons are valid emoji strings', () {
+    test('all icons are valid IconData', () {
       for (final entry in CategoryIcons.icons.entries) {
         expect(
-          entry.value.isNotEmpty,
-          true,
-          reason: 'Icon for "${entry.key}" is empty',
+          entry.value,
+          isA<IconData>(),
+          reason: 'Icon for "${entry.key}" should be IconData',
         );
-        // All icons should be non-ASCII (emoji)
         expect(
-          entry.value.runes.any((r) => r > 127),
-          true,
-          reason: 'Icon for "${entry.key}" is not an emoji',
+          entry.value.codePoint,
+          greaterThan(0),
+          reason: 'Icon for "${entry.key}" should have a valid codepoint',
         );
       }
     });
