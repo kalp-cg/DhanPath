@@ -1,22 +1,3 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter/rendering.dart';
-import 'package:flutter/foundation.dart';
-import 'dart:async';
-import 'package:provider/provider.dart';
-import 'package:timezone/data/latest_all.dart' as tz;
-import 'package:timezone/timezone.dart' as tz;
-
-import 'theme/app_theme.dart';
-import 'providers/transaction_provider.dart';
-import 'providers/theme_provider.dart';
-import 'providers/student_budget_provider.dart';
-import 'providers/savings_goals_provider.dart';
-import 'providers/recurring_bills_provider.dart';
-import 'screens/home_screen.dart';
-import 'screens/transactions_screen.dart';
-import 'screens/insights_screen.dart';
-import 'screens/more_screen.dart';
 import 'screens/app_lock_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/splash_screen.dart';
@@ -24,6 +5,7 @@ import 'services/secure_storage_service.dart';
 import 'services/notification_service.dart';
 import 'services/smart_notification_engine.dart';
 import 'services/user_preferences_service.dart';
+import 'services/sms_service.dart';
 import 'widgets/bottom_nav_bar.dart';
 
 void main() async {
@@ -84,6 +66,14 @@ void main() async {
         await CurrencyHelper.initialize();
       } catch (e) {
         debugPrint('Currency init error: $e');
+      }
+
+      // Initialize SMS Service headlessly so that if the app is killed and restarted, 
+      // or just booting up, the telephony broadcast receiver is always attached to dart isolate securely.
+      try {
+        SmsService().init();
+      } catch(e) {
+        debugPrint('SMS Init error: $e');
       }
 
       // Edge-to-edge transparent status bar with smooth transitions
