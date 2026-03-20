@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import '../models/transaction_model.dart';
 
 /// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -25,7 +26,7 @@ enum BadgeRarity { common, uncommon, rare, epic, legendary }
 
 class Badge {
   final String id;
-  final String emoji;
+  final IconData icon;
   final String name;
   final String description;
   final BadgeCategory category;
@@ -37,7 +38,7 @@ class Badge {
 
   const Badge({
     required this.id,
-    required this.emoji,
+    required this.icon,
     required this.name,
     required this.description,
     required this.category,
@@ -52,7 +53,7 @@ class Badge {
 class LevelInfo {
   final int level;
   final String title;
-  final String emoji;
+  final IconData icon;
   final int currentXP;
   final int xpForNextLevel;
   final double progress; // 0.0 - 1.0
@@ -60,7 +61,7 @@ class LevelInfo {
   const LevelInfo({
     required this.level,
     required this.title,
-    required this.emoji,
+    required this.icon,
     required this.currentXP,
     required this.xpForNextLevel,
     required this.progress,
@@ -101,18 +102,18 @@ class AchievementService {
   // XP per level = base * level^1.5
   static const int _baseXP = 100;
 
-  static final List<Map<String, String>> _levelTitles = [
-    {'title': 'Newcomer', 'emoji': '🌱'},           // 1-4
-    {'title': 'Budgeter', 'emoji': '📋'},            // 5-9
-    {'title': 'Saver', 'emoji': '💰'},               // 10-14
-    {'title': 'Planner', 'emoji': '📊'},             // 15-19
-    {'title': 'Analyst', 'emoji': '🔍'},             // 20-24
-    {'title': 'Optimizer', 'emoji': '⚡'},           // 25-29
-    {'title': 'Strategist', 'emoji': '🎯'},          // 30-34
-    {'title': 'Expert', 'emoji': '🏅'},              // 35-39
-    {'title': 'Master', 'emoji': '👑'},              // 40-44
-    {'title': 'Legend', 'emoji': '🌟'},              // 45-49
-    {'title': 'DhanPath Elite', 'emoji': '💎'},      // 50+
+  static final List<Map<String, dynamic>> _levelTitles = [
+    {'title': 'Newcomer', 'icon': Icons.eco_rounded},               // 1-4
+    {'title': 'Budgeter', 'icon': Icons.assignment_rounded},        // 5-9
+    {'title': 'Saver', 'icon': Icons.savings_rounded},              // 10-14
+    {'title': 'Planner', 'icon': Icons.bar_chart_rounded},          // 15-19
+    {'title': 'Analyst', 'icon': Icons.search_rounded},             // 20-24
+    {'title': 'Optimizer', 'icon': Icons.bolt_rounded},             // 25-29
+    {'title': 'Strategist', 'icon': Icons.track_changes_rounded},   // 30-34
+    {'title': 'Expert', 'icon': Icons.military_tech_rounded},       // 35-39
+    {'title': 'Master', 'icon': Icons.workspace_premium_rounded},   // 40-44
+    {'title': 'Legend', 'icon': Icons.star_rounded},                // 45-49
+    {'title': 'DhanPath Elite', 'icon': Icons.diamond_rounded},    // 50+
   ];
 
   /// Calculate complete achievement stats from transaction history
@@ -174,7 +175,7 @@ class AchievementService {
     final nextBadge = badges.where((b) => !b.isUnlocked && b.progress > 0).toList();
     nextBadge.sort((a, b) => b.progress.compareTo(a.progress));
     final nextMilestone = nextBadge.isNotEmpty
-        ? '${nextBadge.first.emoji} ${nextBadge.first.name} — ${(nextBadge.first.progress * 100).round()}% complete'
+        ? '${nextBadge.first.name} — ${(nextBadge.first.progress * 100).round()}% complete'
         : 'Keep tracking to unlock more badges!';
 
     return AchievementStats(
@@ -204,7 +205,7 @@ class AchievementService {
         return LevelInfo(
           level: level,
           title: _levelTitles[titleIdx]['title']!,
-          emoji: _levelTitles[titleIdx]['emoji']!,
+          icon: _levelTitles[titleIdx]['icon']! as IconData,
           currentXP: xp,
           xpForNextLevel: required,
           progress: remaining / required,
@@ -287,7 +288,7 @@ class AchievementService {
     // ── TRACKING BADGES ──
 
     badges.add(_badge(
-      id: 'first_entry', emoji: '📝', name: 'First Entry',
+      id: 'first_entry', icon: Icons.edit_rounded, name: 'First Entry',
       desc: 'Track your first transaction',
       cat: BadgeCategory.tracking, rarity: BadgeRarity.common,
       unlocked: totalTxns >= 1,
@@ -296,7 +297,7 @@ class AchievementService {
     ));
 
     badges.add(_badge(
-      id: 'tracker_10', emoji: '📊', name: 'Getting Started',
+      id: 'tracker_10', icon: Icons.bar_chart_rounded, name: 'Getting Started',
       desc: 'Track 10 transactions',
       cat: BadgeCategory.tracking, rarity: BadgeRarity.common,
       unlocked: totalTxns >= 10,
@@ -305,7 +306,7 @@ class AchievementService {
     ));
 
     badges.add(_badge(
-      id: 'tracker_50', emoji: '📈', name: 'Habit Forming',
+      id: 'tracker_50', icon: Icons.trending_up_rounded, name: 'Habit Forming',
       desc: 'Track 50 transactions',
       cat: BadgeCategory.tracking, rarity: BadgeRarity.uncommon,
       unlocked: totalTxns >= 50,
@@ -314,7 +315,7 @@ class AchievementService {
     ));
 
     badges.add(_badge(
-      id: 'tracker_200', emoji: '🔥', name: 'Data Driven',
+      id: 'tracker_200', icon: Icons.local_fire_department_rounded, name: 'Data Driven',
       desc: 'Track 200 transactions',
       cat: BadgeCategory.tracking, rarity: BadgeRarity.rare,
       unlocked: totalTxns >= 200,
@@ -323,7 +324,7 @@ class AchievementService {
     ));
 
     badges.add(_badge(
-      id: 'tracker_500', emoji: '🌟', name: 'Finance Nerd',
+      id: 'tracker_500', icon: Icons.star_rounded, name: 'Finance Nerd',
       desc: 'Track 500 transactions',
       cat: BadgeCategory.tracking, rarity: BadgeRarity.epic,
       unlocked: totalTxns >= 500,
@@ -332,7 +333,7 @@ class AchievementService {
     ));
 
     badges.add(_badge(
-      id: 'tracker_1000', emoji: '💎', name: 'Legendary Tracker',
+      id: 'tracker_1000', icon: Icons.diamond_rounded, name: 'Legendary Tracker',
       desc: 'Track 1000 transactions',
       cat: BadgeCategory.tracking, rarity: BadgeRarity.legendary,
       unlocked: totalTxns >= 1000,
@@ -343,7 +344,7 @@ class AchievementService {
     // ── SAVING BADGES ──
 
     badges.add(_badge(
-      id: 'no_spend_7', emoji: '🏖️', name: 'Minimalist Week',
+      id: 'no_spend_7', icon: Icons.beach_access_rounded, name: 'Minimalist Week',
       desc: '7 no-spend days total',
       cat: BadgeCategory.saving, rarity: BadgeRarity.common,
       unlocked: noSpendDays >= 7,
@@ -352,7 +353,7 @@ class AchievementService {
     ));
 
     badges.add(_badge(
-      id: 'no_spend_30', emoji: '🧘', name: 'Zen Saver',
+      id: 'no_spend_30', icon: Icons.self_improvement_rounded, name: 'Zen Saver',
       desc: '30 no-spend days total',
       cat: BadgeCategory.saving, rarity: BadgeRarity.uncommon,
       unlocked: noSpendDays >= 30,
@@ -361,7 +362,7 @@ class AchievementService {
     ));
 
     badges.add(_badge(
-      id: 'savings_10', emoji: '🐷', name: 'Piggy Bank',
+      id: 'savings_10', icon: Icons.savings_outlined, name: 'Piggy Bank',
       desc: 'Maintain 10%+ savings rate',
       cat: BadgeCategory.saving, rarity: BadgeRarity.common,
       unlocked: savingsRate >= 0.10,
@@ -370,7 +371,7 @@ class AchievementService {
     ));
 
     badges.add(_badge(
-      id: 'savings_20', emoji: '💰', name: 'Smart Saver',
+      id: 'savings_20', icon: Icons.account_balance_wallet_rounded, name: 'Smart Saver',
       desc: 'Maintain 20%+ savings rate',
       cat: BadgeCategory.saving, rarity: BadgeRarity.uncommon,
       unlocked: savingsRate >= 0.20,
@@ -379,7 +380,7 @@ class AchievementService {
     ));
 
     badges.add(_badge(
-      id: 'savings_40', emoji: '🏦', name: 'Wealth Builder',
+      id: 'savings_40', icon: Icons.account_balance_rounded, name: 'Wealth Builder',
       desc: 'Maintain 40%+ savings rate',
       cat: BadgeCategory.saving, rarity: BadgeRarity.epic,
       unlocked: savingsRate >= 0.40,
@@ -390,7 +391,7 @@ class AchievementService {
     // ── STREAK BADGES ──
 
     badges.add(_badge(
-      id: 'streak_7', emoji: '🔥', name: 'Week Warrior',
+      id: 'streak_7', icon: Icons.local_fire_department_rounded, name: 'Week Warrior',
       desc: '7-day tracking streak',
       cat: BadgeCategory.streak, rarity: BadgeRarity.common,
       unlocked: longestStreak >= 7,
@@ -399,7 +400,7 @@ class AchievementService {
     ));
 
     badges.add(_badge(
-      id: 'streak_30', emoji: '⚡', name: 'Monthly Master',
+      id: 'streak_30', icon: Icons.bolt_rounded, name: 'Monthly Master',
       desc: '30-day tracking streak',
       cat: BadgeCategory.streak, rarity: BadgeRarity.rare,
       unlocked: longestStreak >= 30,
@@ -408,7 +409,7 @@ class AchievementService {
     ));
 
     badges.add(_badge(
-      id: 'streak_100', emoji: '🌋', name: 'Unstoppable',
+      id: 'streak_100', icon: Icons.volcano_rounded, name: 'Unstoppable',
       desc: '100-day tracking streak',
       cat: BadgeCategory.streak, rarity: BadgeRarity.legendary,
       unlocked: longestStreak >= 100,
@@ -420,7 +421,7 @@ class AchievementService {
 
     final uniqueMerchants = expenses.map((t) => t.merchantName.toLowerCase().trim()).toSet().length;
     badges.add(_badge(
-      id: 'merchants_20', emoji: '🏪', name: 'Explorer',
+      id: 'merchants_20', icon: Icons.store_rounded, name: 'Explorer',
       desc: 'Transact with 20+ different merchants',
       cat: BadgeCategory.milestone, rarity: BadgeRarity.uncommon,
       unlocked: uniqueMerchants >= 20,
@@ -430,7 +431,7 @@ class AchievementService {
 
     final uniqueCategories = expenses.map((t) => t.category).toSet().length;
     badges.add(_badge(
-      id: 'categories_8', emoji: '🎨', name: 'Diversified',
+      id: 'categories_8', icon: Icons.palette_rounded, name: 'Diversified',
       desc: 'Spend across 8+ categories',
       cat: BadgeCategory.milestone, rarity: BadgeRarity.uncommon,
       unlocked: uniqueCategories >= 8,
@@ -441,7 +442,7 @@ class AchievementService {
     // ── SPECIAL BADGES ──
 
     badges.add(_badge(
-      id: 'xp_1000', emoji: '⭐', name: 'Rising Star',
+      id: 'xp_1000', icon: Icons.star_outline_rounded, name: 'Rising Star',
       desc: 'Earn 1,000 XP',
       cat: BadgeCategory.special, rarity: BadgeRarity.common,
       unlocked: totalXP >= 1000,
@@ -450,7 +451,7 @@ class AchievementService {
     ));
 
     badges.add(_badge(
-      id: 'xp_5000', emoji: '🌟', name: 'All Star',
+      id: 'xp_5000', icon: Icons.star_rounded, name: 'All Star',
       desc: 'Earn 5,000 XP',
       cat: BadgeCategory.special, rarity: BadgeRarity.rare,
       unlocked: totalXP >= 5000,
@@ -459,7 +460,7 @@ class AchievementService {
     ));
 
     badges.add(_badge(
-      id: 'xp_10000', emoji: '💎', name: 'Diamond Club',
+      id: 'xp_10000', icon: Icons.diamond_rounded, name: 'Diamond Club',
       desc: 'Earn 10,000 XP',
       cat: BadgeCategory.special, rarity: BadgeRarity.legendary,
       unlocked: totalXP >= 10000,
@@ -470,7 +471,7 @@ class AchievementService {
     // Income tracker
     final hasIncome = incomes.isNotEmpty;
     badges.add(_badge(
-      id: 'first_income', emoji: '💵', name: 'Income Logged',
+      id: 'first_income', icon: Icons.attach_money_rounded, name: 'Income Logged',
       desc: 'Log your first income',
       cat: BadgeCategory.tracking, rarity: BadgeRarity.common,
       unlocked: hasIncome,
@@ -483,7 +484,7 @@ class AchievementService {
 
   static Badge _badge({
     required String id,
-    required String emoji,
+    required IconData icon,
     required String name,
     required String desc,
     required BadgeCategory cat,
@@ -494,7 +495,7 @@ class AchievementService {
   }) {
     return Badge(
       id: id,
-      emoji: emoji,
+      icon: icon,
       name: name,
       description: desc,
       category: cat,
