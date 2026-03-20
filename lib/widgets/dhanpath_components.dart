@@ -226,14 +226,16 @@ class SectionHeader extends StatelessWidget {
 
 /// Brand icon with colored background circle - like Kotlin's BrandIcon
 class BrandIcon extends StatelessWidget {
-  final String emoji;
+  final IconData icon;
   final Color? backgroundColor;
+  final Color? iconColor;
   final double size;
 
   const BrandIcon({
     super.key,
-    required this.emoji,
+    required this.icon,
     this.backgroundColor,
+    this.iconColor,
     this.size = 40,
   });
 
@@ -255,7 +257,11 @@ class BrandIcon extends StatelessWidget {
         borderRadius: BorderRadius.circular(size * 0.3),
       ),
       child: Center(
-        child: Text(emoji, style: TextStyle(fontSize: size * 0.5)),
+        child: Icon(
+          icon,
+          size: size * 0.5,
+          color: iconColor ?? theme.colorScheme.primary,
+        ),
       ),
     );
   }
