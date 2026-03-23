@@ -70,9 +70,7 @@ class _InsightsScreenState extends State<InsightsScreen>
   }
 }
 
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // Tips Tab — personalized financial tips
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 class _TipsTab extends StatelessWidget {
   const _TipsTab();
 
@@ -132,7 +130,7 @@ class _TipsTab extends StatelessWidget {
               margin: const EdgeInsets.only(bottom: 12),
               decoration: BoxDecoration(
                 color: isDark ? cs.surface : Colors.white,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(4),
                 border: Border(left: BorderSide(color: color, width: 4)),
                 boxShadow: isDark
                     ? null
@@ -153,7 +151,7 @@ class _TipsTab extends StatelessWidget {
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
                         color: color.withOpacity(isDark ? 0.15 : 0.1),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(4),
                       ),
                       child: Icon(icon, size: 20, color: color),
                     ),
@@ -190,9 +188,7 @@ class _TipsTab extends StatelessWidget {
   }
 }
 
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // Breakdown Tab — category spending + top merchants
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 class _BreakdownTab extends StatefulWidget {
   const _BreakdownTab();
 
@@ -325,7 +321,7 @@ class _BreakdownTabState extends State<_BreakdownTab> {
                   color: isDark
                       ? cs.surface
                       : cs.primaryContainer.withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: isDark
                         ? Colors.white.withOpacity(0.06)
@@ -442,7 +438,7 @@ class _BreakdownTabState extends State<_BreakdownTab> {
             height: 36,
             decoration: BoxDecoration(
               color: cs.primaryContainer.withOpacity(isDark ? 0.3 : 0.5),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(4),
             ),
             child: Icon(icon, size: 18, color: cs.onPrimaryContainer),
           ),

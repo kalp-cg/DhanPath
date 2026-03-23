@@ -5,12 +5,10 @@ import '../services/smart_insights_engine.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dhanpath_components.dart';
 
-/// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-/// Insights Screen
+/// Smart Insights Screen
 ///
-/// Personalized financial insights.
-/// Beautiful card-based layout with severity-based coloring.
-/// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+/// Personalized financial insights with minimal, professional UI.
+/// Displays severity-based cards and categorization.
 
 class SmartInsightsScreen extends StatelessWidget {
   const SmartInsightsScreen({super.key});
@@ -49,7 +47,6 @@ class SmartInsightsScreen extends StatelessWidget {
           return ListView(
             padding: const EdgeInsets.only(bottom: 32),
             children: [
-              // ── Header ──
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
                 child: Row(
@@ -58,7 +55,7 @@ class SmartInsightsScreen extends StatelessWidget {
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
                         color: cs.primary.withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(6),
                       ),
                       child: Icon(
                         Icons.psychology_rounded,
@@ -91,12 +88,10 @@ class SmartInsightsScreen extends StatelessWidget {
 
               const SizedBox(height: 8),
 
-              // ── Severity Summary Chips ──
               _buildSeverityChips(context, insights),
 
               const SizedBox(height: 8),
 
-              // ── Insight Cards ──
               ...insights.map((insight) => _InsightCard(insight: insight)),
             ],
           );
@@ -158,7 +153,7 @@ class SmartInsightsScreen extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
               color: data.$4.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(4),
               border: Border.all(color: data.$4.withOpacity(0.3)),
             ),
             child: Row(
@@ -245,7 +240,6 @@ class _InsightCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ── Severity indicator bar ──
           Container(
             height: 3,
             decoration: BoxDecoration(
@@ -261,7 +255,6 @@ class _InsightCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // ── Header row ──
                 Row(
                   children: [
                     Icon(insight.icon, size: 28, color: severityColor),
@@ -294,7 +287,6 @@ class _InsightCard extends StatelessWidget {
                         ],
                       ),
                     ),
-                    // Severity badge
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
@@ -302,7 +294,7 @@ class _InsightCard extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: severityColor.withOpacity(0.15),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(4),
                       ),
                       child: Text(
                         insight.severity.name,
@@ -318,7 +310,6 @@ class _InsightCard extends StatelessWidget {
 
                 const SizedBox(height: 12),
 
-                // ── Body text ──
                 Text(
                   insight.body,
                   style: theme.textTheme.bodyMedium?.copyWith(
@@ -327,7 +318,6 @@ class _InsightCard extends StatelessWidget {
                   ),
                 ),
 
-                // ── Impact amount ──
                 if (insight.impactAmount != null &&
                     insight.impactAmount! > 0) ...[
                   const SizedBox(height: 12),
@@ -338,7 +328,7 @@ class _InsightCard extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: severityColor.withOpacity(0.08),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(4),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
