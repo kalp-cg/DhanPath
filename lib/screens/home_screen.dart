@@ -68,7 +68,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   Future<void> _initSmsService() async {
     final hasPermission = await _smsService.requestPermissions();
     if (hasPermission) {
-      _smsService.init();
+      await _smsService.init();
     }
   }
 

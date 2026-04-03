@@ -53,7 +53,14 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         final start = DateTime(weekStart.year, weekStart.month, weekStart.day);
         filtered = filtered.where((t) => !t.date.isBefore(start)).toList();
         break;
-      case 2: // All
+      case 2: // Last Month
+        final lastMonth = now.month == 1 ? 12 : now.month - 1;
+        final lastMonthYear = now.month == 1 ? now.year - 1 : now.year;
+        filtered = filtered
+            .where((t) => t.date.year == lastMonthYear && t.date.month == lastMonth)
+            .toList();
+        break;
+      case 3: // All
         break;
     }
 
@@ -355,7 +362,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       ),
       body: Consumer<TransactionProvider>(
         builder: (context, provider, _) {
-          final filtered = _filterTransactions(provider.transactions);
+          // Always start from full dataset; this screen has its own local filters.
+          final filtered = _filterTransactions(provider.allTransactions);
           final grouped = _groupByDate(filtered);
 
           double income = 0, expense = 0;
@@ -401,7 +409,9 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                     const SizedBox(width: 8),
                     _buildPeriodChip('This Week', 1),
                     const SizedBox(width: 8),
-                    _buildPeriodChip('All', 2),
+                    _buildPeriodChip('Last Month', 2),
+                    const SizedBox(width: 8),
+                    _buildPeriodChip('All', 3),
                     const SizedBox(width: 16),
                     // Vertical divider
                     Container(width: 1, height: 20, color: cs.outlineVariant),

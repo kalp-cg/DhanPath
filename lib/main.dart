@@ -25,7 +25,6 @@ import 'services/secure_storage_service.dart';
 import 'services/notification_service.dart';
 import 'services/smart_notification_engine.dart';
 import 'services/user_preferences_service.dart';
-import 'services/sms_service.dart';
 import 'widgets/bottom_nav_bar.dart';
 
 void main() async {
@@ -77,22 +76,12 @@ void main() async {
         debugPrint('Currency init error: $e');
       }
 
-      // Initialize SMS Service headlessly so that if the app is killed and restarted, 
-      // or just booting up, the telephony broadcast receiver is always attached to dart isolate securely.
-      try {
-        SmsService().init();
-      } catch(e) {
-        debugPrint('SMS Init error: $e');
-      }
-
-      // Edge-to-edge transparent status bar with smooth transitions
+      // Use edge-to-edge without deprecated bar color APIs (Android 15+).
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
       SystemChrome.setSystemUIOverlayStyle(
         const SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
-          systemNavigationBarColor: Colors.transparent,
-          systemNavigationBarDividerColor: Colors.transparent,
           statusBarIconBrightness: Brightness.dark,
+          systemNavigationBarIconBrightness: Brightness.dark,
         ),
       );
 

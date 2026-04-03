@@ -15,6 +15,7 @@ import '../screens/app_lock_screen.dart';
 import '../screens/help_faq_screen.dart';
 import '../screens/privacy_policy_screen.dart';
 import '../screens/notification_settings_screen.dart';
+import '../screens/pdf_upload_screen.dart';
 import '../theme/app_theme.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -396,6 +397,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _SectionHeader(title: 'Data'),
           _SettingsCard(
             children: [
+              _SettingsTile(
+                icon: Icons.document_scanner_rounded,
+                iconColor: Colors.teal,
+                title: 'Import Bank Statement (OCR)',
+                subtitle: 'Offline AI PDF Parser',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const PdfUploadScreen()),
+                ),
+              ),
+              const _TileDivider(),
               _SettingsTile(
                 icon: Icons.file_download_rounded,
                 iconColor: cs.primary,

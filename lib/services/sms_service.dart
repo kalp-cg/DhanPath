@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/widgets.dart';
@@ -259,6 +257,8 @@ void backgroundMessageHandler(SmsMessage message) async {
 }
 
 class SmsService {
+  static bool _isListenerAttached = false;
+
   static final StreamController<void> _transactionUpdateController =
       StreamController<void>.broadcast();
   static Stream<void> get onTransactionUpdated =>
@@ -273,20 +273,34 @@ class SmsService {
   // ... existing code ...
   final Telephony telephony = Telephony.instance;
 
-  void init() {
+  Future<void> init() async {
+    // Avoid plugin-internal permission request path (which can crash on old telephony).
+    final smsStatus = await Permission.sms.status;
+    if (!smsStatus.isGranted) {
+      debugPrint('SMS listener init skipped: SMS permission not granted yet.');
+      return;
+    }
+
+    // `listenIncomingSms` should only be registered once per process.
+    if (_isListenerAttached) {
+      return;
+    }
+
     telephony.listenIncomingSms(
       onNewMessage: (SmsMessage message) {
         backgroundMessageHandler(message);
       },
       onBackgroundMessage: backgroundMessageHandler,
     );
+
+    _isListenerAttached = true;
   }
 
   Future<bool> requestPermissions() async {
     // Request SMS permission
     final smsStatus = await Permission.sms.status;
     if (!smsStatus.isGranted) {
-      final result = await Permission.sms.request();
+    final result = await Permission.sms.request();
       if (!result.isGranted) return false;
     }
 
@@ -303,6 +317,12 @@ class SmsService {
   /// Pass [resetScan] = true to ignore the last-scan timestamp and process
   /// all SMS from the beginning (used by Full Resync).
   Future<ScanResult> scanInbox({bool resetScan = false}) async {
+    // Guard to ensure telephony plugin does not attempt its own permission reply path.
+    final smsStatus = await Permission.sms.status;
+    if (!smsStatus.isGranted) {
+      return ScanResult(totalSmsRead: 0, transactionsFound: 0);
+    }
+
     final prefs = await SharedPreferences.getInstance();
     if (resetScan) {
       await prefs.remove('last_sms_scan_timestamp');
