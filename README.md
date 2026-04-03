@@ -1,6 +1,6 @@
 # DhanPath
 
-Offline-first daily budget and expense tracker built with Flutter for Indian SMS transaction workflows.
+Offline-first daily budget and expense tracker built with Flutter for Indian SMS transaction workflows.i am kalp.
 
 DhanPath answers one practical question every day:
 "How much can I spend today?"
