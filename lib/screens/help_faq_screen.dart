@@ -1,114 +1,107 @@
 import 'package:flutter/material.dart';
-import '../services/user_preferences_service.dart';
 
 class HelpFaqScreen extends StatelessWidget {
   const HelpFaqScreen({super.key});
 
+  static const canvasBg = Color(0xFFF5F2EB);
+  static const cardBg = Color(0xFFFBFAF6);
+  static const heroGreen = Color(0xFF14532D);
+  static const textDark = Color(0xFF1C1917);
+  static const textMuted = Color(0xFF66605B);
+  static const borderColor = Color(0xFFD9D3C5);
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Help & FAQ')),
+      backgroundColor: canvasBg,
+      appBar: AppBar(
+        title: const Text(
+          'Help & FAQ',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            color: textDark,
+          ),
+        ),
+        backgroundColor: canvasBg,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: textDark),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         children: [
-          _buildSection('Getting Started'),
+          _buildSection('GETTING STARTED'),
           _buildFaqItem(
             'How does DhanPath track my expenses?',
-            'DhanPath automatically reads your bank SMS messages to detect '
-                'transactions. It parses the amount, merchant, and other details '
-                'to create transaction records. You can also add transactions manually.',
+            'DhanPath stores transaction records locally. If you enable SMS or notification access on Android, it parses financial activity on your device; manual entry is also available.',
           ),
           _buildFaqItem(
             'Why do I need to grant SMS permission?',
-            'SMS permission is required to read your bank messages and automatically '
-                'detect transactions. DhanPath only processes financial SMS from known '
-                'bank senders - personal messages are never read or stored.',
+            'SMS permission lets DhanPath parse incoming bank messages. We only process financial debit/credit messages from verified sender headers; personal texts are ignored and never leave your phone.',
           ),
 
-          const SizedBox(height: 16),
-          _buildSection('Transactions'),
+          const SizedBox(height: 18),
+          _buildSection('VOICE & TRANSACTIONS'),
+          _buildFaqItem(
+            'How does "Yes Boss" Voice Logging work?',
+            'Tap the Voice button and speak naturally in Hinglish. DhanPath requests on-device speech recognition, shows the parsed entries for review, and saves only when you tap Save. You can type instead if local speech recognition is unavailable.',
+          ),
           _buildFaqItem(
             'Why is a transaction showing the wrong category?',
-            'You can tap on any transaction to edit its category. You can also '
-                'create automation rules in Settings → Automation Rules to automatically '
-                'categorize future transactions based on merchant name or other criteria.',
+            'Tap on any transaction in Activity to change its category instantly, or create an Automation Rule in Settings to auto-route recurring merchant names.',
           ),
           _buildFaqItem(
             'What does "Unrecognized SMS" mean?',
-            'Sometimes SMS messages from banks have unusual formats that DhanPath '
-                'cannot parse automatically. These are saved in Settings → Unrecognized SMS '
-                'for review. We continuously improve our parsing to handle more formats.',
+            'Messages from non-standard financial institutions that could not be parsed automatically are placed in Settings → Unrecognized SMS for manual review.',
           ),
 
-          const SizedBox(height: 16),
-          _buildSection('Budgets'),
+          const SizedBox(height: 18),
+          _buildSection('BUDGETS & HEATMAP'),
           _buildFaqItem(
-            'How do I set a budget?',
-            'Go to the Monthly Budget screen (from Home or Settings) and tap the + button. '
-                'You can set budgets for specific categories like Food, Shopping, etc. '
-                'The app will track your spending against these budgets.',
+            'What is the 50 / 30 / 20 Split?',
+            'It follows the golden budgeting rule: 50% for Essentials (Rent, Groceries, Fuel), 30% for Wants (Dining, Shopping, Movies), and 20% for Savings & Investments.',
           ),
           _buildFaqItem(
-            'What is Budget Rollover?',
-            'When Budget Rollover is enabled in Budget Settings, any unspent budget '
-                'from the previous month carries forward to the next month. For example, '
-                'if you have ${CurrencyHelper.symbol}2,000 left in your Food budget, it adds to next month\'s limit.',
-          ),
-          _buildFaqItem(
-            'How do Budget Alerts work?',
-            'When enabled, you\'ll receive a notification when your spending reaches '
-                'the alert threshold (default 80%) of your budget. You can customize this '
-                'threshold in Settings → Budget Settings.',
+            'How does the 30-Day Activity Heatmap work?',
+            'In Reports, the GitHub-style commit grid shows your daily spending intensity. Lighter green means frugal spending, dark green means heavy spend days, and orange indicates days exceeding daily limits.',
           ),
 
-          const SizedBox(height: 16),
-          _buildSection('Security'),
+          const SizedBox(height: 18),
+          _buildSection('SECURITY & PRIVACY'),
           _buildFaqItem(
-            'How do I enable App Lock?',
-            'Go to Settings → App Lock and toggle it on. You\'ll be asked to set '
-                'a 4-digit PIN. If your device supports it, you can also enable fingerprint '
-                'or face unlock for faster access.',
+            'Is my financial data uploaded to any server?',
+            'DhanPath does not upload financial records to a DhanPath server. Google Play or Apple handles Pro purchases. If you export a file, the destination you choose may store or transmit it.',
           ),
           _buildFaqItem(
-            'Is my financial data secure?',
-            'Yes! All data is stored locally on your device. Your PIN is hashed and '
-                'stored securely. We never upload your financial data to any server.',
-          ),
-
-          const SizedBox(height: 16),
-          _buildSection('Data & Backup'),
-          _buildFaqItem(
-            'How do I backup my data?',
-            'Go to Settings → Backup Data. This creates a backup file of your entire '
-                'database that you can save to cloud storage or share. To restore, use '
-                'Settings → Restore Data and select a backup file.',
-          ),
-          _buildFaqItem(
-            'Can I export my transactions?',
-            'Yes! Go to Settings → Export Transactions. You can export to CSV format '
-                '(for spreadsheets) or PDF format (for reports). Choose a date range '
-                'to export specific transactions.',
+            'How do I backup or export my records?',
+            'Use Reports for a PDF or CSV export. Settings → Backup & Restore creates a password-protected .dhanpath backup; keep its password separately. Older .db backups can still be restored, but they are unencrypted. CSV and PDF exports are readable files.',
           ),
 
           const SizedBox(height: 32),
           Center(
             child: Column(
-              children: [
+              children: const [
                 Text(
-                  'DhanPath v1.0.0',
-                  style: TextStyle(color: cs.outline, fontSize: 14),
+                  'DhanPath Pro · Offline Financial OS',
+                  style: TextStyle(
+                    color: textMuted,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-                const SizedBox(height: 4),
+                SizedBox(height: 4),
                 Text(
-                  'Made with ❤️ for smart money management',
-                  style: TextStyle(color: cs.outline, fontSize: 12),
+                  'Local transaction data · No DhanPath account service',
+                  style: TextStyle(color: textMuted, fontSize: 11),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 24),
         ],
       ),
     );
@@ -116,40 +109,46 @@ class HelpFaqScreen extends StatelessWidget {
 
   Widget _buildSection(String title) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Builder(
-        builder: (context) => Text(
-          title,
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: Theme.of(context).colorScheme.primary,
-          ),
+      padding: const EdgeInsets.only(left: 2, bottom: 8, top: 4),
+      child: Text(
+        title,
+        style: const TextStyle(
+          color: textMuted,
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.8,
         ),
       ),
     );
   }
 
   Widget _buildFaqItem(String question, String answer) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: cardBg,
+        border: Border.all(color: borderColor, width: 1.0),
+      ),
       child: ExpansionTile(
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+        collapsedShape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.zero,
+        ),
         title: Text(
           question,
-          style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14),
+          style: const TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 14,
+            color: textDark,
+          ),
         ),
-        tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+        childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             answer,
-            style: TextStyle(
-              color: Colors.grey[700],
-              fontSize: 14,
-              height: 1.5,
-            ),
+            style: const TextStyle(color: textMuted, fontSize: 13, height: 1.5),
           ),
         ],
       ),

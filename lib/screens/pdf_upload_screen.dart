@@ -5,7 +5,7 @@ import '../services/pdf_statement_parser.dart';
 import '../providers/transaction_provider.dart';
 
 class PdfUploadScreen extends StatefulWidget {
-  const PdfUploadScreen({Key? key}) : super(key: key);
+  const PdfUploadScreen({super.key});
 
   @override
   State<PdfUploadScreen> createState() => _PdfUploadScreenState();
@@ -16,14 +16,14 @@ class _PdfUploadScreenState extends State<PdfUploadScreen> {
   bool _isProcessing = false;
   String? _statusMessage;
   int? _importedCount;
-  
+
   PlatformFile? _selectedFile;
 
   final List<String> _supportedBanks = [
     'HDFC Bank',
     'SBI',
     'ICICI Bank',
-    'Axis Bank'
+    'Axis Bank',
   ];
 
   Future<void> _pickFile() async {
@@ -36,7 +36,7 @@ class _PdfUploadScreenState extends State<PdfUploadScreen> {
       if (result != null && result.files.single.path != null) {
         setState(() {
           _selectedFile = result.files.single;
-          _statusMessage = null; // Clear old success states
+          _statusMessage = null;
           _importedCount = null;
         });
       }
@@ -54,7 +54,7 @@ class _PdfUploadScreenState extends State<PdfUploadScreen> {
 
     setState(() {
       _isProcessing = true;
-      _statusMessage = 'Parsing ${_selectedFile!.name} instantly locally...';
+      _statusMessage = 'Extracting statement transactions locally...';
       _importedCount = null;
     });
 
@@ -64,34 +64,22 @@ class _PdfUploadScreenState extends State<PdfUploadScreen> {
         _selectedBank,
       );
 
-        int bankTotal = 0;
-        int lastMonthTotal = 0;
-
+      int bankTotal = 0;
       if (mounted) {
-        // Keep list screens in sync after direct DB insert from statement importer.
-        await context.read<TransactionProvider>().loadTransactions();
-
-          final provider = context.read<TransactionProvider>();
-          final now = DateTime.now();
-          final lastMonth = now.month == 1 ? 12 : now.month - 1;
-          final lastMonthYear = now.month == 1 ? now.year - 1 : now.year;
-
-          final bankTxns = provider.allTransactions.where(
-            (t) => (t.bankName ?? '').toLowerCase() == _selectedBank.toLowerCase(),
-          );
-
-          bankTotal = bankTxns.length;
-          lastMonthTotal = bankTxns.where(
-            (t) => t.date.year == lastMonthYear && t.date.month == lastMonth,
-          ).length;
+        final provider = context.read<TransactionProvider>();
+        await provider.loadTransactions();
+        final bankTxns = provider.allTransactions.where(
+          (t) => (t.bankName ?? '').toLowerCase() == _selectedBank.toLowerCase(),
+        );
+        bankTotal = bankTxns.length;
       }
 
       setState(() {
         _isProcessing = false;
         _importedCount = count;
-        _statusMessage = count > 0 
-              ? 'Imported $count new transactions. ${_selectedBank}: total $bankTotal, last month $lastMonthTotal.'
-              : 'No new rows inserted. ${_selectedBank}: total $bankTotal, last month $lastMonthTotal.';
+        _statusMessage = count > 0
+            ? 'Imported $count new transactions for $_selectedBank ($bankTotal total).'
+            : 'No new transactions found. All entries already imported.';
       });
     } catch (e) {
       if (mounted) {
@@ -105,200 +93,234 @@ class _PdfUploadScreenState extends State<PdfUploadScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF0D1117), 
-      appBar: AppBar(
-        title: const Text('Offline PDF Parser', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-        backgroundColor: const Color(0xFF161B22),
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Top Hero Icon
-            const Icon(
-              Icons.document_scanner_rounded,
-              size: 70,
-              color: Colors.tealAccent,
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              'Bulk Bank Statement Importer',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Upload a PDF. Our offline engine extracts all rows in < 1 second. Duplicates are auto-skipped.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14, color: Colors.white70),
-            ),
-            const SizedBox(height: 48),
-            
-            // 1. Bank Selector
-            const Text("1. Select Statement Bank", style: TextStyle(color: Colors.white54, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              decoration: BoxDecoration(
-                color: const Color(0xFF161B22),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey.withOpacity(0.2)),
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: _selectedBank,
-                  dropdownColor: const Color(0xFF161B22),
-                  icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white),
-                  style: const TextStyle(color: Colors.white, fontSize: 16),
-                  isExpanded: true,
-                  onChanged: (String? newValue) {
-                    setState(() {
-                      _selectedBank = newValue!;
-                    });
-                  },
-                  items: _supportedBanks.map<DropdownMenuItem<String>>((String value) {
-                    return DropdownMenuItem<String>(
-                      value: value,
-                      child: Text(value),
-                    );
-                  }).toList(),
-                ),
-              ),
-            ),
-            const SizedBox(height: 32),
+    const canvasBg = Color(0xFFF5F2EB);
+    const cardBg = Color(0xFFFBFAF6);
+    const heroGreen = Color(0xFF14532D);
+    const textDark = Color(0xFF1C1917);
+    const textMuted = Color(0xFF66605B);
+    const borderColor = Color(0xFFD9D3C5);
+    const sageTint = Color(0xFFDEE7DF);
 
-            // 2. File Selection Card
-            const Text("2. Upload PDF Document", style: TextStyle(color: Colors.white54, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            InkWell(
-              onTap: _isProcessing ? null : _pickFile,
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: _selectedFile != null ? Colors.teal.withOpacity(0.1) : const Color(0xFF161B22),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: _selectedFile != null ? Colors.tealAccent : Colors.grey.withOpacity(0.2),
-                    width: _selectedFile != null ? 1.5 : 1,
+    return Scaffold(
+      backgroundColor: canvasBg,
+      appBar: AppBar(
+        title: const Text(
+          'Bank Statement PDF',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            color: textDark,
+          ),
+        ),
+        backgroundColor: canvasBg,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: textDark),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // ── Hero Icon Container ──
+              Center(
+                child: Container(
+                  width: 64,
+                  height: 64,
+                  color: sageTint,
+                  child: const Center(
+                    child: Icon(Icons.description_outlined, size: 36, color: heroGreen),
                   ),
                 ),
-                child: Row(
-                  children: [
-                    Icon(
-                      _selectedFile != null ? Icons.picture_as_pdf_rounded : Icons.folder_open_rounded,
-                      color: _selectedFile != null ? Colors.tealAccent : Colors.white70,
-                      size: 32,
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _selectedFile != null ? _selectedFile!.name : 'Tap to Browse Files',
-                            style: TextStyle(
-                              color: _selectedFile != null ? Colors.tealAccent : Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (_selectedFile != null)
-                             Text('\${(_selectedFile!.size / 1024).toStringAsFixed(1)} KB • Ready', 
-                                style: const TextStyle(color: Colors.white54, fontSize: 12)
-                             ),
-                        ],
-                      ),
-                    ),
-                    if (_selectedFile != null)
-                      const Icon(Icons.check_circle_rounded, color: Colors.tealAccent),
-                  ],
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Offline Statement Importer',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: textDark),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Upload a bank PDF statement. Our offline engine extracts transactions locally with 100% privacy.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: textMuted, height: 1.4),
+              ),
+              const SizedBox(height: 28),
+
+              // ── 1. Bank Selector Card ──
+              const Text(
+                '1. SELECT STATEMENT BANK',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.8,
+                  color: textMuted,
                 ),
               ),
-            ),
-
-            const SizedBox(height: 48),
-
-            // 3. Extractor Button (The Magic)
-            ElevatedButton(
-              onPressed: (_selectedFile == null || _isProcessing) ? null : _extractTransactions,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.tealAccent.shade700,
-                disabledBackgroundColor: Colors.teal.withOpacity(0.2),
-                disabledForegroundColor: Colors.white30,
-                foregroundColor: Colors.black,
-                padding: const EdgeInsets.symmetric(vertical: 18),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                elevation: 4,
-              ),
-              child: _isProcessing 
-                  ? const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2)),
-                        SizedBox(width: 12),
-                        Text('Extracting instantly...', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                      ],
-                    )
-                  : const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.auto_awesome_rounded),
-                        SizedBox(width: 8),
-                        Text('Extract Transactions', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                      ],
-                    ),
-            ),
-
-            const SizedBox(height: 32),
-
-            // Success / Status Banner
-            if (_statusMessage != null)
+              const SizedBox(height: 8),
               Container(
-                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 decoration: BoxDecoration(
-                  color: _importedCount != null && _importedCount! > 0 
-                      ? Colors.green.withOpacity(0.15) 
-                      : Colors.orange.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: _importedCount != null && _importedCount! > 0 
-                        ? Colors.greenAccent 
-                        : Colors.orangeAccent,
-                    width: 1.5
-                  )
+                  color: cardBg,
+                  border: Border.all(color: borderColor, width: 1.0),
                 ),
-                child: Row(
-                  children: [
-                    Icon(
-                      _importedCount != null && _importedCount! > 0 ? Icons.check_circle_outline : Icons.info_outline,
-                      color: _importedCount != null && _importedCount! > 0 ? Colors.greenAccent : Colors.orangeAccent,
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: _selectedBank,
+                    dropdownColor: cardBg,
+                    icon: const Icon(Icons.keyboard_arrow_down, color: textDark),
+                    style: const TextStyle(color: textDark, fontSize: 15, fontWeight: FontWeight.w600),
+                    isExpanded: true,
+                    onChanged: (String? val) {
+                      if (val != null) setState(() => _selectedBank = val);
+                    },
+                    items: _supportedBanks.map((b) {
+                      return DropdownMenuItem<String>(value: b, child: Text(b));
+                    }).toList(),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 20),
+
+              // ── 2. File Selection Card ──
+              const Text(
+                '2. UPLOAD PDF DOCUMENT',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.8,
+                  color: textMuted,
+                ),
+              ),
+              const SizedBox(height: 8),
+              InkWell(
+                onTap: _isProcessing ? null : _pickFile,
+                child: Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: cardBg,
+                    border: Border.all(
+                      color: _selectedFile != null ? heroGreen : borderColor,
+                      width: 1.0,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        _statusMessage!,
-                        style: TextStyle(
-                          color: _importedCount != null && _importedCount! > 0 
-                              ? Colors.greenAccent 
-                              : Colors.orangeAccent,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        color: sageTint,
+                        child: Icon(
+                          _selectedFile != null ? Icons.picture_as_pdf_outlined : Icons.folder_open_outlined,
+                          color: heroGreen,
+                          size: 24,
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _selectedFile != null ? _selectedFile!.name : 'Tap to Browse PDF File',
+                              style: const TextStyle(
+                                color: textDark,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14.5,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              _selectedFile != null
+                                  ? '${(_selectedFile!.size / 1024).toStringAsFixed(1)} KB · Ready to extract'
+                                  : 'Supports HDFC, SBI, ICICI, Axis e-statements',
+                              style: const TextStyle(color: textMuted, fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (_selectedFile != null)
+                        const Icon(Icons.check_circle, color: heroGreen, size: 22),
+                    ],
+                  ),
                 ),
               ),
-          ],
+
+              const SizedBox(height: 28),
+
+              // ── 3. Extract CTA ──
+              GestureDetector(
+                onTap: (_selectedFile == null || _isProcessing) ? null : _extractTransactions,
+                child: Container(
+                  height: 52,
+                  color: (_selectedFile == null || _isProcessing)
+                      ? borderColor
+                      : heroGreen,
+                  child: Center(
+                    child: _isProcessing
+                        ? const Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                              ),
+                              SizedBox(width: 10),
+                              Text(
+                                'Extracting...',
+                                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                              ),
+                            ],
+                          )
+                        : const Text(
+                            'Extract Transactions',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+
+              if (_statusMessage != null) ...[
+                const SizedBox(height: 20),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: _importedCount != null && _importedCount! > 0
+                        ? sageTint
+                        : cardBg,
+                    border: Border.all(
+                      color: _importedCount != null && _importedCount! > 0
+                          ? heroGreen
+                          : borderColor,
+                      width: 1.0,
+                    ),
+                  ),
+                  child: Text(
+                    _statusMessage!,
+                    style: TextStyle(
+                      color: _importedCount != null && _importedCount! > 0
+                          ? heroGreen
+                          : textDark,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );

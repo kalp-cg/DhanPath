@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../screens/add_transaction_screen.dart';
 
 class BottomNavBar extends StatelessWidget {
   final int currentIndex;
@@ -13,63 +14,99 @@ class BottomNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    const activeColor = Color(0xFF14532D); // Deep Forest Green
+    const inactiveColor = Color(0xFF66605B); // Stone Gray
+    const navBg = Color(0xFFFBFAF6);
+    const borderColor = Color(0xFFD9D3C5);
 
     return Container(
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF111111) : Colors.white,
+      decoration: const BoxDecoration(
+        color: navBg,
         border: Border(
-          top: BorderSide(
-            color: isDark
-                ? Colors.white.withOpacity(0.04)
-                : const Color(0xFFEEEEEE),
-            width: 0.5,
-          ),
+          top: BorderSide(color: borderColor, width: 1.0),
         ),
-        boxShadow: isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.04),
-                  blurRadius: 8,
-                  offset: const Offset(0, -2),
-                ),
-              ],
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        child: SizedBox(
+          height: 64,
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildNavItem(
+              // 1. Home
+              _buildTab(
                 context,
-                0,
-                Icons.home_outlined,
-                Icons.home_rounded,
-                'Home',
+                index: 0,
+                icon: Icons.home_outlined,
+                activeIcon: Icons.home_rounded,
+                label: 'Home',
+                activeColor: activeColor,
+                inactiveColor: inactiveColor,
               ),
-              _buildNavItem(
+
+              // 2. Activity
+              _buildTab(
                 context,
-                1,
-                Icons.swap_horiz_rounded,
-                Icons.swap_horiz_rounded,
-                'Activity',
+                index: 1,
+                icon: Icons.format_list_bulleted_rounded,
+                activeIcon: Icons.format_list_bulleted_rounded,
+                label: 'Activity',
+                activeColor: activeColor,
+                inactiveColor: inactiveColor,
               ),
-              _buildNavItem(
-                context,
-                2,
-                Icons.auto_graph_outlined,
-                Icons.auto_graph_rounded,
-                'Insights',
+
+              // Center: Prominent Orange Square [+] Button
+              Expanded(
+                child: Center(
+                  child: GestureDetector(
+                    onTap: () {
+                      HapticFeedback.mediumImpact();
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const AddTransactionScreen(),
+                        ),
+                      );
+                    },
+                    child: Container(
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFD97706), // Saffron Amber
+                        border: Border.all(color: const Color(0xFFB45309), width: 1.0),
+                      ),
+                      child: const Center(
+                        child: Icon(
+                          Icons.add,
+                          color: Colors.white,
+                          size: 32,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
-              _buildNavItem(
+
+              // 3. Budgets
+              _buildTab(
                 context,
-                3,
-                Icons.grid_view_outlined,
-                Icons.grid_view_rounded,
-                'More',
+                index: 2,
+                icon: Icons.pie_chart_outline_rounded,
+                activeIcon: Icons.pie_chart_rounded,
+                label: 'Budgets',
+                activeColor: activeColor,
+                inactiveColor: inactiveColor,
+              ),
+
+              // 4. Reports
+              _buildTab(
+                context,
+                index: 3,
+                icon: Icons.bar_chart_rounded,
+                activeIcon: Icons.bar_chart_rounded,
+                label: 'Reports',
+                activeColor: activeColor,
+                inactiveColor: inactiveColor,
               ),
             ],
           ),
@@ -78,67 +115,66 @@ class BottomNavBar extends StatelessWidget {
     );
   }
 
-  Widget _buildNavItem(
-    BuildContext context,
-    int index,
-    IconData icon,
-    IconData activeIcon,
-    String label,
-  ) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
+  Widget _buildTab(
+    BuildContext context, {
+    required int index,
+    required IconData icon,
+    required IconData activeIcon,
+    required String label,
+    required Color activeColor,
+    required Color inactiveColor,
+  }) {
     final isSelected = currentIndex == index;
 
     return Expanded(
-      child: GestureDetector(
+      child: InkWell(
         onTap: () {
           if (!isSelected) {
             HapticFeedback.selectionClick();
             onTap(index);
           }
         },
-        behavior: HitTestBehavior.opaque,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeOutCubic,
-                padding: EdgeInsets.symmetric(
-                  horizontal: isSelected ? 16 : 0,
-                  vertical: isSelected ? 6 : 6,
-                ),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? cs.primary.withOpacity(isDark ? 0.15 : 0.1)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  isSelected ? activeIcon : icon,
-                  color: isSelected
-                      ? cs.primary
-                      : (isDark ? Colors.white38 : Colors.black38),
-                  size: 22,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            // Top active indicator bar
+            if (isSelected)
+              Positioned(
+                top: 0,
+                left: 12,
+                right: 12,
+                child: Container(
+                  height: 3.0,
+                  color: activeColor,
                 ),
               ),
-              const SizedBox(height: 3),
-              Text(
-                label,
-                style: TextStyle(
-                  color: isSelected
-                      ? cs.primary
-                      : (isDark ? Colors.white30 : Colors.black38),
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                  fontSize: 10,
-                  letterSpacing: 0.1,
-                ),
+
+            // Icon + Label
+            Padding(
+              padding: const EdgeInsets.only(top: 6, bottom: 4),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    isSelected ? activeIcon : icon,
+                    size: 22,
+                    color: isSelected ? activeColor : inactiveColor,
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                      color: isSelected ? activeColor : inactiveColor,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

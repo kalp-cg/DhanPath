@@ -3,28 +3,37 @@ import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:async';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
+import 'core/utils/release_logging.dart';
 import 'theme/app_theme.dart';
 import 'providers/transaction_provider.dart';
 import 'providers/theme_provider.dart';
-import 'providers/student_budget_provider.dart';
 import 'providers/savings_goals_provider.dart';
 import 'providers/recurring_bills_provider.dart';
 import 'screens/home_screen.dart';
 import 'screens/transactions_screen.dart';
-import 'screens/insights_screen.dart';
-import 'screens/more_screen.dart';
+import 'screens/budgets_screen.dart';
+import 'screens/reports_screen.dart';
 // Original missing imports end here
 import 'screens/app_lock_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/splash_screen.dart';
+import 'screens/recurring_bills_screen.dart';
+import 'services/privacy_service.dart';
+import 'services/screen_privacy.dart';
 import 'services/secure_storage_service.dart';
 import 'services/notification_service.dart';
 import 'services/smart_notification_engine.dart';
 import 'services/user_preferences_service.dart';
+import 'services/general_voice_service.dart';
+import 'services/upi_push_notification_service.dart';
+import 'services/pro_purchase_service.dart';
+import 'widgets/voice_logger_sheet.dart';
 import 'widgets/bottom_nav_bar.dart';
 
 void main() async {
@@ -32,6 +41,12 @@ void main() async {
   runZonedGuarded(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
+      silenceLogsInRelease();
+
+      GoogleFonts.config.allowRuntimeFetching = false;
+      unawaited(ProPurchaseService.instance.initialize());
+      // Remove plaintext exports and statement copies left from earlier runs.
+      unawaited(PrivacyService.sweepTemporaryFiles());
 
       // Catch Flutter framework errors
       FlutterError.onError = (FlutterErrorDetails details) {
@@ -96,7 +111,6 @@ void main() async {
           providers: [
             ChangeNotifierProvider(create: (_) => TransactionProvider()),
             ChangeNotifierProvider(create: (_) => ThemeProvider()),
-            ChangeNotifierProvider(create: (_) => StudentBudgetProvider()),
             ChangeNotifierProvider(create: (_) => SavingsGoalsProvider()),
             ChangeNotifierProvider(create: (_) => RecurringBillsProvider()),
           ],
@@ -112,6 +126,13 @@ void main() async {
   );
 }
 
+/// Root navigator. The resume-lock screen is pushed here so it covers every
+/// route (Settings, detail screens, ...), not just the home widget.
+final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
+
+/// True while the resume-lock route is on screen.
+final ValueNotifier<bool> lockRouteVisible = ValueNotifier(false);
+
 class DhanPathApp extends StatelessWidget {
   const DhanPathApp({super.key});
 
@@ -120,22 +141,11 @@ class DhanPathApp extends StatelessWidget {
     final themeProvider = Provider.of<ThemeProvider>(context);
 
     return MaterialApp(
+      navigatorKey: rootNavigatorKey,
       title: 'DhanPath',
       debugShowCheckedModeBanner: false,
       // Buttery smooth scrolling
       scrollBehavior: const _SmoothScrollBehavior(),
-      builder: (context, child) {
-        // Clamp text scale to a reasonable range for accessibility
-        final mediaQuery = MediaQuery.of(context);
-        final clampedScaler = mediaQuery.textScaler.clamp(
-          minScaleFactor: 0.8,
-          maxScaleFactor: 1.3,
-        );
-        return MediaQuery(
-          data: mediaQuery.copyWith(textScaler: clampedScaler),
-          child: child!,
-        );
-      },
       theme: AppTheme.lightTheme.copyWith(
         pageTransitionsTheme: const PageTransitionsTheme(
           builders: {
@@ -266,11 +276,20 @@ class _AppLockGuardState extends State<AppLockGuard>
     super.dispose();
   }
 
+  // Set only when the app actually left the screen. Pulling down the
+  // notification shade, permission dialogs and the biometric sheet produce
+  // inactive -> resumed without hiding the app, and must not lock it.
+  bool _wasBackgrounded = false;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Lock app when resuming from background (if lock is enabled)
-    // Skip re-lock if we just unlocked (biometric dialog causes pause/resume cycle)
-    if (state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      _wasBackgrounded = true;
+      return;
+    }
+    if (state == AppLifecycleState.resumed && _wasBackgrounded) {
+      _wasBackgrounded = false;
       final lastUnlock = _lastUnlockTime;
       if (lastUnlock != null &&
           DateTime.now().difference(lastUnlock).inSeconds < 3) {
@@ -284,6 +303,7 @@ class _AppLockGuardState extends State<AppLockGuard>
     try {
       final lockEnabled = await _secureStorage.isAppLockEnabled();
       final pinSet = await _secureStorage.isPinSet();
+      await ScreenPrivacy.setSecure(lockEnabled && pinSet);
       if (mounted) {
         setState(() {
           _isLocked = lockEnabled && pinSet;
@@ -302,12 +322,30 @@ class _AppLockGuardState extends State<AppLockGuard>
   }
 
   Future<void> _checkAndLock() async {
+    if (_isLocked || lockRouteVisible.value) return;
     final lockEnabled = await _secureStorage.isAppLockEnabled();
     final pinSet = await _secureStorage.isPinSet();
+    final navigator = rootNavigatorKey.currentState;
+    if (!lockEnabled || !pinSet || !mounted || navigator == null) return;
 
-    if (lockEnabled && pinSet && mounted) {
-      setState(() => _isLocked = true);
-    }
+    // Push above all routes; replacing the home widget would leave any pushed
+    // screen visible on top of the lock screen.
+    lockRouteVisible.value = true;
+    await navigator.push(
+      PageRouteBuilder<void>(
+        opaque: true,
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: const Duration(milliseconds: 150),
+        pageBuilder: (routeContext, _, _) => PopScope(
+          canPop: false,
+          child: AppLockScreen(
+            isSettingUp: false,
+            onSuccess: () => _lastUnlockTime = DateTime.now(),
+          ),
+        ),
+      ),
+    );
+    lockRouteVisible.value = false;
   }
 
   void _onUnlock() {
@@ -336,15 +374,110 @@ class MainScreen extends StatefulWidget {
   State<MainScreen> createState() => _MainScreenState();
 }
 
-class _MainScreenState extends State<MainScreen> {
+class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   int _currentIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    NotificationService.tappedPayload.addListener(_onNotificationTap);
+    lockRouteVisible.addListener(_onNotificationTap);
+    // Cold launch from a notification: payload arrived before this screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onNotificationTap());
+
+    GeneralVoiceService().init(
+      onTriggered: (initialQuery) {
+        if (mounted) {
+          VoiceLoggerSheet.show(context, initialQuery: initialQuery);
+        }
+      },
+    );
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (mounted) {
+        // Check if app was cold-launched via Wake-Word or "Speak Expense" notification action
+        final initialVoice = await GeneralVoiceService().checkInitialTrigger();
+        if (initialVoice != null && mounted) {
+          VoiceLoggerSheet.show(
+            context,
+            initialQuery: initialVoice.isNotEmpty ? initialVoice : null,
+          );
+        }
+
+        if (!mounted) return;
+        final txnProvider = Provider.of<TransactionProvider>(
+          context,
+          listen: false,
+        );
+        txnProvider.refreshMonthlyBudget();
+        final notifService = UpiPushNotificationService();
+        notifService.setProvider(txnProvider);
+        notifService.initialize();
+
+        // Ensure system notification permissions are granted for shade alerts
+        try {
+          final notifStatus = await Permission.notification.status;
+          if (!notifStatus.isGranted) {
+            await Permission.notification.request();
+          }
+        } catch (_) {}
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // Auto-drain notifications from background UPI apps (Navi, FamPay, SBI, GPay, PhonePe)
+      UpiPushNotificationService().drainPendingNotifications();
+    }
+  }
+
+  @override
+  void dispose() {
+    NotificationService.tappedPayload.removeListener(_onNotificationTap);
+    lockRouteVisible.removeListener(_onNotificationTap);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  void _onNotificationTap() {
+    final payload = NotificationService.tappedPayload.value;
+    if (payload == null || !mounted || lockRouteVisible.value) return;
+    NotificationService.tappedPayload.value = null;
+
+    final navigator = rootNavigatorKey.currentState;
+    navigator?.popUntil((route) => route.isFirst);
+
+    int? tab;
+    switch (payload) {
+      case NotificationRoutes.transactions:
+        tab = 1;
+      case NotificationRoutes.budgets:
+        tab = 2;
+      case NotificationRoutes.reports:
+        tab = 3;
+      case NotificationRoutes.recurring:
+        tab = 0;
+        navigator?.push(
+          MaterialPageRoute(builder: (_) => const RecurringBillsScreen()),
+        );
+      case NotificationRoutes.voice:
+        tab = 0;
+        VoiceLoggerSheet.show(context);
+    }
+    if (tab != null && tab != _currentIndex) {
+      setState(() => _currentIndex = tab!);
+    }
+  }
 
   // Screens cached in IndexedStack — instant switching
   final List<Widget> _screens = [
     const HomeScreen(),
     const TransactionsScreen(),
-    const InsightsScreen(),
-    const MoreScreen(),
+    const BudgetsScreen(),
+    const ReportsScreen(),
   ];
 
   @override
@@ -391,7 +524,7 @@ class _SmoothScrollBehavior extends ScrollBehavior {
     // without distorting content.
     return GlowingOverscrollIndicator(
       axisDirection: details.direction,
-      color: Theme.of(context).colorScheme.primary.withOpacity(0.15),
+      color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
       child: child,
     );
   }

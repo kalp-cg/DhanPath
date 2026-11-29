@@ -3,14 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:dhanpath/screens/quick_expense_screen.dart';
 import 'package:dhanpath/providers/transaction_provider.dart';
-import 'package:dhanpath/providers/student_budget_provider.dart';
 
 void main() {
   Widget createTestWidget() {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => TransactionProvider()),
-        ChangeNotifierProvider(create: (_) => StudentBudgetProvider()),
       ],
       child: const MaterialApp(home: QuickExpenseScreen()),
     );
@@ -25,13 +23,13 @@ void main() {
       expect(find.text('Quick Expense'), findsOneWidget);
 
       // Amount prompt
-      expect(find.text('How much?'), findsOneWidget);
+      expect(find.text('HOW MUCH?'), findsOneWidget);
 
       // Category label
       expect(find.text('CATEGORY'), findsOneWidget);
 
       // Save button
-      expect(find.text('Save Expense'), findsOneWidget);
+      expect(find.text('Save Cash Expense'), findsOneWidget);
     });
 
     testWidgets('shows category chips', (tester) async {
@@ -68,20 +66,19 @@ void main() {
       expect(find.text('Food & Dining'), findsOneWidget);
     });
 
-    testWidgets('save button exists and is a FilledButton', (tester) async {
+    testWidgets('save button exists', (tester) async {
       await tester.pumpWidget(createTestWidget());
       await tester.pump();
 
-      // Save button exists (may be off screen)
-      expect(find.text('Save Expense'), findsOneWidget);
-      expect(find.byType(FilledButton), findsOneWidget);
+      // Save button exists
+      expect(find.text('Save Cash Expense'), findsOneWidget);
     });
 
     testWidgets('note field is present', (tester) async {
       await tester.pumpWidget(createTestWidget());
       await tester.pump();
 
-      expect(find.text('Add a note (optional)'), findsOneWidget);
+      expect(find.text('Add note (e.g. Chai, Auto, Groceries)'), findsOneWidget);
     });
   });
 }

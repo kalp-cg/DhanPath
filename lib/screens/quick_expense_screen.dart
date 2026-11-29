@@ -2,12 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/transaction_provider.dart';
-import '../providers/student_budget_provider.dart';
 import '../models/transaction_model.dart';
 import '../utils/category_icons.dart';
 import '../services/user_preferences_service.dart';
 
-/// Fast expense entry: pick category -> enter amount -> done.
 class QuickExpenseScreen extends StatefulWidget {
   const QuickExpenseScreen({super.key});
 
@@ -16,12 +14,11 @@ class QuickExpenseScreen extends StatefulWidget {
 }
 
 class _QuickExpenseScreenState extends State<QuickExpenseScreen> {
-  String? _selectedCategory;
+  String? _selectedCategory = 'Food & Dining';
   final _amountController = TextEditingController();
   final _noteController = TextEditingController();
   bool _isSaving = false;
 
-  // Quick-amount presets for students
   static const List<int> _presets = [10, 20, 50, 100, 200, 500];
 
   @override
@@ -50,9 +47,8 @@ class _QuickExpenseScreenState extends State<QuickExpenseScreen> {
       category: _selectedCategory!,
       type: TransactionType.expense,
       date: DateTime.now(),
-      description: _noteController.text.isNotEmpty
-          ? _noteController.text
-          : null,
+      bankName: 'Cash',
+      description: _noteController.text.isNotEmpty ? _noteController.text : null,
     );
 
     final provider = context.read<TransactionProvider>();
@@ -60,8 +56,6 @@ class _QuickExpenseScreenState extends State<QuickExpenseScreen> {
 
     if (mounted) {
       if (success) {
-        // Also refresh student budget
-        context.read<StudentBudgetProvider>().loadCurrentMonth();
         HapticFeedback.mediumImpact();
         Navigator.pop(context, true);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -73,9 +67,8 @@ class _QuickExpenseScreenState extends State<QuickExpenseScreen> {
           ),
         );
       } else {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Failed to save expense')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Failed to save expense')));
       }
       setState(() => _isSaving = false);
     }
@@ -83,68 +76,91 @@ class _QuickExpenseScreenState extends State<QuickExpenseScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
+    const canvasBg = Color(0xFFF5F2EB);
+    const cardBg = Color(0xFFFBFAF6);
+    const heroGreen = Color(0xFF14532D);
+    const textDark = Color(0xFF1C1917);
+    const textMuted = Color(0xFF66605B);
+    const borderColor = Color(0xFFD9D3C5);
 
     return Scaffold(
+      backgroundColor: canvasBg,
       appBar: AppBar(
-        title: const Text('Quick Expense'),
-        centerTitle: true,
+        title: const Text(
+          'Quick Expense',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            color: textDark,
+          ),
+        ),
+        backgroundColor: canvasBg,
         elevation: 0,
-        backgroundColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: textDark),
+          onPressed: () => Navigator.pop(context),
+        ),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // ── Amount Input ──
-              Center(
+              // ── Amount Container ──
+              Container(
+                padding: const EdgeInsets.all(22),
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  border: Border.all(color: borderColor, width: 1.0),
+                ),
                 child: Column(
                   children: [
-                    Text(
-                      'How much?',
+                    const Text(
+                      'HOW MUCH?',
                       style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        color: cs.onSurface.withOpacity(0.5),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                        color: textMuted,
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 12),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
                       children: [
                         Text(
                           CurrencyHelper.symbol,
-                          style: TextStyle(
-                            fontSize: 36,
+                          style: const TextStyle(
+                            fontSize: 34,
                             fontWeight: FontWeight.w700,
-                            color: cs.onSurface.withOpacity(0.4),
+                            color: textMuted,
                           ),
                         ),
                         const SizedBox(width: 4),
                         IntrinsicWidth(
                           child: TextField(
                             controller: _amountController,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
                             autofocus: true,
-                            style: TextStyle(
+                            style: const TextStyle(
                               fontSize: 48,
                               fontWeight: FontWeight.w800,
-                              color: cs.onSurface,
+                              color: textDark,
                             ),
-                            decoration: InputDecoration(
+                            decoration: const InputDecoration(
                               hintText: '0',
                               hintStyle: TextStyle(
                                 fontSize: 48,
                                 fontWeight: FontWeight.w800,
-                                color: cs.onSurface.withOpacity(0.15),
+                                color: Color(0xFFD9D3C5),
                               ),
                               border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
                               contentPadding: EdgeInsets.zero,
                             ),
                           ),
@@ -155,78 +171,73 @@ class _QuickExpenseScreenState extends State<QuickExpenseScreen> {
                 ),
               ),
 
-              // ── Quick Amount Presets ──
               const SizedBox(height: 16),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                alignment: WrapAlignment.center,
+
+              // ── Quick Presets (Sharp boxes) ──
+              Row(
                 children: _presets.map((p) {
-                  return ActionChip(
-                    label: Text('${CurrencyHelper.symbol}$p'),
-                    onPressed: () {
-                      HapticFeedback.selectionClick();
-                      _amountController.text = p.toString();
-                    },
-                    backgroundColor: isDark
-                        ? cs.surface
-                        : cs.primary.withOpacity(0.06),
-                    side: BorderSide(
-                      color: isDark
-                          ? Colors.white.withOpacity(0.08)
-                          : cs.primary.withOpacity(0.15),
-                    ),
-                    labelStyle: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: cs.primary,
+                  return Expanded(
+                    child: GestureDetector(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        _amountController.text = p.toString();
+                      },
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        decoration: BoxDecoration(
+                          color: cardBg,
+                          border: Border.all(color: borderColor, width: 1.0),
+                        ),
+                        child: Center(
+                          child: Text(
+                            '₹$p',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: textDark,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   );
                 }).toList(),
               ),
 
+              const SizedBox(height: 24),
+
               // ── Category Selection ──
-              const SizedBox(height: 28),
-              Text(
+              const Text(
                 'CATEGORY',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w700,
-                  color: cs.outline,
-                  letterSpacing: 1.0,
+                  letterSpacing: 0.8,
+                  color: textMuted,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
+
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: CategoryIcons.studentCategories.map((cat) {
                   final isSelected = _selectedCategory == cat;
                   final catIcon = CategoryIcons.getIcon(cat);
+
                   return GestureDetector(
                     onTap: () {
                       HapticFeedback.selectionClick();
                       setState(() => _selectedCategory = cat);
                     },
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       decoration: BoxDecoration(
-                        color: isSelected
-                            ? cs.primary.withOpacity(0.15)
-                            : isDark
-                            ? cs.surface
-                            : Colors.grey.withOpacity(0.05),
-                        borderRadius: BorderRadius.circular(14),
+                        color: isSelected ? heroGreen : cardBg,
                         border: Border.all(
-                          color: isSelected
-                              ? cs.primary
-                              : isDark
-                              ? Colors.white.withOpacity(0.06)
-                              : const Color(0xFFF0F0F0),
-                          width: isSelected ? 2 : 1,
+                          color: isSelected ? heroGreen : borderColor,
+                          width: 1.0,
                         ),
                       ),
                       child: Row(
@@ -234,22 +245,16 @@ class _QuickExpenseScreenState extends State<QuickExpenseScreen> {
                         children: [
                           Icon(
                             catIcon,
-                            size: 18,
-                            color: isSelected
-                                ? cs.primary
-                                : cs.onSurface.withOpacity(0.6),
+                            size: 16,
+                            color: isSelected ? Colors.white : heroGreen,
                           ),
-                          const SizedBox(width: 6),
+                          const SizedBox(width: 8),
                           Text(
                             cat,
                             style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: isSelected
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              color: isSelected
-                                  ? cs.primary
-                                  : cs.onSurface.withOpacity(0.7),
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: isSelected ? Colors.white : textDark,
                             ),
                           ),
                         ],
@@ -259,58 +264,42 @@ class _QuickExpenseScreenState extends State<QuickExpenseScreen> {
                 }).toList(),
               ),
 
-              // ── Optional Note ──
               const SizedBox(height: 24),
+
+              // ── Note / Description ──
               TextField(
                 controller: _noteController,
-                decoration: InputDecoration(
-                  hintText: 'Add a note (optional)',
-                  hintStyle: TextStyle(color: cs.outline.withOpacity(0.4)),
-                  prefixIcon: Icon(
-                    Icons.note_outlined,
-                    color: cs.outline,
-                    size: 20,
-                  ),
+                decoration: const InputDecoration(
+                  hintText: 'Add note (e.g. Chai, Auto, Groceries)',
+                  fillColor: cardBg,
                   filled: true,
-                  fillColor: isDark
-                      ? cs.surface
-                      : Colors.grey.withOpacity(0.04),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide.none,
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
-                  ),
                 ),
               ),
 
+              const SizedBox(height: 28),
+
               // ── Save Button ──
-              const SizedBox(height: 32),
-              SizedBox(
-                width: double.infinity,
-                height: 56,
-                child: FilledButton(
-                  onPressed: _isSaving ? null : _save,
-                  style: FilledButton.styleFrom(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                  child: _isSaving
-                      ? const SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: CircularProgressIndicator(strokeWidth: 2.5),
-                        )
-                      : const Text(
-                          'Save Expense',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
+              GestureDetector(
+                onTap: _isSaving ? null : _save,
+                child: Container(
+                  height: 52,
+                  color: heroGreen,
+                  child: Center(
+                    child: _isSaving
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                          )
+                        : const Text(
+                            'Save Cash Expense',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
                           ),
-                        ),
+                  ),
                 ),
               ),
             ],

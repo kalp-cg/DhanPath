@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/account_model.dart';
 import '../services/database_helper.dart';
-import '../services/user_preferences_service.dart';
 
 class ManageAccountsScreen extends StatefulWidget {
   const ManageAccountsScreen({super.key});
@@ -13,6 +12,14 @@ class ManageAccountsScreen extends StatefulWidget {
 class _ManageAccountsScreenState extends State<ManageAccountsScreen> {
   List<Account> _accounts = [];
   bool _isLoading = true;
+
+  static const canvasBg = Color(0xFFF5F2EB);
+  static const cardBg = Color(0xFFFBFAF6);
+  static const heroGreen = Color(0xFF14532D);
+  static const textDark = Color(0xFF1C1917);
+  static const textMuted = Color(0xFF66605B);
+  static const borderColor = Color(0xFFD9D3C5);
+  static const sageTint = Color(0xFFDEE7DF);
 
   @override
   void initState() {
@@ -39,77 +46,106 @@ class _ManageAccountsScreenState extends State<ManageAccountsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Manage Accounts'), elevation: 0),
+      backgroundColor: canvasBg,
+      appBar: AppBar(
+        title: const Text(
+          'Manage Accounts',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            color: textDark,
+          ),
+        ),
+        backgroundColor: canvasBg,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: textDark),
+          onPressed: () => Navigator.pop(context),
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add_rounded, color: heroGreen, size: 26),
+            onPressed: _addAccount,
+          ),
+        ],
+      ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: CircularProgressIndicator(color: heroGreen))
           : _accounts.isEmpty
           ? Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(
-                    Icons.account_balance,
-                    size: 64,
-                    color: Colors.grey[400],
+                  const Icon(
+                    Icons.account_balance_outlined,
+                    size: 54,
+                    color: textMuted,
                   ),
                   const SizedBox(height: 16),
-                  Text(
+                  const Text(
                     'No accounts added yet',
-                    style: TextStyle(fontSize: 16, color: Colors.grey[600]),
+                    style: TextStyle(fontSize: 15, color: textMuted, fontWeight: FontWeight.w600),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 16),
                   ElevatedButton.icon(
                     onPressed: _addAccount,
-                    icon: const Icon(Icons.add),
-                    label: const Text('Add Account'),
+                    icon: const Icon(Icons.add, size: 16),
+                    label: const Text('ADD BANK ACCOUNT'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: heroGreen,
+                      foregroundColor: Colors.white,
+                      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+                    ),
                   ),
                 ],
               ),
             )
           : ListView.builder(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
               itemCount: _accounts.length,
               itemBuilder: (context, index) {
                 final account = _accounts[index];
-                return Card(
+                return Container(
                   margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: cardBg,
+                    border: Border.all(color: borderColor, width: 1.0),
+                  ),
                   child: ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: Theme.of(
-                        context,
-                      ).colorScheme.primary.withValues(alpha: 0.15),
-                      child: Icon(
-                        Icons.account_balance,
-                        color: Theme.of(context).colorScheme.primary,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                    leading: Container(
+                      width: 40,
+                      height: 40,
+                      color: sageTint,
+                      child: const Icon(
+                        Icons.account_balance_outlined,
+                        color: heroGreen,
+                        size: 20,
                       ),
                     ),
                     title: Text(
                       account.bankName,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: textDark),
                     ),
                     subtitle: Text(
                       '${account.accountType} • XX${account.accountNumber}',
+                      style: const TextStyle(color: textMuted, fontSize: 12),
                     ),
                     trailing: account.currentBalance != null
                         ? Text(
-                            '${CurrencyHelper.symbol}${account.currentBalance!.toStringAsFixed(2)}',
+                            '₹${account.currentBalance!.toStringAsFixed(2)}',
                             style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15,
+                              color: textDark,
                             ),
                           )
                         : null,
-                    onTap: () {
-                      // Navigate to account details
-                    },
                   ),
                 );
               },
             ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _addAccount,
-        child: const Icon(Icons.add),
-      ),
     );
   }
 }
@@ -130,10 +166,25 @@ class _AddAccountDialogState extends State<AddAccountDialog> {
   final _balanceController = TextEditingController();
   String _accountType = 'Savings';
 
+  static const cardBg = Color(0xFFFBFAF6);
+  static const heroGreen = Color(0xFF14532D);
+  static const textDark = Color(0xFF1C1917);
+  static const textMuted = Color(0xFF66605B);
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Add Account'),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+      backgroundColor: cardBg,
+      title: const Text(
+        'ADD BANK ACCOUNT',
+        style: TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.8,
+          color: heroGreen,
+        ),
+      ),
       content: Form(
         key: _formKey,
         child: SingleChildScrollView(
@@ -142,18 +193,32 @@ class _AddAccountDialogState extends State<AddAccountDialog> {
             children: [
               TextFormField(
                 controller: _bankNameController,
+                style: const TextStyle(color: textDark),
                 decoration: const InputDecoration(
                   labelText: 'Bank Name',
                   hintText: 'e.g., HDFC Bank',
+                  labelStyle: TextStyle(color: textMuted),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.zero),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.zero,
+                    borderSide: BorderSide(color: heroGreen),
+                  ),
                 ),
                 validator: (v) => v?.isEmpty ?? true ? 'Required' : null,
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _accountNumberController,
+                style: const TextStyle(color: textDark),
                 decoration: const InputDecoration(
                   labelText: 'Last 4 Digits',
                   hintText: 'e.g., 1234',
+                  labelStyle: TextStyle(color: textMuted),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.zero),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.zero,
+                    borderSide: BorderSide(color: heroGreen),
+                  ),
                 ),
                 keyboardType: TextInputType.number,
                 maxLength: 4,
@@ -162,18 +227,34 @@ class _AddAccountDialogState extends State<AddAccountDialog> {
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 value: _accountType,
-                decoration: const InputDecoration(labelText: 'Account Type'),
+                dropdownColor: cardBg,
+                decoration: const InputDecoration(
+                  labelText: 'Account Type',
+                  labelStyle: TextStyle(color: textMuted),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.zero),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.zero,
+                    borderSide: BorderSide(color: heroGreen),
+                  ),
+                ),
                 items: ['Savings', 'Current', 'Credit Card'].map((type) {
-                  return DropdownMenuItem(value: type, child: Text(type));
+                  return DropdownMenuItem(value: type, child: Text(type, style: const TextStyle(color: textDark)));
                 }).toList(),
                 onChanged: (value) => setState(() => _accountType = value!),
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _balanceController,
-                decoration: InputDecoration(
+                style: const TextStyle(color: textDark),
+                decoration: const InputDecoration(
                   labelText: 'Current Balance (Optional)',
-                  prefixText: CurrencyHelper.symbol,
+                  prefixText: '₹ ',
+                  labelStyle: TextStyle(color: textMuted),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.zero),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.zero,
+                    borderSide: BorderSide(color: heroGreen),
+                  ),
                 ),
                 keyboardType: TextInputType.number,
               ),
@@ -184,7 +265,7 @@ class _AddAccountDialogState extends State<AddAccountDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: const Text('CANCEL', style: TextStyle(color: textMuted, fontWeight: FontWeight.w700)),
         ),
         ElevatedButton(
           onPressed: () async {
@@ -199,11 +280,15 @@ class _AddAccountDialogState extends State<AddAccountDialog> {
               );
               await DatabaseHelper.instance.createAccount(account.toMap());
               widget.onAccountAdded();
-              if (mounted) Navigator.pop(context);
+              if (context.mounted) Navigator.pop(context);
             }
           },
-          style: ElevatedButton.styleFrom(),
-          child: const Text('Add'),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: heroGreen,
+            foregroundColor: Colors.white,
+            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+          ),
+          child: const Text('ADD ACCOUNT', style: TextStyle(fontWeight: FontWeight.w700)),
         ),
       ],
     );

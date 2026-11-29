@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/user_preferences_service.dart';
-import 'dart:ui';
+import '../widgets/dhanpath_logo.dart';
 
 /// Beautiful onboarding screen — asks name + country/currency
 /// Shown only on first launch
@@ -118,11 +118,15 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
   @override
   Widget build(BuildContext context) {
+    const canvasBg = Color(0xFFF5F2EB);
+    const forestGreen = Color(0xFF14532D);
+    const borderColor = Color(0xFFD9D3C5);
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      // Smooth keyboard resize
+      backgroundColor: canvasBg,
+      // Smooth keyboard resize without overflow
       resizeToAvoidBottomInset: true,
       body: SafeArea(
         child: AnimatedSwitcher(
@@ -146,194 +150,187 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               : _buildCountryStep(cs, isDark),
         ),
       ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(28, 8, 28, 16),
+          child: SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: _step == 0
+                ? ElevatedButton(
+                    onPressed: _goToCountryStep,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: forestGreen,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.zero,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: const [
+                        Text(
+                          'CONTINUE',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.2,
+                          ),
+                        ),
+                        SizedBox(width: 8),
+                        Icon(Icons.arrow_forward_rounded, size: 16),
+                      ],
+                    ),
+                  )
+                : ElevatedButton(
+                    onPressed: _isSaving ? null : _finish,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _selectedCountry != null
+                          ? forestGreen
+                          : borderColor,
+                      foregroundColor: _selectedCountry != null
+                          ? Colors.white
+                          : const Color(0xFF66605B),
+                      elevation: 0,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.zero,
+                      ),
+                    ),
+                    child: _isSaving
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                _selectedCountry != null
+                                    ? 'GET STARTED (${_selectedCountry!.symbol})'
+                                    : 'SELECT A COUNTRY',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.2,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              const Icon(Icons.arrow_forward_rounded, size: 16),
+                            ],
+                          ),
+                  ),
+          ),
+        ),
+      ),
     );
   }
 
   // ─── Step 1: Name ───
   Widget _buildNameStep(ColorScheme cs, bool isDark) {
+    const forestGreen = Color(0xFF14532D);
+    const cardBg = Color(0xFFFBFAF6);
+    const borderColor = Color(0xFFD9D3C5);
+    const textDark = Color(0xFF1C1917);
+    const textMuted = Color(0xFF66605B);
+
     return FadeTransition(
       opacity: _fadeAnim,
       child: SlideTransition(
         position: _slideAnim,
-        child: Padding(
+        child: SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
           padding: const EdgeInsets.symmetric(horizontal: 28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 60),
-              // Logo / Icon
+              const SizedBox(height: 28),
+              // Square Brand Emblem Mark (White 'धन' on Forest Green with Saffron Step)
               Container(
-                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: cs.primary.withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.08),
+                      blurRadius: 16,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
                 ),
-                child: Icon(
-                  Icons.account_balance_wallet_rounded,
-                  size: 40,
-                  color: cs.primary,
-                ),
+                child: const DhanPathSquareMark(size: 64),
               ),
-              const SizedBox(height: 32),
-              Text(
-                'Welcome to',
+              const SizedBox(height: 20),
+              const Text(
+                'WELCOME TO',
                 style: TextStyle(
-                  fontSize: 16,
-                  color: cs.onSurface.withOpacity(0.5),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'DhanPath',
-                style: TextStyle(
-                  fontSize: 34,
-                  fontWeight: FontWeight.w800,
-                  color: cs.primary,
-                  letterSpacing: -0.5,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: textMuted,
+                  letterSpacing: 2.0,
                 ),
               ),
               const SizedBox(height: 8),
-              Text(
-                'Your personal finance companion.\nLet\'s set things up in seconds.',
-                style: TextStyle(
-                  fontSize: 15,
-                  height: 1.5,
-                  color: cs.onSurface.withOpacity(0.6),
-                ),
-              ),
-              const SizedBox(height: 48),
-              Text(
-                'What should we call you?',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: cs.onSurface,
-                ),
-              ),
+              // Official "धन Path" Logo & Subtitle
+              const DhanPathLogo(fontSize: 32, showSubtitle: true),
               const SizedBox(height: 12),
-              // Smooth animated text field
-              Hero(
-                tag: 'name_field',
-                child: Material(
-                  color: Colors.transparent,
-                  child: TextField(
-                    controller: _nameController,
-                    autofocus: true,
-                    textCapitalization: TextCapitalization.words,
-                    textInputAction: TextInputAction.next,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: cs.onSurface,
-                      letterSpacing: 0.2,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: 'Enter your name',
-                      hintStyle: TextStyle(
-                        color: cs.onSurface.withOpacity(0.35),
-                        fontWeight: FontWeight.w400,
-                        letterSpacing: 0.2,
-                      ),
-                      filled: true,
-                      fillColor: isDark
-                          ? Colors.white.withOpacity(0.06)
-                          : cs.primary.withOpacity(0.05),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide(
-                          color: cs.outline.withOpacity(0.1),
-                          width: 1,
-                        ),
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none,
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide(color: cs.primary, width: 2),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 20,
-                      ),
-                      prefixIcon: Padding(
-                        padding: const EdgeInsets.only(left: 4),
-                        child: Icon(
-                          Icons.person_rounded,
-                          color: cs.primary,
-                          size: 22,
-                        ),
-                      ),
-                    ),
-                    onChanged: (value) {
-                      // Subtle haptic on typing
-                      if (value.isNotEmpty && value.length == 1) {
-                        HapticFeedback.selectionClick();
-                      }
-                    },
-                    onSubmitted: (_) => _goToCountryStep(),
+              const Text(
+                'Your offline-first personal finance companion.\nNo account. No DhanPath servers. No ads or tracking.',
+                style: TextStyle(fontSize: 14, height: 1.5, color: textMuted),
+              ),
+              const SizedBox(height: 28),
+              const Text(
+                'WHAT SHOULD WE CALL YOU?',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: textDark,
+                  letterSpacing: 1.0,
+                ),
+              ),
+              const SizedBox(height: 10),
+              // Clean, high-performance Khadi Paper text field
+              TextField(
+                controller: _nameController,
+                autofocus: true,
+                textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.done,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: textDark,
+                ),
+                decoration: const InputDecoration(
+                  hintText: 'Enter your name',
+                  hintStyle: TextStyle(
+                    color: Color(0xFF9E988F),
+                    fontWeight: FontWeight.w400,
+                  ),
+                  filled: true,
+                  fillColor: cardBg,
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.zero,
+                    borderSide: BorderSide(color: borderColor, width: 1.0),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.zero,
+                    borderSide: BorderSide(color: forestGreen, width: 1.5),
+                  ),
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 16,
+                  ),
+                  prefixIcon: Icon(
+                    Icons.person_outline_rounded,
+                    color: forestGreen,
+                    size: 20,
                   ),
                 ),
+                onSubmitted: (_) => _goToCountryStep(),
               ),
-              const Spacer(),
-              // Smooth animated continue button
-              ValueListenableBuilder<double>(
-                valueListenable: _buttonScaleNotifier,
-                builder: (context, scale, child) {
-                  return Transform.scale(
-                    scale: scale,
-                    child: SizedBox(
-                      width: double.infinity,
-                      height: 56,
-                      child: FilledButton(
-                        onPressed: _goToCountryStep,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: cs.primary,
-                          foregroundColor: cs.onPrimary,
-                          elevation: 2,
-                          shadowColor: cs.primary.withOpacity(0.4),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                        ),
-                        onHover: (isHovered) {
-                          _buttonScaleNotifier.value = isHovered ? 1.02 : 1.0;
-                        },
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Text(
-                              'Continue',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            TweenAnimationBuilder<double>(
-                              tween: Tween(begin: 0.0, end: 1.0),
-                              duration: const Duration(milliseconds: 600),
-                              curve: Curves.elasticOut,
-                              builder: (context, value, child) {
-                                return Transform.translate(
-                                  offset: Offset(value * 4, 0),
-                                  child: const Icon(
-                                    Icons.arrow_forward_rounded,
-                                    size: 20,
-                                  ),
-                                );
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 24),
             ],
           ),
         ),
@@ -343,6 +340,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
   // ─── Step 2: Country / Currency ───
   Widget _buildCountryStep(ColorScheme cs, bool isDark) {
+    const forestGreen = Color(0xFF14532D);
+    const cardBg = Color(0xFFFBFAF6);
+    const borderColor = Color(0xFFD9D3C5);
+    const textDark = Color(0xFF1C1917);
+    const textMuted = Color(0xFF66605B);
+
     final filtered = _searchQuery.isEmpty
         ? CountryCurrency.all
         : CountryCurrency.all
@@ -365,80 +368,79 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           children: [
             // Header
             Padding(
-              padding: const EdgeInsets.fromLTRB(28, 40, 28, 0),
+              padding: const EdgeInsets.fromLTRB(28, 28, 28, 0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   GestureDetector(
                     onTap: _goBack,
                     child: Row(
-                      children: [
+                      children: const [
                         Icon(
                           Icons.arrow_back_rounded,
-                          size: 20,
-                          color: cs.onSurface.withOpacity(0.6),
+                          size: 18,
+                          color: textMuted,
                         ),
-                        const SizedBox(width: 6),
+                        SizedBox(width: 6),
                         Text(
                           'Back',
                           style: TextStyle(
-                            fontSize: 14,
-                            color: cs.onSurface.withOpacity(0.6),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: textMuted,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
                   Text(
-                    'Hi ${_nameController.text.trim()}! 👋',
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w700,
-                      color: cs.onSurface,
+                    'Hi ${_nameController.text.trim()}',
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      color: textDark,
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Select your country to set your currency',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: cs.onSurface.withOpacity(0.5),
-                    ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Select your country to set your primary currency',
+                    style: TextStyle(fontSize: 13, color: textMuted),
                   ),
                   const SizedBox(height: 16),
                   // Search
                   TextField(
                     controller: _searchController,
                     onChanged: (v) => setState(() => _searchQuery = v),
-                    style: TextStyle(fontSize: 15, color: cs.onSurface),
+                    style: const TextStyle(fontSize: 15, color: textDark),
                     decoration: InputDecoration(
                       hintText: 'Search country or currency...',
-                      hintStyle: TextStyle(
-                        color: cs.onSurface.withOpacity(0.3),
-                      ),
+                      hintStyle: const TextStyle(color: Color(0xFF9E988F)),
                       filled: true,
-                      fillColor: isDark
-                          ? Colors.white.withOpacity(0.05)
-                          : cs.primary.withOpacity(0.04),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide.none,
+                      fillColor: cardBg,
+                      enabledBorder: const OutlineInputBorder(
+                        borderRadius: BorderRadius.zero,
+                        borderSide: BorderSide(color: borderColor, width: 1.0),
+                      ),
+                      focusedBorder: const OutlineInputBorder(
+                        borderRadius: BorderRadius.zero,
+                        borderSide: BorderSide(color: forestGreen, width: 1.5),
                       ),
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 14,
                       ),
-                      prefixIcon: Icon(
+                      prefixIcon: const Icon(
                         Icons.search_rounded,
-                        color: cs.onSurface.withOpacity(0.4),
+                        color: forestGreen,
+                        size: 20,
                       ),
                       suffixIcon: _searchQuery.isNotEmpty
                           ? IconButton(
-                              icon: Icon(
+                              icon: const Icon(
                                 Icons.clear_rounded,
                                 size: 18,
-                                color: cs.onSurface.withOpacity(0.4),
+                                color: textMuted,
                               ),
                               onPressed: () {
                                 _searchController.clear();
@@ -453,10 +455,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             ),
             const SizedBox(height: 12),
 
-            // Country list
+            // Country list (0px sharp cards)
             Expanded(
               child: ListView.builder(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
+                padding: const EdgeInsets.symmetric(horizontal: 28),
                 itemCount: filtered.length,
                 itemBuilder: (context, index) {
                   final c = filtered[index];
@@ -467,25 +469,22 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                       HapticFeedback.selectionClick();
                       setState(() => _selectedCountry = c);
                     },
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      margin: const EdgeInsets.only(bottom: 4),
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 6),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 13,
                       ),
                       decoration: BoxDecoration(
-                        color: isSelected
-                            ? cs.primary.withOpacity(isDark ? 0.15 : 0.08)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(14),
-                        border: isSelected
-                            ? Border.all(color: cs.primary.withOpacity(0.4))
-                            : null,
+                        color: isSelected ? const Color(0xFFDEE7DF) : cardBg,
+                        border: Border.all(
+                          color: isSelected ? forestGreen : borderColor,
+                          width: isSelected ? 1.5 : 1.0,
+                        ),
                       ),
                       child: Row(
                         children: [
-                          Text(c.flag, style: const TextStyle(fontSize: 24)),
+                          Text(c.flag, style: const TextStyle(fontSize: 22)),
                           const SizedBox(width: 14),
                           Expanded(
                             child: Column(
@@ -494,30 +493,28 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                                 Text(
                                   c.country,
                                   style: TextStyle(
-                                    fontSize: 15,
+                                    fontSize: 14.5,
                                     fontWeight: isSelected
                                         ? FontWeight.w700
                                         : FontWeight.w500,
-                                    color: isSelected
-                                        ? cs.primary
-                                        : cs.onSurface,
+                                    color: textDark,
                                   ),
                                 ),
                                 Text(
                                   '${c.code} (${c.symbol})',
-                                  style: TextStyle(
+                                  style: const TextStyle(
                                     fontSize: 12,
-                                    color: cs.onSurface.withOpacity(0.4),
+                                    color: textMuted,
                                   ),
                                 ),
                               ],
                             ),
                           ),
                           if (isSelected)
-                            Icon(
+                            const Icon(
                               Icons.check_circle_rounded,
-                              color: cs.primary,
-                              size: 22,
+                              color: forestGreen,
+                              size: 20,
                             ),
                         ],
                       ),
@@ -526,56 +523,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 },
               ),
             ),
-
-            // Bottom button
-            Padding(
-              padding: const EdgeInsets.fromLTRB(28, 12, 28, 32),
-              child: SizedBox(
-                width: double.infinity,
-                height: 56,
-                child: FilledButton(
-                  onPressed: _isSaving ? null : _finish,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _selectedCountry != null
-                        ? cs.primary
-                        : cs.outline,
-                    foregroundColor: _selectedCountry != null
-                        ? cs.onPrimary
-                        : cs.onSurface.withOpacity(0.5),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                  child: _isSaving
-                      ? SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            color: cs.onPrimary,
-                          ),
-                        )
-                      : Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              _selectedCountry != null
-                                  ? 'Get Started with ${_selectedCountry!.symbol}'
-                                  : 'Select a country',
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            if (_selectedCountry != null) ...[
-                              const SizedBox(width: 8),
-                              const Icon(Icons.rocket_launch_rounded, size: 20),
-                            ],
-                          ],
-                        ),
-                ),
-              ),
-            ),
+            const SizedBox(height: 8),
           ],
         ),
       ),

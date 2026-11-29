@@ -2,21 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
-import 'package:permission_handler/permission_handler.dart';
-import 'dart:math' as math;
+
 import '../providers/transaction_provider.dart';
 import '../models/transaction_model.dart';
 import '../services/sms_service.dart';
-import '../services/notification_service.dart';
-import '../widgets/dhanpath_components.dart';
-import '../theme/app_theme.dart';
 import '../utils/category_icons.dart';
-import '../services/user_preferences_service.dart';
+import '../widgets/dhanpath_logo.dart';
+import 'awaaz_screen.dart';
+import '../services/upi_push_notification_service.dart';
 import 'transaction_detail_screen.dart';
 import 'transactions_screen.dart';
 import 'add_transaction_screen.dart';
+import 'quick_expense_screen.dart';
+import 'pdf_upload_screen.dart';
 import 'settings_screen.dart';
-import 'smart_insights_screen.dart';
+import 'monthly_budget_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -25,44 +25,44 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final SmsService _smsService = SmsService();
+  final UpiPushNotificationService _pushService = UpiPushNotificationService();
   bool _isSyncing = false;
-  late String _userName;
-  bool _isSimpleMode = false;
-
-  // Animation controller for the budget ring
-  late AnimationController _ringAnimController;
-  late Animation<double> _ringAnimation;
+  bool _hasNotificationAccess = true;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initSmsService();
-    _userName = CurrencyHelper.userName;
-    _loadSimpleMode();
-
-    _ringAnimController = AnimationController(
-      duration: const Duration(milliseconds: 1200),
-      vsync: this,
-    );
-    _ringAnimation = CurvedAnimation(
-      parent: _ringAnimController,
-      curve: Curves.easeOutCubic,
-    );
-
+    _checkNotificationAccess();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Provider.of<TransactionProvider>(
         context,
         listen: false,
       ).loadTransactions();
-      _ringAnimController.forward();
     });
   }
 
-  Future<void> _loadSimpleMode() async {
-    final simple = await UserPreferencesService().isSimpleMode();
-    if (mounted) setState(() => _isSimpleMode = simple);
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkNotificationAccess();
+    }
+  }
+
+  Future<void> _checkNotificationAccess() async {
+    final granted = await _pushService.isPermissionGranted();
+    if (mounted) {
+      setState(() => _hasNotificationAccess = granted);
+    }
   }
 
   Future<void> _initSmsService() async {
@@ -72,954 +72,860 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     }
   }
 
-  @override
-  void dispose() {
-    _ringAnimController.dispose();
-    super.dispose();
-  }
-
-  String _formatAmount(double amount) {
-    if (amount >= 10000000) {
-      return '${CurrencyHelper.symbol}${(amount / 10000000).toStringAsFixed(1)}Cr';
-    }
-    if (amount >= 100000) {
-      return '${CurrencyHelper.symbol}${(amount / 100000).toStringAsFixed(1)}L';
-    }
-    if (amount >= 1000) {
-      return '${CurrencyHelper.symbol}${NumberFormat('#,##,###').format(amount.round())}';
-    }
-    return '${CurrencyHelper.symbol}${amount.toStringAsFixed(amount == amount.roundToDouble() ? 0 : 2)}';
-  }
-
-  Future<void> _syncSms() async {
+  Future<void> _syncAll() async {
     if (_isSyncing) return;
     setState(() => _isSyncing = true);
 
+    int smsCount = 0;
+    int pushCount = 0;
+
     try {
-      bool hasPermission = await _smsService.requestPermissions();
-      if (!hasPermission) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: const Text('SMS permission required to scan messages'),
-              action: SnackBarAction(
-                label: 'Settings',
-                onPressed: () => openAppSettings(),
-              ),
-            ),
-          );
-        }
-        return;
+      // 1. Sync SMS Inbox
+      final hasSmsPermission = await _smsService.requestPermissions();
+      if (hasSmsPermission) {
+        final smsRes = await _smsService.scanInbox();
+        smsCount = smsRes.transactionsFound;
       }
 
-      final result = await _smsService.scanInbox();
+      // 2. Sync Active Notification Center (SBI, GPay, PhonePe, Paytm, BHIM)
+      final hasNotif = await _pushService.isPermissionGranted();
+      if (hasNotif) {
+        pushCount = await _pushService.syncActiveNotifications();
+      }
+
       if (mounted) {
-        Provider.of<TransactionProvider>(
+        await Provider.of<TransactionProvider>(
           context,
           listen: false,
         ).loadTransactions();
-        final msg = result.transactionsFound > 0
-            ? 'Found ${result.transactionsFound} transactions'
-            : 'Scanned ${result.totalSmsRead} SMS — no new transactions';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
-        );
+        if (!mounted) return;
+
+        if (!hasNotif) {
+          final msg = smsCount > 0
+              ? 'Synced $smsCount SMS transactions. Enable Notification Sync for SBI & UPI!'
+              : 'SMS up to date. Enable Notification Sync to capture SBI & UPI micro-spends!';
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(msg),
+              duration: const Duration(seconds: 4),
+              action: SnackBarAction(
+                label: 'Enable',
+                onPressed: () => _pushService.requestPermission(),
+              ),
+            ),
+          );
+        } else {
+          final total = smsCount + pushCount;
+          final msg = total > 0
+              ? 'Synced $total transactions ($smsCount from SMS, $pushCount from Notification Center)'
+              : 'All transactions from SMS & Notification Center are up to date';
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
+          );
+        }
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Error: ${e.toString()}')));
-      }
+      debugPrint('Sync error: $e');
     } finally {
       if (mounted) setState(() => _isSyncing = false);
     }
   }
 
-  Future<void> _fullResync() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Full Resync'),
-        content: const Text(
-          'This will reprocess all SMS messages from scratch. '
-          'Use this to fix issues caused by updated bank parsers.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Resync All'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true) {
-      setState(() => _isSyncing = true);
-      try {
-        bool hasPermission = await _smsService.requestPermissions();
-        if (!hasPermission) return;
-        final result = await _smsService.scanInbox(resetScan: true);
-        if (mounted) {
-          Provider.of<TransactionProvider>(
-            context,
-            listen: false,
-          ).loadTransactions();
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Resynced: ${result.transactionsFound} transactions '
-                'from ${result.totalSmsRead} SMS',
-              ),
-            ),
-          );
-        }
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text('Error: ${e.toString()}')));
-        }
-      } finally {
-        if (mounted) setState(() => _isSyncing = false);
-      }
-    }
-  }
-
   String _getGreeting() {
     final hour = DateTime.now().hour;
-    if (hour >= 5 && hour < 12) return 'Good morning';
-    if (hour >= 12 && hour < 17) return 'Good afternoon';
-    if (hour >= 17 && hour < 21) return 'Good evening';
-    return 'Good night';
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  }
+
+  String _formatAmount(double? amount) {
+    if (amount == null) return '—';
+    if (amount >= 10000000) {
+      return '${(amount / 10000000).toStringAsFixed(1)}Cr';
+    }
+    if (amount >= 100000) {
+      return '${(amount / 100000).toStringAsFixed(1)}L';
+    }
+    if (amount >= 1000) {
+      return NumberFormat('#,##,###').format(amount.round());
+    }
+    return amount.toStringAsFixed(amount == amount.roundToDouble() ? 0 : 2);
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final tt = theme.textTheme;
-    final isDark = theme.brightness == Brightness.dark;
     final now = DateTime.now();
+    final monthBadge = DateFormat('MMM').format(now).toUpperCase();
+
+    const canvasBg = Color(0xFFF5F2EB);
+    const cardBg = Color(0xFFFBFAF6);
+    const heroGreen = Color(0xFF14532D);
+    const saffronOrange = Color(0xFFD97706);
+    const textDark = Color(0xFF1C1917);
+    const textMuted = Color(0xFF66605B);
+    const borderColor = Color(0xFFD9D3C5);
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      body: Consumer<TransactionProvider>(
-        builder: (context, provider, child) {
-          if (provider.isLoading) {
-            return const Center(child: CircularProgressIndicator());
-          }
+      backgroundColor: canvasBg,
+      body: SafeArea(
+        child: Consumer<TransactionProvider>(
+          builder: (context, provider, child) {
+            final todaySpent = provider.todaySpent;
+            final monthSpent = provider.currentMonthBreakdown.expenses;
+            final lastMonthSoFar = provider.lastMonthBreakdown.expenses;
+            final monthBudget = provider.monthlyBudget;
+            const heroLine = TextStyle(
+              color: Colors.white,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+            );
+            final recentTxns = provider.transactions.take(5).toList();
 
-          final breakdown = provider.currentMonthBreakdown;
-          final recentTransactions = provider.transactions.take(5).toList();
-          final todayExpenses = provider.todaySpent;
-          final dailyBudget = provider.dailyBudgetLeft;
-          final streak = provider.streakDays;
-
-          return SafeArea(
-            child: CustomScrollView(
-              slivers: [
-                // ─── Greeting Header ───
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                    child: Row(
+            return RefreshIndicator(
+              color: heroGreen,
+              backgroundColor: cardBg,
+              onRefresh: _syncAll,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 16,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // ─── 1. TOP HEADER ───
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                '${_getGreeting()}${_userName.isNotEmpty ? ', $_userName' : ''}',
-                                style: tt.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.w700,
+                                _getGreeting(),
+                                style: const TextStyle(
+                                  color: textMuted,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
                                 ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                               const SizedBox(height: 2),
-                              Text(
-                                DateFormat('EEEE, d MMMM').format(now),
-                                style: tt.bodySmall?.copyWith(
-                                  color: cs.onSurfaceVariant,
-                                ),
-                              ),
+                              const DhanPathLogo(fontSize: 24),
                             ],
                           ),
                         ),
-                        // Streak badge
-                        if (streak > 0) ...[
-                          Container(
+                        const SizedBox(width: 8),
+
+                        // ── Sync SMS Button ──
+                        GestureDetector(
+                          onTap: _isSyncing ? null : _syncAll,
+                          child: Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
+                              horizontal: 8,
                               vertical: 6,
                             ),
                             decoration: BoxDecoration(
-                              color: isDark
-                                  ? const Color(0xFF3E2723)
-                                  : const Color(0xFFFFF3E0),
-                              borderRadius: BorderRadius.circular(100),
+                              color: cardBg,
+                              border: Border.all(
+                                color: borderColor,
+                                width: 1.0,
+                              ),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(
-                                  Icons.local_fire_department_rounded,
-                                  size: 14,
-                                  color: isDark
-                                      ? const Color(0xFFFFAB40)
-                                      : const Color(0xFFE65100),
-                                ),
+                                _isSyncing
+                                    ? const SizedBox(
+                                        width: 13,
+                                        height: 13,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: heroGreen,
+                                        ),
+                                      )
+                                    : const Icon(
+                                        Icons.sync_rounded,
+                                        size: 15,
+                                        color: heroGreen,
+                                      ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  '$streak',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w800,
-                                    color: isDark
-                                        ? const Color(0xFFFFAB40)
-                                        : const Color(0xFFE65100),
+                                  _isSyncing ? '...' : 'Sync',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: heroGreen,
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(width: 8),
-                        ],
-                        // Sync button
-                        _buildCircleButton(
-                          icon: Icons.sync_rounded,
-                          isLoading: _isSyncing,
-                          onTap: _syncSms,
-                          onLongPress: () {
-                            HapticFeedback.heavyImpact();
-                            _fullResync();
-                          },
-                          cs: cs,
-                          isDark: isDark,
                         ),
-                        const SizedBox(width: 8),
-                        // Settings button
-                        _buildCircleButton(
-                          icon: Icons.settings_rounded,
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const SettingsScreen(),
-                            ),
-                          ),
-                          cs: cs,
-                          isDark: isDark,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
 
-                // ─── Hero Daily Budget Ring ───
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-                    child: _buildHeroBudgetRing(
-                      todaySpent: todayExpenses,
-                      dailyBudget: dailyBudget,
-                      monthlyIncome: breakdown.income,
-                      monthlyExpenses: breakdown.expenses,
-                      cs: cs,
-                      tt: tt,
-                      isDark: isDark,
-                    ),
-                  ),
-                ),
+                        const SizedBox(width: 6),
 
-                // ─── Quick Actions Row ───
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-                    child: Row(
-                      children: [
-                        _buildQuickAction(
-                          icon: Icons.add_rounded,
-                          label: 'Add',
-                          color: cs.primary,
-                          isDark: isDark,
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const AddTransactionScreen(),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        _buildQuickAction(
-                          icon: Icons.sync_rounded,
-                          label: 'Scan SMS',
-                          color: cs.secondary,
-                          isDark: isDark,
-                          onTap: _syncSms,
-                        ),
-                        const SizedBox(width: 12),
-                        _buildQuickAction(
-                          icon: Icons.lightbulb_rounded,
-                          label: 'Tips',
-                          color: const Color(0xFFE17055),
-                          isDark: isDark,
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const SmartInsightsScreen(),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                // ─── Recent Transactions Header ───
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 28, 20, 8),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Recent Transactions',
-                            style: tt.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
+                        // Month & Settings badge
                         GestureDetector(
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const TransactionsScreen(),
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const SettingsScreen(),
+                              ),
+                            );
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 6,
                             ),
-                          ),
-                          child: Text(
-                            'View all',
-                            style: tt.bodyMedium?.copyWith(
-                              color: cs.primary,
-                              fontWeight: FontWeight.w600,
+                            decoration: BoxDecoration(
+                              color: cardBg,
+                              border: Border.all(
+                                color: borderColor,
+                                width: 1.0,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  monthBadge,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: textDark,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                                const SizedBox(width: 3),
+                                const Icon(
+                                  Icons.settings_outlined,
+                                  size: 13,
+                                  color: textDark,
+                                ),
+                              ],
                             ),
                           ),
                         ),
                       ],
                     ),
-                  ),
-                ),
 
-                // ─── Recent Transaction List (or Empty State) ───
-                if (recentTransactions.isEmpty)
-                  SliverToBoxAdapter(
-                    child: EmptyStateWidget(
-                      icon: Icons.receipt_long_outlined,
-                      title: 'No transactions yet',
-                      subtitle:
-                          'Tap the sync button to scan your SMS\nor add a transaction manually',
-                      actionText: 'Scan Inbox',
-                      onAction: _syncSms,
-                    ),
-                  )
-                else
-                  SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) =>
-                          _buildTransactionTile(recentTransactions[index]),
-                      childCount: recentTransactions.length,
-                    ),
-                  ),
-
-                // ─── Monthly Summary Card (hidden in Simple Mode) ───
-                if (!_isSimpleMode && recentTransactions.isNotEmpty)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-                      child: _buildMonthlySummaryCard(
-                        breakdown: breakdown,
-                        cs: cs,
-                        tt: tt,
-                        isDark: isDark,
+                    // ─── NOTIFICATION ACCESS BANNER (For SBI & UPI micro-spends) ───
+                    if (!_hasNotificationAccess) ...[
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: cardBg,
+                          border: Border.all(color: saffronOrange, width: 1.5),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.notifications_active_outlined,
+                              color: saffronOrange,
+                              size: 24,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: const [
+                                  Text(
+                                    'TRACK SMALL SBI & UPI SPENDS',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 12,
+                                      color: textDark,
+                                      letterSpacing: 0.5,
+                                    ),
+                                  ),
+                                  SizedBox(height: 3),
+                                  Text(
+                                    'SBI and UPI apps do not send SMS for small spends. Grant Notification Access so DhanPath tracks them directly from the shade.',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: textMuted,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            GestureDetector(
+                              onTap: () async {
+                                await _pushService.requestPermission();
+                                _checkNotificationAccess();
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 7,
+                                ),
+                                color: saffronOrange,
+                                child: const Text(
+                                  'ENABLE',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ),
+                    ],
 
-                const SliverToBoxAdapter(child: SizedBox(height: 100)),
-              ],
-            ),
-          );
-        },
-      ),
-      // FAB for adding transactions
-      floatingActionButton: GestureDetector(
-        onLongPress: () {
-          // Hidden test for notifications
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Testing transaction notification...'),
-            ),
-          );
-          NotificationService().showTransactionNotification(
-            amount: 500,
-            merchant: 'Test Merchant',
-            type: 'expense',
-            category: 'Testing',
-          );
-        },
-        child: FloatingActionButton(
-          heroTag: 'add',
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const AddTransactionScreen()),
-          ),
-          elevation: 2,
-          child: const Icon(Icons.add_rounded, size: 28),
-        ),
-      ),
-    );
-  }
+                    const SizedBox(height: 20),
 
-  // ─── Circle Button (Sync / Settings) ───
-  Widget _buildCircleButton({
-    required IconData icon,
-    required ColorScheme cs,
-    required bool isDark,
-    bool isLoading = false,
-    VoidCallback? onTap,
-    VoidCallback? onLongPress,
-  }) {
-    return GestureDetector(
-      onTap: isLoading ? null : onTap,
-      onLongPress: onLongPress,
-      child: Container(
-        width: 42,
-        height: 42,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: isDark
-              ? Colors.white.withOpacity(0.06)
-              : cs.surfaceContainerHighest.withOpacity(0.5),
-        ),
-        child: Center(
-          child: isLoading
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Icon(icon, size: 20, color: cs.onSurface.withOpacity(0.6)),
-        ),
-      ),
-    );
-  }
-
-  // ─── Hero Budget Ring (THE core widget) ───
-  Widget _buildHeroBudgetRing({
-    required double todaySpent,
-    required double dailyBudget,
-    required double monthlyIncome,
-    required double monthlyExpenses,
-    required ColorScheme cs,
-    required TextTheme tt,
-    required bool isDark,
-  }) {
-    final remaining = (dailyBudget - todaySpent).clamp(0.0, double.infinity);
-    final progress = dailyBudget > 0
-        ? (todaySpent / dailyBudget).clamp(0.0, 1.5)
-        : 0.0;
-    final isOverBudget = todaySpent > dailyBudget && dailyBudget > 0;
-
-    // Ring color: green → amber → red based on usage percentage
-    Color ringColor;
-    String statusText;
-    if (dailyBudget <= 0) {
-      ringColor = cs.outline;
-      statusText = 'Set a budget to track spending';
-    } else if (progress <= 0.7) {
-      ringColor = AppTheme.budgetSafe;
-      statusText = 'You\'re on track today';
-    } else if (progress <= 0.9) {
-      ringColor = AppTheme.budgetWarning;
-      statusText = 'Spending is picking up';
-    } else if (progress <= 1.0) {
-      ringColor = AppTheme.budgetDanger;
-      statusText = 'Almost at today\'s limit';
-    } else {
-      ringColor = AppTheme.budgetDanger;
-      statusText = 'Over budget today!';
-    }
-
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: BorderSide(
-          color: isDark
-              ? cs.primary.withOpacity(0.15)
-              : cs.outlineVariant.withOpacity(0.5),
-          width: 0.5,
-        ),
-      ),
-      color: isDark ? const Color(0xFF0F1A0F) : cs.primary.withOpacity(0.03),
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
-        child: Column(
-          children: [
-            // Budget Ring — HERO
-            AnimatedBuilder(
-              animation: _ringAnimation,
-              builder: (context, child) {
-                return SizedBox(
-                  width: 200,
-                  height: 200,
-                  child: CustomPaint(
-                    painter: _HeroBudgetRingPainter(
-                      progress: (progress * _ringAnimation.value).clamp(
-                        0.0,
-                        1.0,
-                      ),
-                      color: ringColor,
-                      trackColor: isDark
-                          ? Colors.white.withOpacity(0.08)
-                          : cs.onSurface.withOpacity(0.06),
-                      strokeWidth: 16,
-                      isOverBudget: isOverBudget,
-                    ),
-                    child: Center(
+                    // ─── 2. HERO: SPENT THIS MONTH ───
+                    Container(
+                      padding: const EdgeInsets.all(22),
+                      decoration: const BoxDecoration(color: heroGreen),
                       child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            dailyBudget > 0 ? _formatAmount(remaining) : '--',
-                            style: TextStyle(
-                              fontSize: 36,
-                              fontWeight: FontWeight.w300,
-                              color: cs.onSurface,
-                              letterSpacing: -1,
+                            'SPENT IN ${DateFormat('MMMM').format(DateTime.now()).toUpperCase()}',
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.8,
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 12),
                           Text(
-                            'left today',
-                            style: tt.bodySmall?.copyWith(
-                              color: cs.onSurfaceVariant,
+                            '₹${_formatAmount(monthSpent)}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 44,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -1.0,
+                              height: 1.1,
                             ),
                           ),
-                          if (dailyBudget > 0) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              'of ${_formatAmount(dailyBudget)} daily',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: cs.onSurfaceVariant.withOpacity(0.7),
+                          const SizedBox(height: 18),
+                          if (monthBudget != null) ...[
+                            _buildSegmentedProgressBar(
+                              spent: monthSpent,
+                              limit: monthBudget,
+                              spentColor: saffronOrange,
+                              remainColor: const Color(0xFF0D3B20),
+                            ),
+                            const SizedBox(height: 16),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    'Today ₹${_formatAmount(todaySpent)}',
+                                    style: heroLine,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Flexible(
+                                  child: Text(
+                                    monthSpent <= monthBudget
+                                        ? '₹${_formatAmount(monthBudget - monthSpent)} left of ₹${_formatAmount(monthBudget)}'
+                                        : '₹${_formatAmount(monthSpent - monthBudget)} over ₹${_formatAmount(monthBudget)}',
+                                    style: heroLine,
+                                    textAlign: TextAlign.end,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ] else ...[
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    'Today ₹${_formatAmount(todaySpent)}',
+                                    style: heroLine,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Flexible(
+                                  child: Text(
+                                    'Last month by today ₹${_formatAmount(lastMonthSoFar)}',
+                                    style: heroLine,
+                                    textAlign: TextAlign.end,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            TextButton(
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const MonthlyBudgetScreen(),
+                                  ),
+                                );
+                              },
+                              style: TextButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                padding: EdgeInsets.zero,
+                                minimumSize: const Size(0, 36),
                               ),
+                              child: const Text('SET A MONTHLY BUDGET'),
                             ),
                           ],
                         ],
                       ),
                     ),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 16),
-            // Status text
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                color: ringColor.withOpacity(isDark ? 0.15 : 0.1),
-                borderRadius: BorderRadius.circular(100),
-              ),
-              child: Text(
-                statusText,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: ringColor,
+
+                    const SizedBox(height: 18),
+
+                    // ─── 3. QUICK ACTIONS ROW ───
+                    Row(
+                      children: [
+                        _buildQuickAction(
+                          context,
+                          icon: Icons.add,
+                          label: 'Add',
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const AddTransactionScreen(),
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(width: 12),
+                        _buildQuickAction(
+                          context,
+                          icon: Icons.mic_none_rounded,
+                          label: 'Awaaz',
+                          onTap: () => AwaazScreen.open(context),
+                        ),
+                        const SizedBox(width: 12),
+                        _buildQuickAction(
+                          context,
+                          icon: Icons.description_outlined,
+                          label: 'Statement',
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const PdfUploadScreen(),
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(width: 12),
+                        _buildQuickAction(
+                          context,
+                          icon: Icons.money_rounded,
+                          label: 'Cash',
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const QuickExpenseScreen(),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 18),
+
+                    // ─── 4. THIS WEEK BAR CHART CARD ───
+                    _buildThisWeekCard(provider),
+
+                    const SizedBox(height: 18),
+
+                    // ─── 5. RECENT TRANSACTIONS CARD ───
+                    _buildRecentTransactionsCard(context, recentTxns),
+
+                    const SizedBox(height: 24),
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(height: 20),
-            // Income vs Expense row
-            Row(
-              children: [
-                Expanded(
-                  child: _buildIncomeExpensePill(
-                    label: 'Income',
-                    amount: _formatAmount(monthlyIncome),
-                    icon: Icons.arrow_downward_rounded,
-                    color: cs.primary,
-                    isDark: isDark,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildIncomeExpensePill(
-                    label: 'Spent',
-                    amount: _formatAmount(monthlyExpenses),
-                    icon: Icons.arrow_upward_rounded,
-                    color: cs.error,
-                    isDark: isDark,
-                  ),
-                ),
-              ],
-            ),
-          ],
+            );
+          },
         ),
       ),
     );
   }
 
-  Widget _buildIncomeExpensePill({
-    required String label,
-    required String amount,
-    required IconData icon,
-    required Color color,
-    required bool isDark,
+  // ─── Segmented Progress Bar ───
+  Widget _buildSegmentedProgressBar({
+    required double spent,
+    required double limit,
+    required Color spentColor,
+    required Color remainColor,
   }) {
-    final cs = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withOpacity(0.04)
-            : color.withOpacity(0.06),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
+    const totalSegments = 18;
+    final ratio = limit > 0
+        ? (spent / limit).clamp(0.0, 1.0)
+        : (spent > 0 ? 1.0 : 0.0);
+    final filledSegments = (ratio * totalSegments).round();
+
+    return Row(
+      children: List.generate(totalSegments, (index) {
+        final isFilled = index < filledSegments;
+        return Expanded(
+          child: Container(
+            height: 10,
+            margin: EdgeInsets.only(right: index < totalSegments - 1 ? 2.5 : 0),
+            color: isFilled ? spentColor : remainColor,
+          ),
+        );
+      }),
+    );
+  }
+
+  // ─── Quick Action Box ───
+  Widget _buildQuickAction(
+    BuildContext context, {
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    const cardBg = Color(0xFFFBFAF6);
+    const borderColor = Color(0xFFD9D3C5);
+    const heroGreen = Color(0xFF14532D);
+    const textDark = Color(0xFF1C1917);
+
+    return Expanded(
+      child: Column(
         children: [
-          Icon(icon, size: 16, color: color),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          GestureDetector(
+            onTap: () {
+              HapticFeedback.lightImpact();
+              onTap();
+            },
+            child: Container(
+              height: 56,
+              decoration: BoxDecoration(
+                color: cardBg,
+                border: Border.all(color: borderColor, width: 1.0),
+              ),
+              child: Center(child: Icon(icon, color: heroGreen, size: 24)),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: textDark,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ─── This Week Card ───
+  Widget _buildThisWeekCard(TransactionProvider provider) {
+    const cardBg = Color(0xFFFBFAF6);
+    const borderColor = Color(0xFFD9D3C5);
+    const textDark = Color(0xFF1C1917);
+    const textMuted = Color(0xFF66605B);
+    const heroGreen = Color(0xFF14532D);
+    const saffronOrange = Color(0xFFD97706);
+
+    final now = DateTime.now();
+    final weekStart = now.subtract(Duration(days: now.weekday - 1));
+    final weekDays = List.generate(7, (i) => weekStart.add(Duration(days: i)));
+    final dayTotals = List.generate(7, (i) {
+      final day = weekDays[i];
+      return provider.transactions
+          .where(
+            (t) =>
+                t.type == TransactionType.expense &&
+                t.date.year == day.year &&
+                t.date.month == day.month &&
+                t.date.day == day.day,
+          )
+          .fold<double>(0.0, (sum, t) => sum + t.amount);
+    });
+
+    final weekTotal = dayTotals.fold<double>(0.0, (sum, d) => sum + d);
+    final maxSpend = dayTotals.fold<double>(
+      100.0,
+      (max, d) => d > max ? d : max,
+    );
+    final dayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    final currentDayIndex = now.weekday - 1;
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: cardBg,
+        border: Border.all(color: borderColor, width: 1.0),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                label,
+              const Text(
+                'THIS WEEK',
                 style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w500,
-                  color: cs.onSurface.withOpacity(0.5),
+                  color: textMuted,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.8,
                 ),
               ),
               Text(
-                amount,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: cs.onSurface,
+                '₹${_formatAmount(weekTotal)}',
+                style: const TextStyle(
+                  color: textDark,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ],
           ),
-        ],
-      ),
-    );
-  }
+          const SizedBox(height: 20),
 
-  // ─── Quick Action Button ───
-  Widget _buildQuickAction({
-    required IconData icon,
-    required String label,
-    required Color color,
-    required bool isDark,
-    required VoidCallback onTap,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-
-    return Expanded(
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () {
-            HapticFeedback.lightImpact();
-            onTap();
-          },
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            decoration: BoxDecoration(
-              color: isDark ? color.withOpacity(0.1) : color.withOpacity(0.06),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isDark
-                    ? color.withOpacity(0.15)
-                    : color.withOpacity(0.1),
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: color.withOpacity(isDark ? 0.2 : 0.12),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(icon, color: color, size: 22),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: cs.onSurface.withOpacity(0.8),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ─── Transaction Tile ───
-  Widget _buildTransactionTile(Transaction t) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-
-    final isIncome = t.type == TransactionType.income;
-    final color = _getTransactionColor(t.type, cs);
-    final prefix = isIncome ? '+' : '-';
-    final catIcon = CategoryIcons.getIcon(t.category);
-    final timeStr = DateFormat('h:mm a').format(t.date);
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Column(
-        children: [
-          ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 4,
-              vertical: 2,
-            ),
-            leading: Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: color.withOpacity(isDark ? 0.15 : 0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(catIcon, size: 22, color: color),
-            ),
-            title: Text(
-              t.merchantName.isNotEmpty
-                  ? t.merchantName
-                  : (t.bankName ?? 'Unknown'),
-              style: theme.textTheme.bodyLarge?.copyWith(
-                fontWeight: FontWeight.w600,
-                fontSize: 14,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: Text(
-              t.category,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: cs.onSurfaceVariant,
-              ),
-            ),
-            trailing: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+          // 7 Day Bars
+          SizedBox(
+            height: 100,
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  '$prefix${_formatAmount(t.amount)}',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: color,
+              children: List.generate(7, (i) {
+                final isToday = i == currentDayIndex;
+                final barHeight = (dayTotals[i] / maxSpend * 50).clamp(
+                  6.0,
+                  50.0,
+                );
+                final barColor = isToday ? saffronOrange : heroGreen;
+
+                return Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        height: barHeight,
+                        margin: const EdgeInsets.symmetric(horizontal: 4),
+                        color: barColor,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        dayLabels[i],
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: isToday
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                          color: isToday ? textDark : textMuted,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  timeStr,
-                  style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-                ),
-              ],
+                );
+              }),
             ),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => TransactionDetailScreen(transaction: t),
-              ),
-            ),
-          ),
-          Divider(
-            height: 1,
-            indent: 52,
-            color: isDark
-                ? Colors.white.withOpacity(0.05)
-                : const Color(0xFFF0F0F0),
           ),
         ],
       ),
     );
   }
 
-  // ─── Monthly Summary Card (advanced — hidden in Simple Mode) ───
-  Widget _buildMonthlySummaryCard({
-    required MonthlyBreakdown breakdown,
-    required ColorScheme cs,
-    required TextTheme tt,
-    required bool isDark,
-  }) {
-    final savings = breakdown.income - breakdown.expenses;
-    final savingsRate = breakdown.income > 0
-        ? (savings / breakdown.income * 100)
-        : 0.0;
+  // ─── Recent Transactions Card ───
+  Widget _buildRecentTransactionsCard(
+    BuildContext context,
+    List<Transaction> txns,
+  ) {
+    const cardBg = Color(0xFFFBFAF6);
+    const borderColor = Color(0xFFD9D3C5);
+    const textDark = Color(0xFF1C1917);
+    const textMuted = Color(0xFF66605B);
+    const sageTint = Color(0xFFDEE7DF);
+    const heroGreen = Color(0xFF14532D);
 
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: cs.outlineVariant, width: 0.5),
+    return Container(
+      decoration: BoxDecoration(
+        color: cardBg,
+        border: Border.all(color: borderColor, width: 1.0),
       ),
-      color: cs.surface,
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header with View All
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Icon(Icons.calendar_month_rounded, size: 18, color: cs.primary),
-                const SizedBox(width: 8),
-                Text(
-                  'This Month',
-                  style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                const Spacer(),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: savings >= 0
-                        ? cs.primary.withOpacity(0.1)
-                        : cs.error.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(100),
-                  ),
+                const Flexible(
                   child: Text(
-                    savings >= 0
-                        ? 'Saved ${_formatAmount(savings)}'
-                        : 'Over by ${_formatAmount(savings.abs())}',
+                    'RECENT TRANSACTIONS',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: savings >= 0 ? cs.primary : cs.error,
+                      color: textMuted,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                ),
+                GestureDetector(
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const TransactionsScreen(),
+                      ),
+                    );
+                  },
+                  child: const Text(
+                    'View all →',
+                    style: TextStyle(
+                      color: heroGreen,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
               ],
             ),
-            if (breakdown.income > 0) ...[
-              const SizedBox(height: 12),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: savingsRate.clamp(0, 100) / 100,
-                  minHeight: 6,
-                  backgroundColor: isDark
-                      ? Colors.white.withOpacity(0.06)
-                      : cs.surfaceContainerHighest,
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    savingsRate >= 20
-                        ? cs.primary
-                        : savingsRate >= 10
-                        ? AppTheme.budgetWarning
-                        : cs.error,
-                  ),
+          ),
+          const Divider(height: 1, color: borderColor),
+
+          if (txns.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: Center(
+                child: Column(
+                  children: [
+                    const Icon(
+                      Icons.receipt_long_outlined,
+                      size: 36,
+                      color: textMuted,
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'No transactions yet',
+                      style: TextStyle(
+                        color: textDark,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Tap + to add an expense or sync SMS',
+                      style: TextStyle(color: textMuted, fontSize: 12),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                '${savingsRate.toStringAsFixed(0)}% savings rate',
-                style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-              ),
-            ],
-          ],
-        ),
+            )
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: txns.length,
+              separatorBuilder: (_, _) =>
+                  const Divider(height: 1, color: borderColor),
+              itemBuilder: (context, index) {
+                final t = txns[index];
+                final isIncome = t.type == TransactionType.income;
+                final catIcon = CategoryIcons.getIcon(t.category);
+                final amountPrefix = isIncome ? '+ ' : '- ';
+                final amountColor = isIncome ? heroGreen : textDark;
+                final dateLabel = DateFormat('MMM d').format(t.date);
+
+                return InkWell(
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => TransactionDetailScreen(transaction: t),
+                      ),
+                    );
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    child: Row(
+                      children: [
+                        // Square Sage Tint Icon Container
+                        Container(
+                          width: 42,
+                          height: 42,
+                          color: sageTint,
+                          child: Center(
+                            child: Icon(
+                              isIncome ? Icons.arrow_downward_rounded : catIcon,
+                              color: heroGreen,
+                              size: 20,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+
+                        // Title & Subtitle
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                t.merchantName.isNotEmpty
+                                    ? t.merchantName
+                                    : t.category,
+                                style: const TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: textDark,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '$dateLabel · ${t.bankName ?? 'UPI'}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: textMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        // Amount
+                        Text(
+                          '$amountPrefix₹${_formatAmount(t.amount)}',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                            color: amountColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+        ],
       ),
     );
-  }
-
-  Color _getTransactionColor(TransactionType type, ColorScheme cs) {
-    switch (type) {
-      case TransactionType.income:
-        return cs.income;
-      case TransactionType.expense:
-        return cs.expense;
-      case TransactionType.credit:
-        return cs.credit;
-      case TransactionType.transfer:
-        return cs.transfer;
-      case TransactionType.investment:
-        return cs.investment;
-      default:
-        return cs.outline;
-    }
-  }
-}
-
-/// Custom painter for the hero budget ring (280px, stroke 16)
-class _HeroBudgetRingPainter extends CustomPainter {
-  final double progress;
-  final Color color;
-  final Color trackColor;
-  final double strokeWidth;
-  final bool isOverBudget;
-
-  _HeroBudgetRingPainter({
-    required this.progress,
-    required this.color,
-    required this.trackColor,
-    required this.strokeWidth,
-    required this.isOverBudget,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = (size.width - strokeWidth) / 2;
-
-    // Background track
-    final trackPaint = Paint()
-      ..color = trackColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
-    canvas.drawCircle(center, radius, trackPaint);
-
-    // Progress arc
-    final progressPaint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
-
-    final sweepAngle = 2 * math.pi * progress;
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      -math.pi / 2,
-      sweepAngle,
-      false,
-      progressPaint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _HeroBudgetRingPainter oldDelegate) {
-    return oldDelegate.progress != progress ||
-        oldDelegate.color != color ||
-        oldDelegate.trackColor != trackColor;
   }
 }

@@ -3,7 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../models/transaction_model.dart';
 import '../services/user_preferences_service.dart';
-import '../theme/app_theme.dart';
+import '../utils/category_icons.dart';
+import 'edit_transaction_screen.dart';
 
 class TransactionDetailScreen extends StatelessWidget {
   final Transaction transaction;
@@ -12,116 +13,115 @@ class TransactionDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
+    const canvasBg = Color(0xFFF5F2EB);
+    const cardBg = Color(0xFFFBFAF6);
+    const textDark = Color(0xFF1C1917);
+    const textMuted = Color(0xFF66605B);
+    const heroGreen = Color(0xFF14532D);
+    const borderColor = Color(0xFFD9D3C5);
+    const sageTint = Color(0xFFDEE7DF);
 
     final isIncome =
         transaction.type == TransactionType.income ||
         transaction.type == TransactionType.credit;
-    final color = _getTypeColor(transaction.type, cs);
+    final catIcon = CategoryIcons.getIcon(transaction.category);
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
+      backgroundColor: canvasBg,
       appBar: AppBar(
-        title: Text(
+        title: const Text(
           'Transaction Details',
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w600,
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            color: textDark,
           ),
         ),
-        backgroundColor: Colors.transparent,
+        backgroundColor: canvasBg,
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(
-          icon: Icon(Icons.arrow_back_rounded, color: cs.onSurface),
+          icon: const Icon(Icons.arrow_back_rounded, color: textDark),
           onPressed: () => Navigator.of(context).pop(),
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Edit transaction',
+            icon: const Icon(Icons.edit_outlined, color: heroGreen),
+            onPressed: () async {
+              final updated = await Navigator.of(context).push<Transaction>(
+                MaterialPageRoute(
+                  builder: (_) => EditTransactionScreen(
+                    transaction: transaction,
+                  ),
+                ),
+              );
+              if (updated != null && context.mounted) {
+                Navigator.of(context).pop(updated);
+              }
+            },
+          ),
+        ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // ── Hero Amount Card ──
             Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
+              padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    color.withOpacity(isDark ? 0.15 : 0.08),
-                    color.withOpacity(isDark ? 0.05 : 0.02),
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: color.withOpacity(isDark ? 0.2 : 0.12),
-                ),
+                color: cardBg,
+                border: Border.all(color: borderColor, width: 1.0),
               ),
               child: Column(
                 children: [
-                  // Icon
                   Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: color.withOpacity(isDark ? 0.2 : 0.12),
-                      shape: BoxShape.circle,
-                    ),
+                    width: 52,
+                    height: 52,
+                    color: sageTint,
                     child: Icon(
-                      isIncome
-                          ? Icons.south_west_rounded
-                          : Icons.north_east_rounded,
-                      color: color,
-                      size: 28,
+                      isIncome ? Icons.arrow_downward_rounded : catIcon,
+                      color: heroGreen,
+                      size: 26,
                     ),
                   ),
                   const SizedBox(height: 16),
-                  // Merchant name
                   Text(
-                    transaction.merchantName,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: cs.onSurface,
+                    transaction.merchantName.isNotEmpty
+                        ? transaction.merchantName
+                        : transaction.category,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: textDark,
                     ),
                     textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 8),
-                  // Amount
                   Text(
                     '${isIncome ? '+' : '-'} ${CurrencyHelper.symbol}${NumberFormat('#,##,###.##').format(transaction.amount)}',
                     style: TextStyle(
                       fontSize: 34,
                       fontWeight: FontWeight.w800,
-                      color: color,
+                      color: isIncome ? heroGreen : textDark,
                       letterSpacing: -0.5,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  // Date
+                  const SizedBox(height: 12),
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
-                      color: cs.surfaceContainerHighest.withOpacity(
-                        isDark ? 0.3 : 0.5,
-                      ),
-                      borderRadius: BorderRadius.circular(20),
+                      color: canvasBg,
+                      border: Border.all(color: borderColor, width: 1.0),
                     ),
                     child: Text(
-                      DateFormat(
-                        'EEEE, MMMM d, yyyy \u2022 h:mm a',
-                      ).format(transaction.date),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: cs.onSurfaceVariant,
-                        fontWeight: FontWeight.w500,
+                      DateFormat('EEEE, MMMM d, yyyy · h:mm a').format(transaction.date),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: textMuted,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -132,70 +132,60 @@ class TransactionDetailScreen extends StatelessWidget {
             const SizedBox(height: 20),
 
             // ── Details Section ──
-            Text(
-              'Details',
-              style: theme.textTheme.titleMedium?.copyWith(
+            const Text(
+              'DETAILS',
+              style: TextStyle(
+                fontSize: 11.5,
                 fontWeight: FontWeight.w700,
-                color: cs.onSurface,
+                letterSpacing: 0.8,
+                color: textMuted,
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
+
             Container(
               decoration: BoxDecoration(
-                color: isDark ? cs.surfaceContainer : cs.surface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: cs.outlineVariant.withOpacity(isDark ? 0.15 : 0.3),
-                ),
+                color: cardBg,
+                border: Border.all(color: borderColor, width: 1.0),
               ),
               child: Column(
                 children: [
                   _buildDetailRow(
-                    context,
-                    icon: Icons.category_rounded,
                     label: 'Category',
                     value: transaction.category,
-                    iconColor: cs.primary,
+                    icon: Icons.category_rounded,
                   ),
-                  _divider(cs, isDark),
+                  const Divider(height: 1, color: borderColor),
                   _buildDetailRow(
-                    context,
-                    icon: Icons.swap_vert_rounded,
                     label: 'Type',
                     value: _getTypeLabel(transaction.type),
-                    iconColor: color,
-                    valueBadge: true,
-                    badgeColor: color,
+                    icon: Icons.swap_vert_rounded,
+                    isType: true,
+                    isIncome: isIncome,
                   ),
                   if (transaction.bankName != null) ...[
-                    _divider(cs, isDark),
+                    const Divider(height: 1, color: borderColor),
                     _buildDetailRow(
-                      context,
-                      icon: Icons.account_balance_rounded,
-                      label: 'Bank',
+                      label: 'Account / Bank',
                       value: transaction.bankName!,
-                      iconColor: cs.secondary,
+                      icon: Icons.account_balance_rounded,
                     ),
                   ],
                   if (transaction.accountNumber != null) ...[
-                    _divider(cs, isDark),
+                    const Divider(height: 1, color: borderColor),
                     _buildDetailRow(
-                      context,
-                      icon: Icons.credit_card_rounded,
-                      label: 'Account',
+                      label: 'Account No.',
                       value: transaction.accountNumber!,
-                      iconColor: cs.tertiary,
+                      icon: Icons.credit_card_rounded,
                     ),
                   ],
                   if (transaction.description != null &&
                       transaction.description!.isNotEmpty) ...[
-                    _divider(cs, isDark),
+                    const Divider(height: 1, color: borderColor),
                     _buildDetailRow(
-                      context,
-                      icon: Icons.notes_rounded,
                       label: 'Note',
                       value: transaction.description!,
-                      iconColor: cs.outline,
+                      icon: Icons.notes_rounded,
                     ),
                   ],
                 ],
@@ -203,45 +193,32 @@ class TransactionDetailScreen extends StatelessWidget {
             ),
 
             // ── Original SMS Section ──
-            if (transaction.smsBody != null &&
-                transaction.smsBody!.isNotEmpty) ...[
+            if (transaction.smsBody != null && transaction.smsBody!.isNotEmpty) ...[
               const SizedBox(height: 20),
               Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Original SMS',
-                    style: theme.textTheme.titleMedium?.copyWith(
+                  const Text(
+                    'ORIGINAL SMS',
+                    style: TextStyle(
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w700,
-                      color: cs.onSurface,
+                      letterSpacing: 0.8,
+                      color: textMuted,
                     ),
                   ),
-                  const Spacer(),
-                  // Copy button
                   IconButton(
-                    icon: Icon(
-                      Icons.copy_rounded,
-                      size: 18,
-                      color: cs.onSurfaceVariant,
-                    ),
+                    icon: const Icon(Icons.copy_rounded, size: 18, color: textDark),
                     onPressed: () {
-                      Clipboard.setData(
-                        ClipboardData(text: transaction.smsBody!),
-                      );
+                      Clipboard.setData(ClipboardData(text: transaction.smsBody!));
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: const Text('SMS copied to clipboard'),
-                          duration: const Duration(seconds: 1),
-                          behavior: SnackBarBehavior.floating,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
+                        const SnackBar(
+                          content: Text('SMS copied to clipboard'),
+                          duration: Duration(seconds: 1),
                         ),
                       );
                     },
                     tooltip: 'Copy SMS',
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size(36, 36),
-                    ),
                   ),
                 ],
               ),
@@ -250,22 +227,16 @@ class TransactionDetailScreen extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: isDark
-                      ? cs.surfaceContainerHighest.withOpacity(0.3)
-                      : cs.surfaceContainerLowest,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: cs.outlineVariant.withOpacity(isDark ? 0.12 : 0.2),
-                  ),
+                  color: cardBg,
+                  border: Border.all(color: borderColor, width: 1.0),
                 ),
                 child: SelectableText(
                   transaction.smsBody!,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontFamily: 'monospace',
-                    fontSize: 13,
-                    height: 1.6,
-                    color: cs.onSurfaceVariant,
-                    letterSpacing: 0.2,
+                    fontSize: 12.5,
+                    height: 1.5,
+                    color: textDark,
                   ),
                 ),
               ),
@@ -276,79 +247,40 @@ class TransactionDetailScreen extends StatelessWidget {
     );
   }
 
-  Widget _divider(ColorScheme cs, bool isDark) {
-    return Divider(
-      height: 1,
-      indent: 52,
-      color: cs.outlineVariant.withOpacity(isDark ? 0.1 : 0.2),
-    );
-  }
-
-  Widget _buildDetailRow(
-    BuildContext context, {
-    required IconData icon,
+  Widget _buildDetailRow({
     required String label,
     required String value,
-    required Color iconColor,
-    bool valueBadge = false,
-    Color? badgeColor,
+    required IconData icon,
+    bool isType = false,
+    bool isIncome = false,
   }) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
+    const textDark = Color(0xFF1C1917);
+    const textMuted = Color(0xFF66605B);
+    const heroGreen = Color(0xFF14532D);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(
         children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: iconColor.withOpacity(isDark ? 0.15 : 0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, size: 18, color: iconColor),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(
-              label,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: cs.onSurfaceVariant,
-              ),
+          Icon(icon, size: 18, color: heroGreen),
+          const SizedBox(width: 12),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 14,
+              color: textMuted,
+              fontWeight: FontWeight.w500,
             ),
           ),
-          if (valueBadge)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: (badgeColor ?? cs.primary).withOpacity(
-                  isDark ? 0.15 : 0.1,
-                ),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                value,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: badgeColor ?? cs.primary,
-                ),
-              ),
-            )
-          else
-            Flexible(
-              child: Text(
-                value,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: cs.onSurface,
-                ),
-                textAlign: TextAlign.end,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
+          const Spacer(),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: isType ? (isIncome ? heroGreen : textDark) : textDark,
             ),
+          ),
         ],
       ),
     );
@@ -368,23 +300,6 @@ class TransactionDetailScreen extends StatelessWidget {
         return 'Investment';
       default:
         return 'Unknown';
-    }
-  }
-
-  Color _getTypeColor(TransactionType type, ColorScheme cs) {
-    switch (type) {
-      case TransactionType.income:
-        return cs.income;
-      case TransactionType.expense:
-        return cs.expense;
-      case TransactionType.credit:
-        return cs.credit;
-      case TransactionType.transfer:
-        return cs.transfer;
-      case TransactionType.investment:
-        return cs.investment;
-      default:
-        return cs.outline;
     }
   }
 }
