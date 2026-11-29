@@ -15,15 +15,12 @@ subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 
-    // Work around legacy plugins (like telephony 0.2.0) that do not declare
-    // android.namespace and fail with AGP 8+.
-    if (name == "telephony") {
-        afterEvaluate {
-            extensions.findByName("android")?.let { androidExt ->
-                val setNamespace = androidExt.javaClass.methods.firstOrNull {
-                    it.name == "setNamespace" && it.parameterTypes.contentEquals(arrayOf(String::class.java))
-                }
-                setNamespace?.invoke(androidExt, "com.shounakmulay.telephony")
+    project.plugins.withId("com.android.library") {
+        val android = project.extensions.findByType(com.android.build.gradle.LibraryExtension::class.java)
+        if (android != null && android.namespace == null) {
+            android.namespace = when (project.name) {
+                "telephony" -> "com.shounakmulay.telephony"
+                else -> "com.dhanpath.plugin.${project.name.replace('-', '_')}"
             }
         }
     }

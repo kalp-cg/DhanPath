@@ -1,5 +1,5 @@
 name: dhanpath
-description: "DhanPath - Smart expense tracker with AI-powered insights. Track spending, manage finances, and stay on top of your money."
+description: "Offline-first expense and budget tracker for India with SMS and UPI transaction review."
 publish_to: 'none'
 
 # The following defines the version and build number for your application.
@@ -14,10 +14,10 @@ publish_to: 'none'
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.8+8
+version: 1.0.10+10
 
 environment:
-  sdk: ^3.10.1
+  sdk: ^3.8.0
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -29,9 +29,6 @@ dependencies:
   flutter:
     sdk: flutter
 
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.8
   telephony: ^0.2.0
   sqflite: ^2.4.1
   path: ^1.9.0
@@ -39,8 +36,6 @@ dependencies:
   intl: ^0.19.0
   permission_handler: ^11.3.1
   google_fonts: ^6.2.1
-  fl_chart: ^0.69.0
-  flutter_svg: ^2.0.10
   
   # Security & Authentication
   local_auth: ^2.2.0
@@ -52,15 +47,17 @@ dependencies:
   
   # Data handling
   crypto: ^3.0.3
+  cryptography: ^2.9.0
   csv: ^6.0.0
   pdf: ^3.11.3
   syncfusion_flutter_pdf: ^25.1.35
   share_plus: ^10.0.0
   file_picker: ^8.0.0
-  printing: ^5.11.1
   flutter_local_notifications: 18.0.1
   timezone: ^0.10.0
   url_launcher: ^6.2.5
+  speech_to_text: ^7.4.0
+  in_app_purchase: ^3.2.3
 
 dev_dependencies:
   flutter_test:
@@ -74,7 +71,8 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.3
   flutter_native_splash: ^2.4.4
-  sqflite_common_ffi: ^2.4.0+2
+  sqflite_common_ffi: ^2.3.4
+  sqlite3: ^2.9.4
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -89,26 +87,27 @@ flutter:
 
   assets:
     - assets/icon/
+    - assets/fonts/
 
 # ─── Launcher Icons ───
 flutter_launcher_icons:
   android: true
   ios: true
   image_path: "assets/icon/app_icon.png"
-  adaptive_icon_background: "#0D1117"
+  adaptive_icon_background: "#14532D"
   adaptive_icon_foreground: "assets/icon/app_icon_foreground.png"
   min_sdk_android: 21
 
 # ─── Native Splash Screen ───
 flutter_native_splash:
-  color: "#0D1117"
+  color: "#F5F2EB"
   image: "assets/icon/app_icon.png"
-  color_dark: "#0D1117"
+  color_dark: "#14532D"
   image_dark: "assets/icon/app_icon.png"
   android_12:
-    color: "#0D1117"
-    icon_background_color: "#0D1117"
+    color: "#F5F2EB"
+    icon_background_color: "#F5F2EB"
     image: "assets/icon/app_icon.png"
-    color_dark: "#0D1117"
-    icon_background_color_dark: "#0D1117"
+    color_dark: "#14532D"
+    icon_background_color_dark: "#14532D"
     image_dark: "assets/icon/app_icon.png"
