@@ -84,7 +84,7 @@ One screen, a language picker (हिन्दी · ગુજરાતી · En
 - **Hands-free turn-taking:** native text-to-speech reports when a sentence ends, so the mic opens only after Awaaz stops talking and never hears itself.
 - **Private by default:** recognition is on-device. If the phone lacks the offline Hindi or Gujarati pack, Awaaz asks before using online recognition.
 
-The conversation logic is a pure function, `AwaazEngine.respond(language, heard, pending, ledger) → turn`, so the whole dialogue is unit-tested without a phone. A browser version for demos lives in a separate repository, `dhanpath-awaaz`.
+The conversation logic is a pure function, `AwaazEngine.respond(language, heard, pending, ledger) → turn`, so the whole dialogue is unit-tested without a phone. A browser version for demos: **[live demo](https://kalp-cg.github.io/dhanpath-awaaz/)** · [code](https://github.com/kalp-cg/dhanpath-awaaz).
 
 ## Why the numbers can be trusted
 
