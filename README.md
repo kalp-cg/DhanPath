@@ -1,31 +1,27 @@
 # DhanPath
 
-<<<<<<< HEAD
-Offline-first daily budget and expense tracker built with Flutter for Indian SMS transaction workflows.
-=======
-Offline-first daily budget and expense tracker built with Flutter for Indian SMS transaction workflows.
->>>>>>> 89a1920a142c9e4acc416c7006c46156166e8823
+Offline-first expense tracker and daily budget manager for India. Optional SMS and payment-app notification capture helps reduce manual logging while financial records stay on the device.
 
 DhanPath answers one practical question every day:
 "How much can I spend today?"
 
 ## What DhanPath Is (Current Build)
 
-DhanPath is a personal finance app (not a cloud family platform yet) that:
-- reads bank and UPI SMS locally on device,
-- extracts transaction details using parser rules,
+DhanPath is a personal finance app that:
+- reads supported bank SMS and payment-app notifications on device after permission is granted,
+- extracts transaction details using local parser rules,
 - keeps all data in local SQLite,
-- calculates daily budget in real time,
-- shows spending insights and reports,
+- calculates daily budget from recorded transactions,
+- shows monthly spending reports,
 - provides app lock options (PIN/biometric where supported).
 
 ## Core Features Available Now
 
-### 1) SMS Auto-Detection (On Device)
-- Scans inbox and parses eligible financial SMS.
-- Supports Indian banking/UPI style transaction messages.
+### 1) Transaction Capture (On Device)
+- Reads supported financial SMS and payment-app notifications when the user enables access.
+- Parses recognized Indian banking and UPI transaction messages.
 - Full resync option is available to reprocess SMS with updated parsers.
-- Unrecognized SMS can be reviewed in-app.
+- Unrecognized messages can be reviewed in-app; users can also enter records manually.
 
 ### 2) Daily Budget Ring
 - Home screen shows daily spend status and budget left.
@@ -40,13 +36,14 @@ DhanPath is a personal finance app (not a cloud family platform yet) that:
 ### 4) Insights and Reports
 - Monthly breakdown views.
 - Category-level spending views.
-- Weekly digest, spending story, and calendar/heatmap screens.
+- PDF and CSV exports for recorded transactions.
 
 ### 5) Additional Tools
 - Savings goals.
 - Recurring bills.
-- Budget suggestion/planner.
-- Export and backup utilities (from app settings/tools).
+- Statement import.
+- Voice entry on devices that support on-device speech recognition.
+- Password-protected database backups.
 
 ### 6) Privacy and Security
 - Offline-first architecture.
@@ -57,11 +54,11 @@ DhanPath is a personal finance app (not a cloud family platform yet) that:
 
 Bottom navigation tabs:
 - Home
-- Transactions
-- Insights
-- More
+- Activity
+- Budgets
+- Reports
 
-More section includes reports, tools, settings, and help screens.
+Settings includes accounts, categories, rules, privacy, backup, and help screens.
 
 ## Tech Stack
 
@@ -130,7 +127,7 @@ Avoid claiming as shipped in current build:
 2. Trigger SMS sync and show found transactions.
 3. Open transaction history and filters.
 4. Show insights/report screen.
-5. End on privacy message: "All data stays on device."
+5. End on privacy message: "DhanPath does not send your financial records to its own server."
 
 ## License
 

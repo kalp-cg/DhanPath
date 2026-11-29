@@ -1,0 +1,1 @@
+Offline expense tracking for India with SMS, UPI review and category budgets.

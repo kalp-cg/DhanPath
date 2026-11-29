@@ -1,0 +1,22 @@
+Track everyday spending and stay on top of your budget with DhanPath, an offline-first expense tracker for India.
+
+RECORD AND REVIEW SPENDING
+• Review supported bank SMS and payment-app notifications after you grant optional access.
+• Add cash and other expenses manually.
+• Correct a transaction’s amount, merchant, category, type, date, and note.
+• Set category budgets and review spending from recorded transactions.
+• Keep recurring bills and savings goals in one place.
+• Import supported statements and export transaction reports as CSV or PDF.
+• Create a password-protected backup that can be restored on this device or another device with DhanPath.
+
+YOUR FINANCIAL RECORDS STAY LOCAL
+• Transactions are stored in the app on your device.
+• No DhanPath account or cloud sync is required.
+• SMS and notification access are optional. You can record expenses manually.
+• DhanPath does not send financial records to its own server.
+• New database backups are encrypted with a password you choose. DhanPath cannot recover a forgotten password.
+• CSV and PDF exports are readable files. You choose where to save or share them.
+
+Transaction detection can miss or misread a message. Review captured records and correct them before relying on totals. Core tracking and budgeting work offline. Store purchases and services you choose from the system share sheet may require an internet connection.
+
+DhanPath is a personal record-keeping tool. It does not provide tax, investment, or financial advice.
