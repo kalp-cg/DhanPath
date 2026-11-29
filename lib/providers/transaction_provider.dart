@@ -6,6 +6,7 @@ import '../domain/usecases/add_transaction_usecase.dart';
 import '../domain/usecases/delete_transaction_usecase.dart';
 import '../domain/usecases/search_transactions_usecase.dart';
 import '../services/database_helper.dart';
+import '../services/budget_service.dart';
 import '../core/parsers/bank_parser_factory.dart';
 import '../core/utils/result.dart';
 import '../services/sms_service.dart';
@@ -21,6 +22,41 @@ class MonthlyBreakdown {
     required this.income,
     required this.expenses,
   });
+}
+
+double? calculateDailyBudgetLimit({
+  required double? monthlyBudget,
+  required double monthSpent,
+  required double todaySpent,
+  required int daysRemaining,
+}) {
+  if (monthlyBudget == null || monthlyBudget <= 0 || daysRemaining <= 0) {
+    return null;
+  }
+
+  final spentBeforeToday = (monthSpent - todaySpent)
+      .clamp(0.0, double.infinity)
+      .toDouble();
+  return ((monthlyBudget - spentBeforeToday) / daysRemaining)
+      .clamp(0.0, double.infinity)
+      .toDouble();
+}
+
+double? calculateDailyBudgetLeft({
+  required double? monthlyBudget,
+  required double monthSpent,
+  required double todaySpent,
+  required int daysRemaining,
+}) {
+  final dailyLimit = calculateDailyBudgetLimit(
+    monthlyBudget: monthlyBudget,
+    monthSpent: monthSpent,
+    todaySpent: todaySpent,
+    daysRemaining: daysRemaining,
+  );
+  if (dailyLimit == null) return null;
+
+  return (dailyLimit - todaySpent).clamp(0.0, double.infinity).toDouble();
 }
 
 /// ViewModel for managing transaction state
@@ -39,12 +75,17 @@ class TransactionProvider extends ChangeNotifier {
   String _searchQuery = '';
   bool _isSearchActive = false;
   String? _errorMessage;
+  double? _monthlyBudget;
 
   // Cached breakdowns — invalidated on data change
   MonthlyBreakdown? _cachedCurrentMonthBreakdown;
   MonthlyBreakdown? _cachedLastMonthBreakdown;
-  int _lastTransactionHash = 0;
-  int _lastMonthTransactionHash = 0;
+  // Cache keys: the effective list instance the breakdown was computed from,
+  // plus the calendar day (month boundaries move at midnight).
+  List<Transaction>? _currentMonthSource;
+  List<Transaction>? _lastMonthSource;
+  int _currentMonthDayKey = -1;
+  int _lastMonthDayKey = -1;
 
   TransactionProvider({
     GetAllTransactionsUseCase? getAllTransactionsUseCase,
@@ -107,16 +148,47 @@ class TransactionProvider extends ChangeNotifier {
 
   double get balance => totalIncome + totalCredit - totalExpense;
 
-  /// Daily budget remaining: (monthly budget - month spending so far) / days left in month
-  double get dailyBudgetLeft {
+  double? get monthlyBudget => _monthlyBudget;
+
+  void setMonthlyBudget(double? amount) {
+    _monthlyBudget = amount != null && amount > 0 ? amount : null;
+    notifyListeners();
+  }
+
+  Future<void> refreshMonthlyBudget() async {
+    final now = DateTime.now();
+    final month = '${now.year}-${now.month.toString().padLeft(2, '0')}';
+    try {
+      final summary = await BudgetService().getTotalBudgetVsSpending(month);
+      setMonthlyBudget(summary['budget']);
+    } catch (e) {
+      debugPrint('Error loading monthly budget: $e');
+      setMonthlyBudget(null);
+    }
+  }
+
+  int get _daysRemainingInMonth {
     final now = DateTime.now();
     final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
-    final daysLeft = daysInMonth - now.day + 1; // including today
-    final monthBudget = currentMonthBreakdown.income; // income = budget proxy
-    final monthSpent = currentMonthBreakdown.expenses;
-    final remaining = monthBudget - monthSpent;
-    if (remaining <= 0 || daysLeft <= 0) return 0;
-    return remaining / daysLeft;
+    return daysInMonth - now.day + 1; // including today
+  }
+
+  /// Today's allowance before subtracting amounts already spent today.
+  double? get dailyBudgetLimit => calculateDailyBudgetLimit(
+    monthlyBudget: _monthlyBudget,
+    monthSpent: currentMonthBreakdown.expenses,
+    todaySpent: todaySpent,
+    daysRemaining: _daysRemainingInMonth,
+  );
+
+  /// Remaining amount today using configured category limits and actual spend.
+  double? get dailyBudgetLeft {
+    return calculateDailyBudgetLeft(
+      monthlyBudget: _monthlyBudget,
+      monthSpent: currentMonthBreakdown.expenses,
+      todaySpent: todaySpent,
+      daysRemaining: _daysRemainingInMonth,
+    );
   }
 
   /// Today's total expenses
@@ -162,7 +234,7 @@ class TransactionProvider extends ChangeNotifier {
   List<Transaction> get thisMonthTransactions {
     final now = DateTime.now();
     final monthStart = DateTime(now.year, now.month, 1);
-    final monthEnd = DateTime(now.year, now.month + 1, 0, 23, 59, 59);
+    final monthEnd = DateTime(now.year, now.month + 1, 1);
 
     return _getEffectiveTransactions().where((t) {
       return !t.date.isBefore(monthStart) && t.date.isBefore(monthEnd);
@@ -170,45 +242,39 @@ class TransactionProvider extends ChangeNotifier {
   }
 
   // Cached effective transactions — invalidated when data changes
+  // Every mutation assigns a new list, so list identity is a correct O(1)
+  // cache key (a length-based key went stale on edits and soft deletes).
   List<Transaction>? _cachedEffective;
-  int _effectiveCacheKey = -1;
+  List<Transaction>? _effectiveSource;
 
   // Get effective transactions (excluding deleted ones)
   List<Transaction> _getEffectiveTransactions() {
     final source = _isSearchActive ? _filteredTransactions : _transactions;
-    final key =
-        source.length.hashCode ^
-        _isSearchActive.hashCode ^
-        _lastTransactionHash;
-    if (_cachedEffective != null && key == _effectiveCacheKey) {
-      return _cachedEffective!;
+    if (_cachedEffective == null || !identical(source, _effectiveSource)) {
+      _effectiveSource = source;
+      _cachedEffective = source.where((t) => !t.isDeleted).toList();
     }
-    _effectiveCacheKey = key;
-    _cachedEffective = source.where((t) => !t.isDeleted).toList();
     return _cachedEffective!;
   }
 
+  static int _dayKey(DateTime d) => d.year * 10000 + d.month * 100 + d.day;
+
   /// Calculate current month breakdown (cached, invalidated on data change)
   MonthlyBreakdown get currentMonthBreakdown {
-    // Build a non-commutative hash that includes amount, type, date, and id
-    final hash = _transactions.fold(
-      17,
-      (h, t) =>
-          h * 31 + t.amount.hashCode ^
-          t.type.hashCode ^
-          t.date.hashCode ^
-          (t.id ?? 0),
-    );
-    if (_cachedCurrentMonthBreakdown != null && hash == _lastTransactionHash) {
+    final effective = _getEffectiveTransactions();
+    final now = DateTime.now();
+    if (_cachedCurrentMonthBreakdown != null &&
+        identical(effective, _currentMonthSource) &&
+        _dayKey(now) == _currentMonthDayKey) {
       return _cachedCurrentMonthBreakdown!;
     }
-    _lastTransactionHash = hash;
+    _currentMonthSource = effective;
+    _currentMonthDayKey = _dayKey(now);
 
-    final now = DateTime.now();
     final startDate = DateTime(now.year, now.month, 1);
-    final endDate = DateTime(now.year, now.month + 1, 0, 23, 59, 59);
+    final endDate = DateTime(now.year, now.month + 1, 1);
 
-    final monthTransactions = _getEffectiveTransactions().where((t) {
+    final monthTransactions = effective.where((t) {
       return !t.date.isBefore(startDate) && t.date.isBefore(endDate);
     });
 
@@ -230,21 +296,16 @@ class TransactionProvider extends ChangeNotifier {
 
   /// Calculate last month breakdown (cached, invalidated on data change)
   MonthlyBreakdown get lastMonthBreakdown {
-    final hash = _transactions.fold(
-      17,
-      (h, t) =>
-          h * 31 + t.amount.hashCode ^
-          t.type.hashCode ^
-          t.date.hashCode ^
-          (t.id ?? 0),
-    );
+    final effective = _getEffectiveTransactions();
+    final now = DateTime.now();
     if (_cachedLastMonthBreakdown != null &&
-        hash == _lastMonthTransactionHash) {
+        identical(effective, _lastMonthSource) &&
+        _dayKey(now) == _lastMonthDayKey) {
       return _cachedLastMonthBreakdown!;
     }
-    _lastMonthTransactionHash = hash;
+    _lastMonthSource = effective;
+    _lastMonthDayKey = _dayKey(now);
 
-    final now = DateTime.now();
     final lastMonth = DateTime(now.year, now.month - 1, 1);
     final dayOfMonth = now.day;
     final lastMonthMaxDay = dayOfMonth < lastMonth.day
@@ -255,13 +316,10 @@ class TransactionProvider extends ChangeNotifier {
     final endDate = DateTime(
       lastMonth.year,
       lastMonth.month,
-      lastMonthMaxDay,
-      23,
-      59,
-      59,
+      lastMonthMaxDay + 1,
     );
 
-    final monthTransactions = _getEffectiveTransactions().where((t) {
+    final monthTransactions = effective.where((t) {
       return !t.date.isBefore(startDate) && t.date.isBefore(endDate);
     });
 
@@ -365,14 +423,28 @@ class TransactionProvider extends ChangeNotifier {
   }
 
   /// Update an existing transaction
-  Future<void> updateTransaction(Transaction transaction) async {
+  Future<bool> updateTransaction(Transaction transaction) async {
+    _errorMessage = null;
+    if (transaction.id == null) {
+      _errorMessage = 'This transaction cannot be updated without an ID.';
+      notifyListeners();
+      return false;
+    }
+
     try {
-      await DatabaseHelper.instance.update(transaction);
+      final updatedRows = await DatabaseHelper.instance.update(transaction);
+      if (updatedRows == 0) {
+        _errorMessage = 'This transaction no longer exists.';
+        notifyListeners();
+        return false;
+      }
       await loadTransactions();
+      return _errorMessage == null;
     } catch (e) {
       _errorMessage = 'Error updating transaction: $e';
       debugPrint(_errorMessage);
       notifyListeners();
+      return false;
     }
   }
 

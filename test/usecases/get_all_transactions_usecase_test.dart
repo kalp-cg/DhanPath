@@ -48,6 +48,16 @@ class MockTransactionRepository implements TransactionRepository {
     return const Success(null);
   }
 
+  @override
+  Future<Result<bool>> existsSimilarTransaction({
+    required double amount,
+    required TransactionType type,
+    required DateTime transactionDate,
+    Duration window = const Duration(minutes: 2),
+  }) async {
+    return const Success(false);
+  }
+
   // Implement other methods with minimal implementation
   @override
   Future<Result<List<Transaction>>> getTransactionsBetweenDates({

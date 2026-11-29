@@ -1,11 +1,13 @@
 import 'package:shared_preferences/shared_preferences.dart';
 import 'database_helper.dart';
 import 'notification_service.dart';
+import '../core/categories.dart';
 
 class BudgetService {
   final dbHelper = DatabaseHelper.instance;
 
-  Future<void> setBudget(String category, double amount, String month) async {
+  Future<void> setBudget(String rawCategory, double amount, String month) async {
+    final category = Categories.normalize(rawCategory);
     final db = await dbHelper.database;
     final now = DateTime.now().toIso8601String();
 

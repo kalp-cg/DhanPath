@@ -137,7 +137,7 @@ class _BillCard extends StatelessWidget {
       const Color(0xFFFFBE0B),
       const Color(0xFFD63031),
     ];
-    return colors[category.hashCode % colors.length].withOpacity(0.85);
+    return colors[category.hashCode % colors.length].withValues(alpha: 0.85);
   }
 
   @override
@@ -161,7 +161,7 @@ class _BillCard extends StatelessWidget {
         children: [
           BrandIcon(
             icon: CategoryIcons.getIcon(bill.category),
-            backgroundColor: categoryColor.withOpacity(0.15),
+            backgroundColor: categoryColor.withValues(alpha: 0.15),
             iconColor: categoryColor,
           ),
           const SizedBox(width: 16),
@@ -199,9 +199,9 @@ class _BillCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
                   color: isPaid
-                      ? AppTheme.budgetSuccess.withOpacity(0.1)
+                      ? AppTheme.budgetSuccess.withValues(alpha: 0.1)
                       : (isDueSoon
-                            ? theme.colorScheme.error.withOpacity(0.1)
+                            ? theme.colorScheme.error.withValues(alpha: 0.1)
                             : cs.surfaceContainerHighest),
                   borderRadius: BorderRadius.circular(4),
                 ),
@@ -230,12 +230,13 @@ class _BillCard extends StatelessWidget {
   int _calculateDaysUntil(int dayOfMonth) {
     final now = DateTime.now();
     int diff = dayOfMonth - now.day;
-    if (diff < 0)
+    if (diff < 0) {
       diff += DateTime(
         now.year,
         now.month + 1,
         0,
       ).day; // Wrap around to next month correctly based on days in month
+    }
     return diff;
   }
 
@@ -277,7 +278,7 @@ class _BillDetailSheet extends StatelessWidget {
       const Color(0xFFFFBE0B),
       const Color(0xFFD63031),
     ];
-    return colors[category.hashCode % colors.length].withOpacity(0.85);
+    return colors[category.hashCode % colors.length].withValues(alpha: 0.85);
   }
 
   @override
@@ -313,7 +314,7 @@ class _BillDetailSheet extends StatelessWidget {
             const SizedBox(height: 24),
             BrandIcon(
               icon: CategoryIcons.getIcon(bill.category),
-              backgroundColor: categoryColor.withOpacity(0.15),
+              backgroundColor: categoryColor.withValues(alpha: 0.15),
               iconColor: categoryColor,
               size: 64,
             ),

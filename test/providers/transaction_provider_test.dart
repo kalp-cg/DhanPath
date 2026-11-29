@@ -2,6 +2,59 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dhanpath/providers/transaction_provider.dart';
 
 void main() {
+  group('calculateDailyBudgetLeft', () {
+    test('returns null when there is no configured monthly budget', () {
+      expect(
+        calculateDailyBudgetLeft(
+          monthlyBudget: null,
+          monthSpent: 0,
+          todaySpent: 0,
+          daysRemaining: 10,
+        ),
+        isNull,
+      );
+    });
+
+    test('subtracts today spending from the remaining monthly pace', () {
+      expect(
+        calculateDailyBudgetLeft(
+          monthlyBudget: 30000,
+          monthSpent: 4000,
+          todaySpent: 1000,
+          daysRemaining: 10,
+        ),
+        1700,
+      );
+    });
+
+    test('returns the daily limit before subtracting today spending', () {
+      expect(
+        calculateDailyBudgetLimit(
+          monthlyBudget: 30000,
+          monthSpent: 4000,
+          todaySpent: 1000,
+          daysRemaining: 10,
+        ),
+        2700,
+      );
+    });
+
+    test(
+      'returns zero when today is already over the remaining daily pace',
+      () {
+        expect(
+          calculateDailyBudgetLeft(
+            monthlyBudget: 30000,
+            monthSpent: 9000,
+            todaySpent: 3000,
+            daysRemaining: 10,
+          ),
+          0,
+        );
+      },
+    );
+  });
+
   group('MonthlyBreakdown', () {
     test('creates with correct values', () {
       final breakdown = MonthlyBreakdown(

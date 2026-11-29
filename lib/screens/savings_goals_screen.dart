@@ -96,7 +96,7 @@ class _GoalCard extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
         side: isDark
-            ? BorderSide(color: Colors.white.withOpacity(0.06))
+            ? BorderSide(color: Colors.white.withValues(alpha: 0.06))
             : BorderSide.none,
       ),
       child: InkWell(
@@ -152,8 +152,8 @@ class _GoalCard extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: progress >= 100
-                          ? AppTheme.budgetSuccess.withOpacity(0.15)
-                          : cs.primary.withOpacity(0.12),
+                          ? AppTheme.budgetSuccess.withValues(alpha: 0.15)
+                          : cs.primary.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(100),
                     ),
                     child: Text(
@@ -176,7 +176,7 @@ class _GoalCard extends StatelessWidget {
                 child: LinearProgressIndicator(
                   value: progress / 100,
                   backgroundColor: isDark
-                      ? Colors.white.withOpacity(0.06)
+                      ? Colors.white.withValues(alpha: 0.06)
                       : cs.surfaceContainerHighest,
                   valueColor: AlwaysStoppedAnimation<Color>(
                     progress >= 100 ? AppTheme.budgetSuccess : cs.primary,
@@ -225,7 +225,7 @@ class _GoalCard extends StatelessWidget {
                       Text(
                         remaining > 0
                             ? 'Need ${CurrencyHelper.symbol}${NumberFormat('#,##,###').format(remaining)}'
-                            : 'Completed! 🎉',
+                            : 'Completed',
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
