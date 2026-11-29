@@ -12,7 +12,7 @@
   <a href="https://github.com/kalp-cg/DhanPath/actions/workflows/dart.yml"><img src="https://github.com/kalp-cg/DhanPath/actions/workflows/dart.yml/badge.svg" alt="Flutter CI"></a>
   <img src="https://img.shields.io/badge/Flutter-3.32-02569B?logo=flutter" alt="Flutter 3.32">
   <img src="https://img.shields.io/badge/platform-Android%207%2B-3DDC84?logo=android&logoColor=white" alt="Android 7+">
-  <img src="https://img.shields.io/badge/tests-282%20passing-14532D" alt="279 tests">
+  <img src="https://img.shields.io/badge/tests-282%20passing-14532D" alt="282 tests">
   <img src="https://img.shields.io/badge/data-stays%20on%20device-D97706" alt="Data stays on device">
   <img src="https://img.shields.io/badge/license-MIT-1C1917" alt="MIT">
 </p>
