@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon: opens DhanPath straight into voice entry. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="speak_expense"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_mic"
+        android:shortcutShortLabel="@string/shortcut_speak_short"
+        android:shortcutLongLabel="@string/shortcut_speak_long">
+        <intent
+            android:action="com.dhanpath.tracker.SPEAK_EXPENSE"
+            android:targetPackage="com.dhanpath.tracker"
+            android:targetClass="com.dhanpath.tracker.MainActivity" />
+    </shortcut>
+</shortcuts>
