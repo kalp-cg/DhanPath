@@ -61,3 +61,6 @@ graphify-out/
 .sixth/
 .claude/
 .agents/
+
+# Screen recordings and demo videos stay out of the repo.
+*.mp4
