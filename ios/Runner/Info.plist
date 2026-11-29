@@ -45,6 +45,10 @@
 		<true/>
 		<key>UIApplicationSupportsIndirectInputEvents</key>
 		<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>DhanPath uses the microphone when you choose voice transaction entry.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>DhanPath uses on-device speech recognition to turn your spoken expense into text.</string>
 		<key>UIStatusBarHidden</key>
 		<false/>
 	</dict>

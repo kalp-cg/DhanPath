@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
-/// Reusable DhanPath Card - base card wrapper like Kotlin's DhanPathCard
+/// Reusable DhanPath Card - sharp 0px architectural card with warm ivory fill
 class DhanPathCard extends StatelessWidget {
   final Widget child;
   final VoidCallback? onTap;
@@ -18,26 +18,16 @@ class DhanPathCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
     return Container(
       margin: margin ?? const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       decoration: BoxDecoration(
-        color: theme.cardTheme.color ?? theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-        border: Border.all(
-          color: isDark
-              ? Colors.white.withOpacity(0.08)
-              : const Color(0xFFE0E0E0),
-        ),
+        color: AppTheme.brandCard,
+        border: Border.all(color: AppTheme.brandBorder, width: 1.0),
       ),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(AppTheme.radiusLg),
           child: Padding(
             padding: padding ?? const EdgeInsets.all(AppTheme.spacingMd),
             child: child,
@@ -48,7 +38,7 @@ class DhanPathCard extends StatelessWidget {
   }
 }
 
-/// Summary Card with title, large amount, and subtitle - like Kotlin's SummaryCard
+/// Summary Card with title, large amount, and subtitle
 class SummaryCard extends StatelessWidget {
   final String title;
   final String amount;
@@ -71,8 +61,6 @@ class SummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return DhanPathCard(
       onTap: onTap,
       padding: const EdgeInsets.all(20),
@@ -81,20 +69,26 @@ class SummaryCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, color: iconColor ?? theme.colorScheme.primary, size: 28),
+            Icon(icon, color: iconColor ?? AppTheme.brandGreen, size: 28),
             const SizedBox(height: 8),
           ],
           Text(
             title,
-            style: theme.textTheme.labelMedium,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.8,
+              color: AppTheme.brandMuted,
+            ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 4),
           Text(
             amount,
-            style: theme.textTheme.headlineMedium?.copyWith(
-              color: amountColor ?? theme.colorScheme.onSurface,
-              fontWeight: FontWeight.w700,
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: amountColor ?? AppTheme.brandDark,
             ),
             textAlign: TextAlign.center,
           ),
@@ -102,7 +96,7 @@ class SummaryCard extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               subtitle!,
-              style: theme.textTheme.bodySmall,
+              style: const TextStyle(fontSize: 12, color: AppTheme.brandMuted),
               textAlign: TextAlign.center,
             ),
           ],
@@ -112,7 +106,7 @@ class SummaryCard extends StatelessWidget {
   }
 }
 
-/// List Item Card - row layout with leading icon, title/subtitle, trailing - like Kotlin's ListItemCard
+/// List Item Card - row layout with leading icon, title/subtitle, trailing
 class ListItemCard extends StatelessWidget {
   final Widget leading;
   final String title;
@@ -133,52 +127,56 @@ class ListItemCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-      child: Padding(
-        padding:
-            padding ?? const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            leading,
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 2),
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.brandCard,
+        border: Border.all(color: AppTheme.brandBorder, width: 1.0),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: padding ?? const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            children: [
+              leading,
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                     Text(
-                      subtitle!,
-                      style: theme.textTheme.bodySmall,
+                      title,
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.brandDark,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle!,
+                        style: const TextStyle(fontSize: 12, color: AppTheme.brandMuted),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-            if (trailing != null) trailing!,
-          ],
+              if (trailing != null) trailing!,
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// Section Header with title and optional action - like Kotlin's SectionHeader
+/// Section Header with title and optional action
 class SectionHeader extends StatelessWidget {
   final String title;
   final String? actionText;
@@ -195,8 +193,6 @@ class SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Padding(
       padding: padding ?? const EdgeInsets.fromLTRB(16, 16, 16, 8),
       child: Row(
@@ -204,8 +200,10 @@ class SectionHeader extends StatelessWidget {
         children: [
           Text(
             title,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w600,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.brandDark,
             ),
           ),
           if (actionText != null)
@@ -213,8 +211,10 @@ class SectionHeader extends StatelessWidget {
               onTap: onAction,
               child: Text(
                 actionText!,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: theme.colorScheme.primary,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.brandGreen,
                 ),
               ),
             ),
@@ -224,7 +224,7 @@ class SectionHeader extends StatelessWidget {
   }
 }
 
-/// Brand icon with colored background circle - like Kotlin's BrandIcon
+/// Brand icon with square sage background
 class BrandIcon extends StatelessWidget {
   final IconData icon;
   final Color? backgroundColor;
@@ -236,31 +236,20 @@ class BrandIcon extends StatelessWidget {
     required this.icon,
     this.backgroundColor,
     this.iconColor,
-    this.size = 40,
+    this.size = 42,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final bgColor =
-        backgroundColor ??
-        (isDark
-            ? theme.colorScheme.surfaceContainerHighest
-            : const Color(0xFFF3F3F3));
-
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(size * 0.3),
-      ),
+      color: backgroundColor ?? AppTheme.brandSage,
       child: Center(
         child: Icon(
           icon,
           size: size * 0.5,
-          color: iconColor ?? theme.colorScheme.primary,
+          color: iconColor ?? AppTheme.brandGreen,
         ),
       ),
     );
@@ -286,8 +275,6 @@ class EmptyStateWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -295,30 +282,34 @@ class EmptyStateWidget extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, size: 48, color: theme.colorScheme.outline),
+              padding: const EdgeInsets.all(22),
+              color: AppTheme.brandSage,
+              child: Icon(icon, size: 40, color: AppTheme.brandGreen),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
             Text(
               title,
-              style: theme.textTheme.titleMedium,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.brandDark,
+              ),
               textAlign: TextAlign.center,
             ),
             if (subtitle != null) ...[
               const SizedBox(height: 8),
               Text(
                 subtitle!,
-                style: theme.textTheme.bodyMedium,
+                style: const TextStyle(fontSize: 13, color: AppTheme.brandMuted),
                 textAlign: TextAlign.center,
               ),
             ],
             if (actionText != null && onAction != null) ...[
-              const SizedBox(height: 24),
-              FilledButton(onPressed: onAction, child: Text(actionText!)),
+              const SizedBox(height: 20),
+              ElevatedButton(
+                onPressed: onAction,
+                child: Text(actionText!),
+              ),
             ],
           ],
         ),
