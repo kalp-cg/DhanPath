@@ -12,7 +12,7 @@
   <a href="https://github.com/kalp-cg/DhanPath/actions/workflows/dart.yml"><img src="https://github.com/kalp-cg/DhanPath/actions/workflows/dart.yml/badge.svg" alt="Flutter CI"></a>
   <img src="https://img.shields.io/badge/Flutter-3.32-02569B?logo=flutter" alt="Flutter 3.32">
   <img src="https://img.shields.io/badge/platform-Android%207%2B-3DDC84?logo=android&logoColor=white" alt="Android 7+">
-  <img src="https://img.shields.io/badge/tests-279%20passing-14532D" alt="279 tests">
+  <img src="https://img.shields.io/badge/tests-282%20passing-14532D" alt="279 tests">
   <img src="https://img.shields.io/badge/data-stays%20on%20device-D97706" alt="Data stays on device">
   <img src="https://img.shields.io/badge/license-MIT-1C1917" alt="MIT">
 </p>
@@ -80,6 +80,7 @@ One screen, a language picker (हिन्दी · ગુજરાતી · En
 - **No false numbers:** "रमेश को 500 **दे दो**" is one entry of 500, not 500 and 2. "do it" and "so I paid" stay words.
 - **Truthful answers:** with no budget set, Awaaz says so and offers to set one; it never estimates. Unknown payees, such as a person's name, stay *Uncategorized* and are never guessed.
 - **Scam warnings** for common UPI fraud scripts: PIN to receive money, OTP requests, KYC links, lottery prizes, collect requests and screen-sharing apps. This is a helper, not a guarantee. It reacts only to what you say, and points to the national cyber-fraud helpline 1930.
+- **Fix and learn by voice:** "पिछला हटाओ" / "છેલ્લું કાઢી નાખો" / "undo" removes the last saved entry and says what it removed; "मदद" / "help" lists what you can say. Example sentences can be tapped before the first try.
 - **Hands-free turn-taking:** native text-to-speech reports when a sentence ends, so the mic opens only after Awaaz stops talking and never hears itself.
 - **Private by default:** recognition is on-device. If the phone lacks the offline Hindi or Gujarati pack, Awaaz asks before using online recognition.
 
@@ -151,7 +152,7 @@ flutter run --dart-define=DHANPATH_UNLOCK_PRO=true  # demo build: Pro features u
 1. Allow **SMS** when asked. Transactions from your inbox are imported.
 2. Tap the **notification access** banner on Home and enable DhanPath, for UPI app alerts.
 3. Set a **monthly budget** to see the daily allowance.
-4. Tap **Awaaz** on the home screen and pick a language.
+4. Tap **Awaaz** on the home screen (or long-press the app icon, then *Speak expense*) and pick a language.
 
 **Release build:** create `android/key.properties` with your upload keystore (never commit it; it is gitignored), then run `flutter build appbundle`.
 
@@ -159,7 +160,7 @@ flutter run --dart-define=DHANPATH_UNLOCK_PRO=true  # demo build: Pro features u
 
 ```bash
 flutter analyze   # no issues
-flutter test      # 279 tests
+flutter test      # 282 tests
 ```
 
 | Area | What is covered |
@@ -207,7 +208,7 @@ lib/
 android/app/src/main/kotlin/com/dhanpath/tracker/
   MainActivity.kt                         method channels, text-to-speech
   PushNotificationInterceptorService.kt   notification listener
-test/                     279 tests
+test/                     282 tests
 docs/                     designs, brand assets, roadmap
 ```
 

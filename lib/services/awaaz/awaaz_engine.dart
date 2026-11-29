@@ -60,6 +60,7 @@ class AwaazTurn {
     this.retry = false,
     this.warning = false,
     this.suggestBudget = false,
+    this.undo = false,
   });
 
   /// Spoken and shown on screen.
@@ -77,6 +78,9 @@ class AwaazTurn {
   final bool warning;
   final bool suggestBudget;
 
+  /// Remove the entries saved by the most recent yes.
+  final bool undo;
+
   bool get awaitsConfirmation => pending.isNotEmpty;
 }
 
@@ -87,6 +91,7 @@ class AwaazEngine {
     required String heard,
     required List<ParsedVoiceItem> pending,
     required AwaazLedger ledger,
+    List<ParsedVoiceItem> lastSaved = const [],
   }) {
     final p = AwaazPhrases(lang);
     if (heard.trim().isEmpty) {
@@ -95,6 +100,11 @@ class AwaazEngine {
     final intent = AwaazIntentParser.classify(heard);
 
     switch (intent.kind) {
+      case AwaazIntentKind.help:
+        return AwaazTurn(p.help, pending: pending);
+      case AwaazIntentKind.undo:
+        if (lastSaved.isEmpty) return AwaazTurn(p.nothingToUndo, pending: pending);
+        return AwaazTurn(p.undone(lastSaved), undo: true);
       case AwaazIntentKind.scam:
         return AwaazTurn(p.scam(intent.scam!), warning: true);
       case AwaazIntentKind.yes:
@@ -163,6 +173,23 @@ class AwaazPhrases {
         'बोलिए, क्या खर्च किया? या पूछिए, आज कितना बचा?',
         'બોલો, શું ખર્ચ કર્યો? અથવા પૂછો, આજે કેટલા બચ્યા?',
         'Tell me what you spent, or ask how much is left today.',
+      );
+
+  String get help => _t(
+        'ऐसे बोलिए: "500 रमेश को दिए", "चाय 20", या पूछिए "आज कितना बचा?"। गलती हो तो बोलिए "पिछला हटाओ"।',
+        'આ રીતે બોલો: "રમેશને 500 આપ્યા", "ચા 20", અથવા પૂછો "આજે કેટલા બચ્યા?". ભૂલ થાય તો બોલો "છેલ્લું કાઢી નાખો".',
+        'Say "gave 500 to Ramesh" or "chai 20", or ask "how much is left today?". To fix a mistake, say "undo".',
+      );
+
+  String undone(List<ParsedVoiceItem> items) {
+    final list = items.map((i) => '${amount(i.amount)} ${_who(i)}'.trim()).join(', ');
+    return _t('ठीक है, हटा दिया: $list।', 'બરાબર, કાઢી નાખ્યું: $list.', 'Okay, removed: $list.');
+  }
+
+  String get nothingToUndo => _t(
+        'हटाने के लिए कोई एंट्री नहीं है।',
+        'કાઢવા માટે કોઈ એન્ટ્રી નથી.',
+        'There is nothing to undo.',
       );
 
   String get whatDidYouSpend =>

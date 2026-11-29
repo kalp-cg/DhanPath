@@ -65,6 +65,9 @@ class _AwaazScreenState extends State<AwaazScreen>
   String _heard = '';
   String _reply = '';
   List<ParsedVoiceItem> _pending = const [];
+  // The entries saved by the most recent yes, so "pichla hatao" can undo them.
+  List<ParsedVoiceItem> _lastSaved = const [];
+  DateTime? _lastSavedAt;
   int _failures = 0;
   bool _warning = false;
   bool _suggestBudget = false;
@@ -310,9 +313,11 @@ class _AwaazScreenState extends State<AwaazScreen>
       heard: heard,
       pending: _pending,
       ledger: _ledger(),
+      lastSaved: _lastSaved,
     );
 
     var say = turn.say;
+    if (turn.undo && !await _undoLastSave()) say = _p.nothingToUndo;
     var pending = turn.pending;
     if (turn.save) {
       final ok = await _save(_pending);
@@ -343,6 +348,8 @@ class _AwaazScreenState extends State<AwaazScreen>
     if (items.isEmpty) return false;
     setState(() => _phase = _Phase.saving);
     final provider = context.read<TransactionProvider>();
+    // One timestamp for the batch: undo finds these rows by it.
+    final savedAt = DateTime.now();
     try {
       for (final item in items) {
         final tx = item.toTransaction();
@@ -356,13 +363,15 @@ class _AwaazScreenState extends State<AwaazScreen>
               ? Categories.income
               : Categories.normalize(item.category),
           type: tx.type,
-          date: tx.date,
+          date: savedAt,
           fromAccount: tx.fromAccount,
           description: 'Awaaz: ${item.rawClause}',
           currency: 'INR',
         ));
         if (!ok) return false;
       }
+      _lastSaved = items;
+      _lastSavedAt = savedAt;
       HapticFeedback.mediumImpact();
       return true;
     } catch (e) {
@@ -371,6 +380,26 @@ class _AwaazScreenState extends State<AwaazScreen>
     } finally {
       if (mounted) setState(() => _phase = _Phase.idle);
     }
+  }
+
+  /// Deletes the rows written by the most recent save. Only Awaaz rows with
+  /// that exact batch time are touched, never anything else in the ledger.
+  Future<bool> _undoLastSave() async {
+    final at = _lastSavedAt;
+    if (at == null || _lastSaved.isEmpty) return false;
+    final provider = context.read<TransactionProvider>();
+    final rows = provider.allTransactions.where((t) =>
+        t.id != null &&
+        !t.isDeleted &&
+        (t.description ?? '').startsWith('Awaaz: ') &&
+        t.date.difference(at).inMilliseconds.abs() < 1000);
+    var removed = 0;
+    for (final row in rows.toList()) {
+      if (await provider.deleteTransaction(row.id!)) removed++;
+    }
+    _lastSaved = const [];
+    _lastSavedAt = null;
+    return removed > 0;
   }
 
   Future<void> _say(String text) async {
@@ -486,6 +515,7 @@ class _AwaazScreenState extends State<AwaazScreen>
 
   Widget _conversation() {
     final lang = _lang!;
+    final noBudget = context.select<TransactionProvider, bool>((p) => p.monthlyBudget == null);
     final listening = _phase == _Phase.listening;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -545,8 +575,10 @@ class _AwaazScreenState extends State<AwaazScreen>
                 const SizedBox(height: 18),
               ],
               if (_pending.isNotEmpty) ..._pending.map(_entryRow),
-              if (_failures >= 2) _examples(),
-              if (_suggestBudget) _budgetButton(),
+              // Before the first try (also usable without speaking) and
+              // again after two misses.
+              if (_failures >= 2 || (_heard.isEmpty && _pending.isEmpty)) _examples(),
+              if (_suggestBudget || noBudget) _budgetButton(),
               if (_voiceMissing) _note(_t(
                   'इस फ़ोन पर हिन्दी आवाज़ नहीं मिली, इसलिए जवाब सिर्फ़ लिखा दिख रहा है।',
                   'આ ફોન પર ગુજરાતી અવાજ નથી, એટલે જવાબ ફક્ત લખેલો દેખાય છે.',

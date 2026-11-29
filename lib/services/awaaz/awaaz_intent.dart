@@ -1,7 +1,7 @@
 import '../compound_voice_parser.dart';
 import 'indic_text.dart';
 
-enum AwaazIntentKind { logEntry, askLeft, askSpent, yes, no, scam, unknown }
+enum AwaazIntentKind { logEntry, askLeft, askSpent, yes, no, scam, undo, help, unknown }
 
 enum AwaazPeriod { today, week, month }
 
@@ -58,6 +58,14 @@ class AwaazIntentParser {
     'कितना', 'कितने', 'कितनी', 'કેટલા', 'કેટલું', 'કેટલો',
   };
 
+  /// "pichla hatao", "undo", "છેલ્લું કાઢી નાખો": remove the last saved entry.
+  static const _undo = {
+    'undo', 'hatao', 'hata', 'hatado', 'mitao', 'delete', 'remove', 'kadhi', 'kadho',
+    'हटाओ', 'हटा', 'हटादो', 'मिटाओ', 'मिटा', 'डिलीट', 'કાઢી', 'કાઢો', 'હટાવો', 'ભૂંસી', 'ડિલીટ',
+  };
+
+  static const _help = {'help', 'madad', 'sahay', 'मदद', 'सहायता', 'મદદ', 'સહાય'};
+
   static const _week = {
     'hafte', 'hafta', 'week', 'athvadiye', 'athvadiya',
     'हफ्ते', 'हफ़्ते', 'हफ्ता', 'सप्ताह', 'અઠવાડિયે', 'અઠવાડિયા', 'અઠવાડિયું',
@@ -78,6 +86,9 @@ class AwaazIntentParser {
 
     final scam = _scam(text, tokens);
     if (scam != null) return AwaazIntent(AwaazIntentKind.scam, scam: scam);
+
+    if (!hasDigits && any(_undo)) return const AwaazIntent(AwaazIntentKind.undo);
+    if (!hasDigits && any(_help)) return const AwaazIntent(AwaazIntentKind.help);
 
     if (!hasDigits && tokens.length <= 5) {
       // "haan na" / "हाँ ना" is a tag question meaning yes.

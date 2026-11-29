@@ -24,6 +24,7 @@ import 'screens/app_lock_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/recurring_bills_screen.dart';
+import 'screens/awaaz_screen.dart';
 import 'services/privacy_service.dart';
 import 'services/screen_privacy.dart';
 import 'services/secure_storage_service.dart';
@@ -388,9 +389,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
     GeneralVoiceService().init(
       onTriggered: (initialQuery) {
-        if (mounted) {
-          VoiceLoggerSheet.show(context, initialQuery: initialQuery);
-        }
+        if (mounted) _openVoice(initialQuery);
       },
     );
 
@@ -398,12 +397,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       if (mounted) {
         // Check if app was cold-launched via Wake-Word or "Speak Expense" notification action
         final initialVoice = await GeneralVoiceService().checkInitialTrigger();
-        if (initialVoice != null && mounted) {
-          VoiceLoggerSheet.show(
-            context,
-            initialQuery: initialVoice.isNotEmpty ? initialVoice : null,
-          );
-        }
+        if (initialVoice != null && mounted) _openVoice(initialVoice);
 
         if (!mounted) return;
         final txnProvider = Provider.of<TransactionProvider>(
@@ -442,6 +436,17 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  /// Shortcut, notification and launcher entry: Awaaz, the voice-first
+  /// screen. Words already captured by a wake phrase go to the multi-entry
+  /// review sheet instead, which is built for reviewing them.
+  void _openVoice(String? initialQuery) {
+    if (initialQuery != null && initialQuery.trim().isNotEmpty) {
+      VoiceLoggerSheet.show(context, initialQuery: initialQuery);
+    } else {
+      AwaazScreen.open(context);
+    }
+  }
+
   void _onNotificationTap() {
     final payload = NotificationService.tappedPayload.value;
     if (payload == null || !mounted || lockRouteVisible.value) return;
@@ -465,7 +470,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         );
       case NotificationRoutes.voice:
         tab = 0;
-        VoiceLoggerSheet.show(context);
+        _openVoice(null);
     }
     if (tab != null && tab != _currentIndex) {
       setState(() => _currentIndex = tab!);

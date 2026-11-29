@@ -119,6 +119,39 @@ void main() {
     });
   });
 
+  group('undo and help', () {
+    final saved = CompoundVoiceParser.parse('500 रमेश को दिए');
+
+    test('undo by voice in three languages', () {
+      for (final (lang, heard) in [
+        (AwaazLanguage.hindi, 'पिछला हटाओ'),
+        (AwaazLanguage.gujarati, 'છેલ્લું કાઢી નાખો'),
+        (AwaazLanguage.english, 'undo'),
+      ]) {
+        final turn = AwaazEngine.respond(
+            lang: lang, heard: heard, pending: const [], ledger: ledger, lastSaved: saved);
+        expect(turn.undo, isTrue, reason: heard);
+      }
+      expect(
+        AwaazEngine.respond(
+                lang: AwaazLanguage.hindi, heard: 'pichla hatao', pending: const [], ledger: ledger, lastSaved: saved)
+            .say,
+        'ठीक है, हटा दिया: 500 रमेश।',
+      );
+    });
+
+    test('nothing to undo', () {
+      final turn = say(AwaazLanguage.english, 'undo');
+      expect(turn.undo, isFalse);
+      expect(turn.say, 'There is nothing to undo.');
+    });
+
+    test('help lists what to say', () {
+      expect(AwaazIntentParser.classify('madad').kind, AwaazIntentKind.help);
+      expect(say(AwaazLanguage.gujarati, 'મદદ').say, contains('છેલ્લું કાઢી નાખો'));
+    });
+  });
+
   group('failures and warnings', () {
     test('empty or unclear speech asks again', () {
       expect(say(AwaazLanguage.hindi, '').say, 'माफ़ कीजिए, फिर से बोलिए।');
