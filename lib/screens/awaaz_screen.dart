@@ -71,16 +71,22 @@ class _AwaazScreenState extends State<AwaazScreen>
   int _failures = 0;
   bool _warning = false;
   bool _suggestBudget = false;
-  // Each listening session is answered exactly once, whichever of final
-  // result, end-of-speech status or error arrives first.
-  int _session = 0;
-  int _handledSession = 0;
+  // ── One continuous listening session ──
+  // Android ends a recognition pass at the first short pause, so people were
+  // cut off mid-sentence. Each finished phrase is kept and the mic restarts,
+  // until real silence after the last word, a tap on the mic, or a limit.
+  static const _silenceToFinish = Duration(milliseconds: 1900);
+  static const _waitForFirstWord = Duration(seconds: 7);
+  static const _maxListen = Duration(seconds: 30);
 
-  bool _claimSession() {
-    if (_handledSession == _session) return false;
-    _handledSession = _session;
-    return true;
-  }
+  int _session = 0; // bumped when a session starts or ends
+  String _said = ''; // finished phrases of the current session
+  String _partial = '';
+  Timer? _endTimer;
+  Timer? _maxTimer;
+  int _stuckRetries = 0;
+
+  bool get _isListening => _phase == _Phase.listening;
 
   AwaazPhrases get _p => AwaazPhrases(_lang ?? AwaazLanguage.hindi);
 
@@ -110,6 +116,8 @@ class _AwaazScreenState extends State<AwaazScreen>
 
   @override
   void dispose() {
+    _endTimer?.cancel();
+    _maxTimer?.cancel();
     _speech.cancel();
     GeneralVoiceService().stopSpeaking();
     _pulse.dispose();
@@ -142,19 +150,11 @@ class _AwaazScreenState extends State<AwaazScreen>
     _speechReady = await _speech.initialize(
       onError: _onSpeechError,
       onStatus: (status) {
-        if (status == 'done' || status == 'notListening') {
-          _pulse.stop();
+        // A pass ended (a pause). Keep the session going: the timers decide
+        // when the person has really finished.
+        if ((status == 'done' || status == 'notListening') && _isListening) {
           final session = _session;
-          // Give a late final result the chance to arrive first.
-          Future.delayed(const Duration(milliseconds: 600), () {
-            if (!mounted ||
-                session != _session ||
-                _phase != _Phase.listening) {
-              return;
-            }
-            setState(() => _phase = _Phase.idle);
-            if (_claimSession()) _respondTo(_heard);
-          });
+          Future.delayed(const Duration(milliseconds: 250), () => _startPass(session));
         }
       },
     );
@@ -168,23 +168,12 @@ class _AwaazScreenState extends State<AwaazScreen>
 
     final mic = await Permission.microphone.request();
     if (!mic.isGranted) {
-      _show(
-        _t(
-          'माइक की अनुमति दीजिए।',
-          'માઇકની પરવાનગી આપો.',
-          'Please allow the microphone.',
-        ),
-      );
+      _show(_t('माइक की अनुमति दीजिए।', 'માઇકની પરવાનગી આપો.', 'Please allow the microphone.'));
       return;
     }
     if (!await _ensureSpeech()) {
-      _show(
-        _t(
-          'इस फ़ोन पर आवाज़ पहचान उपलब्ध नहीं है।',
-          'આ ફોન પર અવાજ ઓળખ ઉપલબ્ધ નથી.',
-          'Speech recognition is not available on this phone.',
-        ),
-      );
+      _show(_t('इस फ़ोन पर आवाज़ पहचान उपलब्ध नहीं है।', 'આ ફોન પર અવાજ ઓળખ ઉપલબ્ધ નથી.',
+          'Speech recognition is not available on this phone.'));
       return;
     }
     if (!mounted) return;
@@ -192,17 +181,30 @@ class _AwaazScreenState extends State<AwaazScreen>
     setState(() {
       _phase = _Phase.listening;
       _heard = '';
+      _said = '';
+      _partial = '';
+      _stuckRetries = 0;
       _session++;
     });
     _pulse.repeat(reverse: true);
+    _maxTimer?.cancel();
+    _maxTimer = Timer(_maxListen, _finishSession);
+    _armEnd(_waitForFirstWord);
+    await _startPass(_session);
+  }
+
+  Future<void> _startPass(int session) async {
+    final lang = _lang;
+    if (!mounted || lang == null || !_isListening || session != _session) return;
+    if (_speech.isListening) return;
     try {
       await _speech.listen(
-        onResult: _onResult,
+        onResult: (r) => _onResult(r, session),
         listenOptions: stt.SpeechListenOptions(
           localeId: lang.speechLocale,
           onDevice: !_allowOnline,
-          listenFor: const Duration(seconds: 20),
-          pauseFor: const Duration(seconds: 3),
+          listenFor: const Duration(seconds: 30),
+          pauseFor: const Duration(seconds: 4),
           partialResults: true,
           cancelOnError: true,
           listenMode: stt.ListenMode.dictation,
@@ -210,66 +212,89 @@ class _AwaazScreenState extends State<AwaazScreen>
       );
     } catch (e) {
       debugPrint('Awaaz listen failed: $e');
-      if (mounted) setState(() => _phase = _Phase.idle);
-      _pulse.stop();
     }
   }
 
-  void _onResult(SpeechRecognitionResult result) {
-    if (!mounted) return;
-    setState(() => _heard = result.recognizedWords);
-    if (!result.finalResult || !_claimSession()) return;
+  void _armEnd(Duration after) {
+    _endTimer?.cancel();
+    _endTimer = Timer(after, _finishSession);
+  }
+
+  String get _sessionText => [_said, _partial].where((t) => t.trim().isNotEmpty).join(' ').trim();
+
+  void _onResult(SpeechRecognitionResult result, int session) {
+    if (!mounted || session != _session || !_isListening) return;
+    final words = result.recognizedWords.trim();
+    setState(() {
+      if (result.finalResult) {
+        if (words.isNotEmpty) _said = _said.isEmpty ? words : '$_said $words';
+        _partial = '';
+      } else {
+        _partial = words;
+      }
+      _heard = _sessionText;
+    });
+    if (words.isEmpty) return;
+    if (result.finalResult) {
+      // A phrase ended. Wait a little for more before answering; a yes/no
+      // answer is short, so less waiting there.
+      _armEnd(_pending.isEmpty ? _silenceToFinish : const Duration(milliseconds: 1000));
+    } else {
+      _endTimer?.cancel(); // still talking
+    }
+  }
+
+  /// Ends the session and answers whatever was said.
+  Future<void> _finishSession() async {
+    if (!mounted || !_isListening) return;
+    final text = _sessionText;
+    await _stopSession();
+    await _respondTo(text);
+  }
+
+  /// Ends the session without answering (a button answered instead).
+  Future<void> _stopSession() async {
+    _endTimer?.cancel();
+    _maxTimer?.cancel();
+    _session++;
     _pulse.stop();
-    setState(() => _phase = _Phase.idle);
-    // Low confidence and nothing usable is handled as "say it again" by the
-    // engine; anything it does understand is read back before saving.
-    final words = result.recognizedWords;
-    final lowConfidence = result.hasConfidenceRating && result.confidence < 0.6;
-    final usable =
-        CompoundVoiceParser.parse(words).isNotEmpty ||
-        words.trim().split(' ').length <= 5;
-    _respondTo(lowConfidence && !usable ? '' : words);
+    if (mounted) setState(() => _phase = _Phase.idle);
+    await _speech.cancel();
   }
 
   Future<void> _onSpeechError(SpeechRecognitionError error) async {
     debugPrint('Awaaz speech error: ${error.errorMsg}');
-    _pulse.stop();
-    if (!mounted) return;
-    final wasListening = _phase == _Phase.listening;
-    setState(() => _phase = _Phase.idle);
-    const packMissing = {
-      'error_language_unavailable',
-      'error_language_not_supported',
-      'error_server_disconnected',
-    };
-    if (!_claimSession()) return;
-    // The recognizer itself is stuck (seen on a real phone as a burst of
-    // error_client). Not the user's fault: stop and wait for a tap.
-    const recognizerState = {
-      'error_client',
-      'error_busy',
-      'error_recognizer_busy',
-    };
-    if (recognizerState.contains(error.errorMsg)) {
-      await _speech.cancel();
-      return;
-    }
+    if (!mounted || !_isListening) return;
+    const packMissing = {'error_language_unavailable', 'error_language_not_supported', 'error_server_disconnected'};
+    const stuck = {'error_client', 'error_busy', 'error_recognizer_busy'};
     if (packMissing.contains(error.errorMsg) && !_allowOnline) {
+      await _stopSession();
       _offerOnline();
       return;
     }
-    if (error.errorMsg == 'error_network' ||
-        error.errorMsg == 'error_network_timeout') {
-      _show(
-        _t(
-          'इंटरनेट नहीं मिला। गुजराती/हिन्दी पहचान के लिए इंटरनेट चाहिए।',
-          'ઇન્ટરનેટ નથી. ઓનલાઇન ઓળખ માટે ઇન્ટરનેટ જોઈએ.',
-          'No internet. Online recognition needs a connection.',
-        ),
-      );
+    if (error.errorMsg == 'error_network' || error.errorMsg == 'error_network_timeout') {
+      await _stopSession();
+      _show(_t('इंटरनेट नहीं मिला। गुजराती/हिन्दी पहचान के लिए इंटरनेट चाहिए।',
+          'ઇન્ટરનેટ નથી. ઓનલાઇન ઓળખ માટે ઇન્ટરનેટ જોઈએ.', 'No internet. Online recognition needs a connection.'));
       return;
     }
-    if (wasListening) _respondTo('');
+    if (stuck.contains(error.errorMsg)) {
+      // The recognizer is stuck. Retry quietly a couple of times; then
+      // answer what was heard, or wait for a tap (never a talking loop).
+      if (_stuckRetries++ < 2) {
+        final session = _session;
+        Future.delayed(const Duration(milliseconds: 600), () => _startPass(session));
+        return;
+      }
+      if (_sessionText.isNotEmpty) {
+        await _finishSession();
+      } else {
+        await _stopSession();
+      }
+      return;
+    }
+    // error_no_match / error_speech_timeout: a pass heard nothing. The
+    // session continues; the silence timers decide when it is over.
   }
 
   /// The phone has no offline speech pack for this language. Sending audio
@@ -334,12 +359,9 @@ class _AwaazScreenState extends State<AwaazScreen>
   Future<void> _respondTo(String heard) async {
     final lang = _lang;
     if (lang == null || !mounted) return;
-    if (_phase == _Phase.listening) {
+    if (_isListening) {
       // A tap answered while the mic was open: close this session first.
-      _claimSession();
-      await _speech.cancel();
-      _pulse.stop();
-      if (mounted) setState(() => _phase = _Phase.idle);
+      await _stopSession();
     }
     final turn = AwaazEngine.respond(
       lang: lang,
@@ -815,7 +837,7 @@ class _AwaazScreenState extends State<AwaazScreen>
           onTap: () {
             if (_phase == _Phase.saving) return;
             if (listening) {
-              _speech.stop();
+              _finishSession();
             } else {
               _listen();
             }

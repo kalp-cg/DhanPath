@@ -107,7 +107,26 @@ class CompoundVoiceParser {
       }
     }
 
-    return clauses;
+    return _joinNamelessPieces(clauses);
+  }
+
+  /// Speech engines add punctuation: "Sujal, give me ₹500." splits into
+  /// "Sujal" and "give me ₹500", and the name was lost. A piece without an
+  /// amount belongs to the next piece (or, at the end, to the previous one).
+  static List<String> _joinNamelessPieces(List<String> pieces) {
+    final hasAmount = RegExp(r'\d');
+    final out = <String>[];
+    var carry = '';
+    for (final piece in pieces) {
+      if (!hasAmount.hasMatch(piece)) {
+        carry = carry.isEmpty ? piece : '$carry $piece';
+        continue;
+      }
+      out.add(carry.isEmpty ? piece : '$carry $piece');
+      carry = '';
+    }
+    if (carry.isNotEmpty && out.isNotEmpty) out[out.length - 1] = '${out.last} $carry';
+    return out;
   }
 
   /// Splits seamless un-punctuated multi-expense phrases like "100 to my friend 20 chai 20 idli 50 mendu vada 100 eggs"
@@ -673,7 +692,7 @@ class CompoundVoiceParser {
     'रूपिया', 'रुपिया', 'रूपिये', 'gave', 'paid', 'sent', 'got', 'give', 'gives',
     'given', 'giving', 'pay', 'pays', 'send', 'sends', 'transfer', 'transferred',
     'return', 'returned', 'back', 'us', 'we', 'i', 'to', 'from', 'have', 'has',
-    'lent',
+    'lent', 'you', 'tum', 'tumhe', 'aap', 'aapko', 'तुम', 'तुम्हें', 'आप', 'आपको', 'તમે', 'તને', 'તમને',
     'को', 'ने', 'दिए', 'दिये', 'दिया', 'दी', 'दे', 'दो', 'खर्च', 'खर्चे', 'किए',
     'किये', 'किया', 'रुपये', 'रुपए', 'रुपया', 'पर', 'पे', 'के', 'का', 'की',
     'लिए', 'में', 'भेजे', 'भेजा', 'चुकाए',

@@ -252,7 +252,11 @@ class AwaazPhrases {
         'Could not save. Please try again.',
       );
 
-  String get listening => _t('सुन रहे हैं…', 'સાંભળીએ છીએ…', 'Listening…');
+  String get listening => _t(
+        'सुन रहे हैं… बोलना पूरा हो तो दबाइए',
+        'સાંભળીએ છીએ… બોલવાનું પૂરું થાય ત્યારે દબાવો',
+        'Listening… tap when you are done',
+      );
 
   String get tapToSpeak => _t('बोलने के लिए दबाइए', 'બોલવા માટે દબાવો', 'Tap to speak');
 

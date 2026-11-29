@@ -83,4 +83,15 @@ void main() {
     expect(p('Jatin e mane 100 aapya').single.$2, _in);
     expect(p('Sujal ne 500 aapya').single.$2, _out);
   });
+
+  test('punctuation from the speech engine keeps the name (real phone output)', () {
+    expect(p('Sujal, give me ₹500.').single, (500.0, _in, 'Sujal'));
+    expect(p('Jatin, I gave you 200.').single, (200.0, _out, 'Jatin'));
+    expect(p('રમેશ, મને 500 આપ્યા.').single, (500.0, _in, 'રમેશ'));
+    final chai = CompoundVoiceParser.parse('चाय, 20 रुपये।').single;
+    expect(chai.merchant, 'चाय');
+    expect(chai.category, 'Food & Dining');
+    // Separate amounts are still separate entries.
+    expect(p('Sujal gave me 500, chai 20').length, 2);
+  });
 }
