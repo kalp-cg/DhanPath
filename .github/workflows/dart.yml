@@ -21,6 +21,9 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
+          # Pinned: the version the app is developed and tested on. Newer
+          # stable releases moved Cupertino out of material and fail to build.
+          flutter-version: '3.32.0'
           channel: 'stable'
           cache: true
 
