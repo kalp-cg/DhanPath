@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../services/category_service.dart';
-import '../theme/app_theme.dart';
 
 class ManageCategoriesScreen extends StatefulWidget {
   const ManageCategoriesScreen({super.key});
@@ -17,6 +16,14 @@ class _ManageCategoriesScreenState extends State<ManageCategoriesScreen>
   List<CategoryModel> _expenseCategories = [];
   List<CategoryModel> _incomeCategories = [];
   bool _isLoading = true;
+
+  static const canvasBg = Color(0xFFF5F2EB);
+  static const cardBg = Color(0xFFFBFAF6);
+  static const heroGreen = Color(0xFF14532D);
+  static const textDark = Color(0xFF1C1917);
+  static const textMuted = Color(0xFF66605B);
+  static const borderColor = Color(0xFFD9D3C5);
+  static const sageTint = Color(0xFFDEE7DF);
 
   @override
   void initState() {
@@ -42,24 +49,54 @@ class _ManageCategoriesScreenState extends State<ManageCategoriesScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: canvasBg,
       appBar: AppBar(
-        title: const Text('Categories'),
-        backgroundColor: Theme.of(context).cardColor,
+        title: const Text(
+          'Categories',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            color: textDark,
+          ),
+        ),
+        backgroundColor: canvasBg,
         elevation: 0,
-        bottom: TabBar(
-          controller: _tabController,
-          labelColor: AppTheme.primaryColor,
-          unselectedLabelColor: Colors.grey,
-          indicatorColor: AppTheme.primaryColor,
-          tabs: const [
-            Tab(text: 'Expenses'),
-            Tab(text: 'Income'),
-          ],
+        scrolledUnderElevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: textDark),
+          onPressed: () => Navigator.pop(context),
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add_rounded, color: heroGreen, size: 26),
+            onPressed: _showAddCategoryDialog,
+          ),
+        ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(48),
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 20),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: borderColor, width: 1.0)),
+            ),
+            child: TabBar(
+              controller: _tabController,
+              labelColor: heroGreen,
+              unselectedLabelColor: textMuted,
+              indicatorColor: heroGreen,
+              indicatorWeight: 3,
+              labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, letterSpacing: 0.5),
+              unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              tabs: const [
+                Tab(text: 'EXPENSES'),
+                Tab(text: 'INCOME'),
+              ],
+            ),
+          ),
         ),
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: CircularProgressIndicator(color: heroGreen))
           : TabBarView(
               controller: _tabController,
               children: [
@@ -67,48 +104,77 @@ class _ManageCategoriesScreenState extends State<ManageCategoriesScreen>
                 _buildCategoryList(_incomeCategories),
               ],
             ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _showAddCategoryDialog,
-        backgroundColor: AppTheme.primaryColor,
-        child: const Icon(Icons.add, color: Colors.white),
-      ),
     );
   }
 
   Widget _buildCategoryList(List<CategoryModel> categories) {
     if (categories.isEmpty) {
-      return const Center(child: Text('No categories found'));
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.category_outlined, size: 48, color: textMuted),
+            const SizedBox(height: 12),
+            const Text('No categories found', style: TextStyle(color: textMuted, fontSize: 14)),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              onPressed: _showAddCategoryDialog,
+              icon: const Icon(Icons.add, size: 16),
+              label: const Text('ADD CATEGORY'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: heroGreen,
+                foregroundColor: Colors.white,
+                shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+              ),
+            ),
+          ],
+        ),
+      );
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       itemCount: categories.length,
       itemBuilder: (context, index) {
         final category = categories[index];
-        return Card(
-          margin: const EdgeInsets.only(bottom: 12),
-          elevation: 2,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+        return Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          decoration: BoxDecoration(
+            color: cardBg,
+            border: Border.all(color: borderColor, width: 1.0),
           ),
           child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: Color(
-                int.parse(category.color),
-              ).withOpacity(0.2),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+            leading: Container(
+              width: 40,
+              height: 40,
+              color: sageTint,
               child: Icon(
                 _getIconData(category.icon),
-                color: Color(int.parse(category.color)),
+                color: heroGreen,
+                size: 20,
               ),
             ),
             title: Text(
               category.name,
-              style: const TextStyle(fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 15,
+                color: textDark,
+              ),
             ),
             trailing: category.isDefault
-                ? const Icon(Icons.lock_outline, size: 16, color: Colors.grey)
+                ? const Text(
+                    'DEFAULT',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      color: textMuted,
+                      letterSpacing: 0.5,
+                    ),
+                  )
                 : IconButton(
-                    icon: const Icon(Icons.delete_outline, color: Colors.red),
+                    icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFDC2626), size: 20),
                     onPressed: () => _deleteCategory(category),
                   ),
           ),
@@ -133,16 +199,33 @@ class _ManageCategoriesScreenState extends State<ManageCategoriesScreen>
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete Category?'),
-        content: Text('Are you sure you want to delete "${category.name}"?'),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+        backgroundColor: cardBg,
+        title: const Text(
+          'DELETE CATEGORY',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.8,
+            color: Color(0xFFDC2626),
+          ),
+        ),
+        content: Text(
+          'Are you sure you want to delete "${category.name}"?',
+          style: const TextStyle(color: textDark, fontSize: 14),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: const Text('CANCEL', style: TextStyle(color: textMuted, fontWeight: FontWeight.w700)),
           ),
-          TextButton(
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+            ),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+            child: const Text('DELETE', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
           ),
         ],
       ),
@@ -155,7 +238,6 @@ class _ManageCategoriesScreenState extends State<ManageCategoriesScreen>
   }
 
   IconData _getIconData(String name) {
-    // Basic mapping, improve with a robust map
     switch (name) {
       case 'fastfood':
         return Icons.fastfood;
@@ -204,9 +286,15 @@ class AddCategoryDialog extends StatefulWidget {
 class _AddCategoryDialogState extends State<AddCategoryDialog> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
-  String _selectedIcon = 'category';
-  Color _selectedColor = Colors.blue;
+  String _selectedIcon = 'fastfood';
   String _type = 'expense';
+
+  static const cardBg = Color(0xFFFBFAF6);
+  static const heroGreen = Color(0xFF14532D);
+  static const textDark = Color(0xFF1C1917);
+  static const textMuted = Color(0xFF66605B);
+  static const borderColor = Color(0xFFD9D3C5);
+  static const sageTint = Color(0xFFDEE7DF);
 
   final List<String> _icons = [
     'fastfood',
@@ -226,19 +314,6 @@ class _AddCategoryDialogState extends State<AddCategoryDialog> {
     'build',
   ];
 
-  final List<Color> _colors = [
-    Colors.red,
-    Colors.blue,
-    Colors.green,
-    Colors.orange,
-    Colors.purple,
-    Colors.teal,
-    Colors.pink,
-    Colors.brown,
-    Colors.indigo,
-    Colors.amber,
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -248,18 +323,35 @@ class _AddCategoryDialogState extends State<AddCategoryDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('New Category'),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+      backgroundColor: cardBg,
+      title: const Text(
+        'NEW CATEGORY',
+        style: TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.8,
+          color: heroGreen,
+        ),
+      ),
       content: SingleChildScrollView(
         child: Form(
           key: _formKey,
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               TextFormField(
                 controller: _nameController,
+                style: const TextStyle(color: textDark),
                 decoration: const InputDecoration(
                   labelText: 'Name',
-                  border: OutlineInputBorder(),
+                  labelStyle: TextStyle(color: textMuted),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.zero),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.zero,
+                    borderSide: BorderSide(color: heroGreen),
+                  ),
                 ),
                 validator: (val) =>
                     val == null || val.isEmpty ? 'Required' : null,
@@ -267,79 +359,50 @@ class _AddCategoryDialogState extends State<AddCategoryDialog> {
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
                 value: _type,
-                decoration: const InputDecoration(labelText: 'Type'),
+                dropdownColor: cardBg,
+                decoration: const InputDecoration(
+                  labelText: 'Type',
+                  labelStyle: TextStyle(color: textMuted),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.zero),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.zero,
+                    borderSide: BorderSide(color: heroGreen),
+                  ),
+                ),
                 items: const [
-                  DropdownMenuItem(value: 'expense', child: Text('Expense')),
-                  DropdownMenuItem(value: 'income', child: Text('Income')),
+                  DropdownMenuItem(value: 'expense', child: Text('Expense', style: TextStyle(color: textDark))),
+                  DropdownMenuItem(value: 'income', child: Text('Income', style: TextStyle(color: textDark))),
                 ],
                 onChanged: (val) => setState(() => _type = val!),
               ),
               const SizedBox(height: 16),
-              const Text('Icon', style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: _icons
-                    .map(
-                      (icon) => InkWell(
-                        onTap: () => setState(() => _selectedIcon = icon),
-                        child: Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: _selectedIcon == icon
-                                ? _selectedColor.withOpacity(0.2)
-                                : Colors.grey[100],
-                            shape: BoxShape.circle,
-                            border: _selectedIcon == icon
-                                ? Border.all(color: _selectedColor, width: 2)
-                                : null,
-                          ),
-                          child: Icon(
-                            _getIconData(icon),
-                            color: _selectedIcon == icon
-                                ? _selectedColor
-                                : Colors.grey,
-                          ),
-                        ),
-                      ),
-                    )
-                    .toList(),
-              ),
-              const SizedBox(height: 16),
               const Text(
-                'Color',
-                style: TextStyle(fontWeight: FontWeight.bold),
+                'SELECT ICON',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: textMuted, letterSpacing: 0.8),
               ),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: _colors
-                    .map(
-                      (color) => InkWell(
-                        onTap: () => setState(() => _selectedColor = color),
-                        child: Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: color,
-                            shape: BoxShape.circle,
-                            border: _selectedColor == color
-                                ? Border.all(color: Colors.black, width: 2)
-                                : null,
-                          ),
-                          child: _selectedColor == color
-                              ? const Icon(
-                                  Icons.check,
-                                  color: Colors.white,
-                                  size: 16,
-                                )
-                              : null,
-                        ),
+                children: _icons.map((icon) {
+                  final isSelected = _selectedIcon == icon;
+                  return InkWell(
+                    onTap: () => setState(() => _selectedIcon = icon),
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: isSelected ? heroGreen : sageTint,
+                        border: Border.all(color: isSelected ? heroGreen : borderColor, width: 1.0),
                       ),
-                    )
-                    .toList(),
+                      child: Icon(
+                        _getIconData(icon),
+                        color: isSelected ? Colors.white : heroGreen,
+                        size: 20,
+                      ),
+                    ),
+                  );
+                }).toList(),
               ),
             ],
           ),
@@ -348,15 +411,16 @@ class _AddCategoryDialogState extends State<AddCategoryDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: const Text('CANCEL', style: TextStyle(color: textMuted, fontWeight: FontWeight.w700)),
         ),
         ElevatedButton(
           onPressed: _saveCategory,
           style: ElevatedButton.styleFrom(
-            backgroundColor: AppTheme.primaryColor,
+            backgroundColor: heroGreen,
             foregroundColor: Colors.white,
+            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
           ),
-          child: const Text('Save'),
+          child: const Text('SAVE CATEGORY', style: TextStyle(fontWeight: FontWeight.w700)),
         ),
       ],
     );
@@ -367,8 +431,7 @@ class _AddCategoryDialogState extends State<AddCategoryDialog> {
       final category = CategoryModel(
         name: _nameController.text,
         icon: _selectedIcon,
-        color:
-            '0xFF${_selectedColor.value.toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}',
+        color: '0xFF14532D',
         type: _type,
       );
 
@@ -379,7 +442,6 @@ class _AddCategoryDialogState extends State<AddCategoryDialog> {
   }
 
   IconData _getIconData(String name) {
-    // Duplicate helper - ideally move to a utils file
     switch (name) {
       case 'fastfood':
         return Icons.fastfood;

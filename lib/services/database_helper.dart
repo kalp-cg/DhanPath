@@ -1,11 +1,14 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart' hide Transaction;
 import 'package:path/path.dart';
 import '../models/transaction_model.dart';
+import 'unrecognized_sms_policy.dart';
+import '../core/categories.dart';
+import '../core/promo_detector.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
+  static const schemaVersion = 21;
   static Database? _database;
 
   DatabaseHelper._init();
@@ -30,10 +33,23 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 18,
+      version: schemaVersion,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
+      onOpen: _compactIfFragmented,
     );
+  }
+
+  /// Reclaim disk after large deletes (e.g. the v19 cleanup). Cheap check;
+  /// VACUUM only runs when over a quarter of the file is free pages.
+  static Future<void> _compactIfFragmented(Database db) async {
+    try {
+      final free = (await db.rawQuery('PRAGMA freelist_count')).first.values.first as int;
+      final total = (await db.rawQuery('PRAGMA page_count')).first.values.first as int;
+      if (total > 256 && free * 4 > total) await db.execute('VACUUM');
+    } catch (e) {
+      debugPrint('DB compaction skipped: $e');
+    }
   }
 
   Future<int> insertUnrecognizedSms(Map<String, dynamic> row) async {
@@ -188,6 +204,9 @@ class DatabaseHelper {
       created_at TEXT NOT NULL DEFAULT ''
     )
     ''');
+    await db.execute(
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_unrec_unique ON unrecognized_sms(sender, body, received_at)',
+    );
 
     // IPO Mandates table
     await db.execute('''
@@ -1200,12 +1219,168 @@ class DatabaseHelper {
         debugPrint('v18 migration error: $e');
       }
     }
+
+    if (oldVersion < 19) {
+      await migrateUnrecognizedSmsV19(db);
+    }
+    if (oldVersion < 20) {
+      await migrateCategoriesV20(db);
+    }
+    if (oldVersion < 21) {
+      await migratePromotionalTransactionsV21(db);
+    }
+  }
+
+  /// v21: adverts that mention amounts ("get Rs.100 CashBack") were saved as
+  /// expenses. Soft-delete them so totals are truthful; rows stay recoverable.
+  /// Returns how many were removed.
+  static Future<int> migratePromotionalTransactionsV21(
+    DatabaseExecutor db,
+  ) async {
+    final rows = await db.query(
+      'transactions',
+      columns: ['id', 'sms_body'],
+      where: 'is_deleted = 0 AND sms_body IS NOT NULL',
+    );
+    final ids = [
+      for (final r in rows)
+        if (PromoDetector.isPromotional(r['sms_body'] as String)) r['id'] as int,
+    ];
+    for (var i = 0; i < ids.length; i += 500) {
+      final chunk = ids.sublist(i, (i + 500).clamp(0, ids.length));
+      await db.update(
+        'transactions',
+        {'is_deleted': 1},
+        where: 'id IN (${List.filled(chunk.length, '?').join(',')})',
+        whereArgs: chunk,
+      );
+    }
+    return ids.length;
+  }
+
+  /// v20: one category vocabulary. Rename legacy/parser-specific names,
+  /// categorise placeholder rows from well-known merchants (others stay
+  /// Uncategorized), and merge budgets that now share a category.
+  static Future<void> migrateCategoriesV20(DatabaseExecutor db) async {
+    final distinct = await db.rawQuery(
+      'SELECT DISTINCT category FROM transactions',
+    );
+    for (final row in distinct) {
+      final raw = row['category'] as String? ?? '';
+      final canonical = Categories.normalize(raw);
+      if (canonical != raw) {
+        await db.update(
+          'transactions',
+          {'category': canonical},
+          where: 'category = ?',
+          whereArgs: [raw],
+        );
+      }
+    }
+
+    final merchants = await db.rawQuery(
+      "SELECT DISTINCT merchant_name FROM transactions "
+      "WHERE category = ? AND type != 'income'",
+      [Categories.uncategorized],
+    );
+    for (final row in merchants) {
+      final merchant = row['merchant_name'] as String? ?? '';
+      final category = Categories.fromMerchant(merchant);
+      if (category == null) continue;
+      await db.update(
+        'transactions',
+        {'category': category},
+        where: "merchant_name = ? AND category = ? AND type != 'income'",
+        whereArgs: [merchant, Categories.uncategorized],
+      );
+    }
+
+    final budgets = await db.query('budgets', orderBy: 'id ASC');
+    final kept = <String, Map<String, Object?>>{};
+    for (final b in budgets) {
+      final canonical = Categories.normalize(b['category'] as String? ?? '');
+      final key = '$canonical|${b['month']}';
+      final existing = kept[key];
+      if (existing == null) {
+        kept[key] = {...b, 'category': canonical};
+        if (canonical != b['category']) {
+          await db.update(
+            'budgets',
+            {'category': canonical},
+            where: 'id = ?',
+            whereArgs: [b['id']],
+          );
+        }
+      } else {
+        final total =
+            ((existing['amount'] as num?) ?? 0) + ((b['amount'] as num?) ?? 0);
+        existing['amount'] = total;
+        await db.update(
+          'budgets',
+          {'amount': total},
+          where: 'id = ?',
+          whereArgs: [existing['id']],
+        );
+        await db.delete('budgets', where: 'id = ?', whereArgs: [b['id']]);
+      }
+    }
+  }
+
+  /// v19: the inbox scan used to re-insert every unrecognised SMS on each
+  /// sync (no unique key) and stored OTPs and personal messages. Remove
+  /// duplicates and anything the retention policy rejects, cap the size, and
+  /// add the unique key so it cannot recur.
+  static Future<void> migrateUnrecognizedSmsV19(DatabaseExecutor db) async {
+    await db.execute('''
+      DELETE FROM unrecognized_sms WHERE id NOT IN (
+        SELECT MIN(id) FROM unrecognized_sms GROUP BY sender, body, received_at
+      )
+    ''');
+
+    final rows = await db.query(
+      'unrecognized_sms',
+      columns: ['id', 'sender', 'body'],
+    );
+    final reject = [
+      for (final r in rows)
+        if (!UnrecognizedSmsPolicy.shouldKeep(
+          sender: r['sender'] as String?,
+          body: r['body'] as String?,
+        ))
+          r['id'] as int,
+    ];
+    for (var i = 0; i < reject.length; i += 500) {
+      final chunk = reject.sublist(i, (i + 500).clamp(0, reject.length));
+      await db.delete(
+        'unrecognized_sms',
+        where: 'id IN (${List.filled(chunk.length, '?').join(',')})',
+        whereArgs: chunk,
+      );
+    }
+
+    await pruneUnrecognizedSms(db);
+    await db.execute(
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_unrec_unique ON unrecognized_sms(sender, body, received_at)',
+    );
+  }
+
+  /// Keep only the newest [UnrecognizedSmsPolicy.maxRows] rows.
+  static Future<void> pruneUnrecognizedSms(DatabaseExecutor db) async {
+    await db.execute(
+      '''
+      DELETE FROM unrecognized_sms WHERE id NOT IN (
+        SELECT id FROM unrecognized_sms ORDER BY received_at DESC LIMIT ?
+      )
+    ''',
+      [UnrecognizedSmsPolicy.maxRows],
+    );
   }
 
   /// Auto-creates or updates bank account based on parsed transaction SMS data
   Future<void> upsertAccountFromTransaction(Transaction transaction) async {
-    if (transaction.accountNumber == null || transaction.accountNumber!.isEmpty)
+    if (transaction.accountNumber == null || transaction.accountNumber!.isEmpty) {
       return;
+    }
 
     final db = await instance.database;
     final accountNum = transaction.accountNumber!;

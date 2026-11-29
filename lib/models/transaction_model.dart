@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
+import '../core/categories.dart';
 
 enum TransactionType {
   income,
@@ -7,6 +8,8 @@ enum TransactionType {
   credit,
   transfer,
   investment,
+  // Persisted by name in the DB; renaming would orphan existing rows.
+  // ignore: constant_identifier_names
   balance_update,
 }
 
@@ -60,7 +63,8 @@ class Transaction {
       'id': id,
       'amount': amount,
       'merchant_name': merchantName,
-      'category': category,
+      // Every write uses the canonical vocabulary so budgets always match.
+      'category': Categories.normalize(category),
       'type': type.name, // Store enum as string
       'date': date.toIso8601String(),
       'description': description,
