@@ -1,0 +1,18 @@
+{
+  "name": "DhanPath Awaaz",
+  "short_name": "Awaaz",
+  "description": "Speak your spending in Hindi, Gujarati or English and hear your budget back.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F5F2EB",
+  "theme_color": "#14532D",
+  "icons": [
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

@@ -12,7 +12,7 @@
   <a href="https://github.com/kalp-cg/DhanPath/actions/workflows/dart.yml"><img src="https://github.com/kalp-cg/DhanPath/actions/workflows/dart.yml/badge.svg" alt="Flutter CI"></a>
   <img src="https://img.shields.io/badge/Flutter-3.32-02569B?logo=flutter" alt="Flutter 3.32">
   <img src="https://img.shields.io/badge/platform-Android%207%2B-3DDC84?logo=android&logoColor=white" alt="Android 7+">
-  <img src="https://img.shields.io/badge/tests-282%20passing-14532D" alt="282 tests">
+  <img src="https://img.shields.io/badge/tests-300%20passing-14532D" alt="300 tests">
   <img src="https://img.shields.io/badge/data-stays%20on%20device-D97706" alt="Data stays on device">
   <img src="https://img.shields.io/badge/license-MIT-1C1917" alt="MIT">
 </p>
@@ -32,6 +32,21 @@ There is no account, no server and no analytics SDK. Financial data never leaves
   <img src="docs/design/reports.png" width="23%" alt="Reports">
   <br><sub>Screen designs (sample data). Khadi Paper style: canvas #F5F2EB, forest green #14532D, saffron #D97706, square corners.</sub>
 </p>
+
+## For judges (India Runs on Voice, Round 2)
+
+DhanPath is an existing Android app. **Awaaz**, its voice layer, was built during the hackathon.
+
+```bash
+git clone https://github.com/kalp-cg/DhanPath.git
+cd DhanPath
+docker compose up        # then open http://localhost:8080 in Chrome or Edge
+```
+
+- The browser version of Awaaz opens with no API keys and no `.env` file (`.env.example` lists the one optional setting). If port 8080 is busy, run `AWAAZ_PORT=8091 docker compose up`.
+- **Live link:** https://kalp-cg.github.io/dhanpath-awaaz/ · **Pitch deck:** [awaaz-web/docs/pitch-deck.pdf](awaaz-web/docs/pitch-deck.pdf)
+- **Built during the hackathon** (commits dated 29 Nov 2026): `awaaz-web/` (browser app and tests), `lib/services/awaaz/` and `lib/screens/awaaz_screen.dart` (Awaaz in the Android app), the money-direction and Hindi/Gujarati parsing in `lib/services/compound_voice_parser.dart`, and `test/awaaz/`.
+- No microphone? Tap the example sentences, or the keyboard icon.
 
 ## Contents
 
@@ -162,7 +177,7 @@ flutter run --dart-define=DHANPATH_UNLOCK_PRO=true  # demo build: Pro features u
 
 ```bash
 flutter analyze   # no issues
-flutter test      # 282 tests
+flutter test      # 300 tests
 ```
 
 | Area | What is covered |
@@ -210,7 +225,8 @@ lib/
 android/app/src/main/kotlin/com/dhanpath/tracker/
   MainActivity.kt                         method channels, text-to-speech
   PushNotificationInterceptorService.kt   notification listener
-test/                     282 tests
+test/                     300 tests
+awaaz-web/                Awaaz in the browser (docker compose up)
 docs/                     designs, brand assets, roadmap
 ```
 

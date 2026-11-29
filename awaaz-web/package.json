@@ -1,0 +1,11 @@
+{
+  "name": "dhanpath-awaaz",
+  "private": true,
+  "type": "module",
+  "description": "Voice-first spend logging and budget answers in Hindi, Gujarati and English",
+  "scripts": {
+    "test": "node --test tests/awaaz.test.mjs",
+    "start": "python3 -m http.server 8080 --directory public"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14532D">
+  <title>DhanPath Awaaz</title>
+  <meta name="description" content="Speak your spending in Hindi, Gujarati or English and hear your budget back.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-512.png">
+  <link rel="apple-touch-icon" href="icon-512.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Language picker -->
+  <section id="pick" class="screen" hidden>
+    <div class="pick-inner">
+      <p class="brand">DHANPATH · AWAAZ</p>
+      <h1>भाषा चुनें · ભાષા પસંદ કરો · Choose language</h1>
+      <button class="lang" data-lang="hi" lang="hi">हिन्दी</button>
+      <button class="lang" data-lang="gu" lang="gu">ગુજરાતી</button>
+      <button class="lang" data-lang="en" lang="en">English</button>
+    </div>
+  </section>
+
+  <!-- Conversation -->
+  <section id="talk" class="screen" hidden>
+    <header class="bar">
+      <span class="brand">AWAAZ</span>
+      <span class="spacer"></span>
+      <button id="type-btn" class="icon" aria-label="Type instead" title="Type instead"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M20 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Zm-9 3h2v2h-2V8Zm0 3h2v2h-2v-2ZM8 8h2v2H8V8Zm0 3h2v2H8v-2Zm-1 2H5v-2h2v2Zm0-3H5V8h2v2Zm9 7H8v-2h8v2Zm0-4h-2v-2h2v2Zm0-3h-2V8h2v2Zm3 3h-2v-2h2v2Zm0-3h-2V8h2v2Z"/></svg></button>
+      <button id="lang-btn" class="chip"></button>
+    </header>
+
+    <main class="scroll">
+      <div id="reply" class="reply" aria-live="polite"></div>
+      <div id="heard-wrap" hidden>
+        <p class="label" id="heard-label"></p>
+        <p id="heard" class="heard"></p>
+      </div>
+      <div id="pending"></div>
+      <div id="examples" hidden>
+        <p class="label" id="examples-label"></p>
+      </div>
+      <form id="type-form" hidden>
+        <input id="type-input" autocomplete="off" aria-label="Type">
+        <button type="submit">OK</button>
+      </form>
+      <div class="today">
+        <div class="today-head">
+          <span id="today-label" class="label"></span>
+          <span id="today-total" class="label"></span>
+        </div>
+        <p id="budget-line" class="muted"></p>
+        <ul id="today-list"></ul>
+      </div>
+      <p id="notes" class="muted"></p>
+    </main>
+
+    <footer class="controls">
+      <div id="confirm" class="confirm" hidden>
+        <button id="no-btn" class="no"></button>
+        <button id="yes-btn" class="yes"></button>
+      </div>
+      <button id="mic" class="mic" aria-label="Microphone">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path id="mic-icon" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>
+      </button>
+      <p id="status" class="status"></p>
+    </footer>
+  </section>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

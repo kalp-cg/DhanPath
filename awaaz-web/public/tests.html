@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Awaaz parser tests</title>
+  <style>
+    body { font: 16px system-ui, "Noto Sans Devanagari", "Noto Sans Gujarati", sans-serif; background: #F5F2EB; margin: 24px; }
+    table { border-collapse: collapse; width: 100%; background: #FBFAF6; }
+    td, th { border: 1px solid #D9D3C5; padding: 8px; text-align: left; vertical-align: top; }
+    .ok { color: #14532D; font-weight: 700; } .bad { color: #B91C1C; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <h1 id="summary">Running…</h1>
+  <table><thead><tr><th>Lang</th><th>Heard</th><th>Expected reply</th><th>Got</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+  <script type="module">
+    import { respond } from './js/awaaz.js';
+    const now = new Date();
+    const entries = [{ amount: 120, category: 'Food & Dining', type: 'expense', at: now.getTime() - 1000 }];
+    const cases = [
+      ['hi', '500 रमेश को दिए', '500 रुपये, रमेश। सही है?'],
+      ['gu', 'રમેશને ૫૦૦ આપ્યા', '500 રૂપિયા, રમેશ. સાચું છે?'],
+      ['en', 'gave 500 to Ramesh', '500 rupees, Ramesh. Is that right?'],
+      ['hi', 'पाँच सौ का पेट्रोल', '500 रुपये, पेट्रोल। सही है?'],
+      ['gu', 'પાંચસો નું શાક', '500 રૂપિયા, શાક. સાચું છે?'],
+      ['en', 'chai 20', '20 rupees, chai. Is that right?'],
+      ['hi', 'आज कितना बचा?', 'आज 280 रुपये बचे हैं। आज 120 रुपये खर्च हुए।', 400],
+      ['gu', 'આજે કેટલા બચ્યા?', 'આજે 280 રૂપિયા બચ્યા છે. આજે 120 રૂપિયા ખર્ચ થયા.', 400],
+      ['en', 'how much left today', 'You have 280 rupees left today. You spent 120 rupees today.', 400],
+      ['hi', 'आज खाने पर कितना गया', 'आज खाने पर 120 रुपये खर्च हुए।'],
+      ['hi', '', 'माफ़ कीजिए, फिर से बोलिए।'],
+      ['gu', '', 'માફ કરજો, ફરીથી બોલો.'],
+      ['en', '', 'Sorry, please say it again.'],
+    ];
+    let pass = 0;
+    const rows = document.getElementById('rows');
+    for (const [lang, heard, expected, budget] of cases) {
+      const got = respond({ lang, heard, entries, dailyBudget: budget ?? null, now }).say;
+      const ok = got === expected;
+      if (ok) pass++;
+      const tr = document.createElement('tr');
+      for (const v of [lang, heard || '(silence)', expected, got]) {
+        const td = document.createElement('td'); td.textContent = v; tr.append(td);
+      }
+      const r = document.createElement('td'); r.textContent = ok ? 'PASS' : 'FAIL'; r.className = ok ? 'ok' : 'bad';
+      tr.append(r); rows.append(tr);
+    }
+    document.getElementById('summary').textContent = `${pass} / ${cases.length} passed`;
+  </script>
+</body>
+</html>

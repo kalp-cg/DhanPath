@@ -35,3 +35,14 @@ jobs:
 
       - name: Run tests
         run: flutter test
+
+  awaaz-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Awaaz web tests
+        working-directory: awaaz-web
+        run: npm test

@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DhanPath Awaaz — pitch deck</title>
+<style>
+  @page { size: 1280px 720px; margin: 0; }
+  :root { --canvas:#F5F2EB; --card:#FBFAF6; --border:#D9D3C5; --green:#14532D; --saffron:#D97706; --ink:#1C1917; --muted:#66605B; }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: "Noto Sans", "Noto Sans Devanagari", "Noto Sans Gujarati", sans-serif; color: var(--ink); background: #ccc; }
+  .slide { width: 1280px; height: 720px; background: var(--canvas); padding: 64px 80px; position: relative; overflow: hidden; page-break-after: always; display: flex; flex-direction: column; }
+  .kicker { font-size: 15px; font-weight: 800; letter-spacing: .18em; color: var(--green); text-transform: uppercase; }
+  h1 { font-size: 64px; line-height: 1.05; font-weight: 900; margin-top: 14px; }
+  h2 { font-size: 42px; line-height: 1.15; font-weight: 900; margin-top: 12px; max-width: 1000px; }
+  p, li { font-size: 22px; line-height: 1.45; }
+  .muted { color: var(--muted); }
+  .rule { width: 96px; height: 8px; background: var(--saffron); margin: 22px 0; }
+  .foot { position: absolute; left: 80px; right: 80px; bottom: 30px; display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); }
+  .green { background: var(--green); color: #F5F2EB; }
+  .green .kicker { color: #F59E0B; } .green .muted, .green .foot { color: #CFE0D3; }
+  .row { display: flex; gap: 40px; align-items: flex-start; }
+  .card { background: var(--card); border: 1px solid var(--border); padding: 22px 24px; }
+  .card h3 { font-size: 22px; font-weight: 800; margin-bottom: 6px; }
+  .card p { font-size: 18px; }
+  .phone { width: 250px; flex: none; border: 2px solid var(--ink); background: var(--card); }
+  .phone img { display: block; width: 100%; }
+  .phone.sm { width: 205px; }
+  .cap { font-size: 16px; color: var(--muted); margin-top: 10px; text-align: center; }
+  .big { white-space: nowrap; font-size: 104px; font-weight: 900; color: var(--green); line-height: 1; }
+  .quote { font-size: 30px; font-weight: 800; line-height: 1.35; }
+  .flow { display: flex; gap: 10px; align-items: center; font-size: 18px; font-weight: 800; color: var(--green); margin: 18px 0 26px; }
+  .flow span.s { border: 2px solid var(--green); padding: 6px 12px; background: var(--card); }
+  table { border-collapse: collapse; width: 100%; }
+  td { border-top: 1px solid var(--border); padding: 12px 10px; font-size: 19px; vertical-align: top; }
+  td:first-child { font-weight: 800; width: 30%; }
+  .tag { display: inline-block; background: var(--saffron); color: #fff; font-weight: 800; font-size: 14px; padding: 3px 10px; letter-spacing: .08em; }
+</style>
+</head>
+<body>
+
+<!-- 1. Title -->
+<section class="slide green">
+  <div class="kicker">India Runs on Voice · Round 2 · Everyday access for all</div>
+  <div style="flex:1; display:flex; align-items:center; gap:70px;">
+    <div style="flex:1">
+      <h1 style="font-size:84px">DhanPath<br><span style="color:#F59E0B">Awaaz</span></h1>
+      <div class="rule"></div>
+      <p style="font-size:30px; font-weight:700">Speak your spending. Hear your budget.</p>
+      <p class="muted" style="margin-top:14px">A voice-first money diary in हिन्दी, ગુજરાતી and English, for people who pay by UPI but find banking screens hard.</p>
+    </div>
+    <div class="phone" style="border-color:#F5F2EB"><img src="img/pick.png" alt="Language picker"></div>
+  </div>
+  <div class="foot"><span>Code: github.com/kalp-cg/DhanPath · Live: kalp-cg.github.io/dhanpath-awaaz</span><span>docker compose up · no API keys</span></div>
+</section>
+
+<!-- 2. Problem and solution -->
+<section class="slide">
+  <div class="kicker">Problem and solution</div>
+  <h2>Paying has become one tap. Knowing what you spent has not.</h2>
+  <div class="row" style="margin-top:26px">
+    <div style="flex:1">
+      <p style="font-weight:800">The problem</p>
+      <ul style="padding-left:22px; margin-top:6px">
+        <li>UPI made paying easy: 218.6 billion UPI transactions in FY 2025–26.</li>
+        <li>Tracking money still means reading English menus, charts and small text.</li>
+        <li>Elders and first-time UPI users often depend on family to tell them what they spent.</li>
+      </ul>
+      <p class="muted" style="font-size:14px; margin-top:10px">Source: NPCI data, as reported by Business Today, 31 Mar 2026.</p>
+    </div>
+    <div style="flex:1" class="card">
+      <p style="font-weight:800">Our solution: DhanPath Awaaz</p>
+      <ul style="padding-left:22px; margin-top:6px; font-size:20px">
+        <li>Say a spend in Hindi, Gujarati or English: "रमेश को 500 दिए".</li>
+        <li>Awaaz reads it back and saves only after "haan".</li>
+        <li>Ask "aaj kitna bacha?" or "aaj ka hisaab" and hear the answer out loud, with no reading needed.</li>
+        <li>Understands who paid whom: "दोस्ते मने आप्या" is money in, "मैंने दोस्त को दिए" is money out.</li>
+        <li>Mistakes are fixed by voice ("pichla hatao"), and common UPI scam scripts get a spoken warning.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>DhanPath Awaaz</span><span>2</span></div>
+</section>
+
+<!-- 3. Users -->
+<section class="slide">
+  <div class="kicker">Who it is for, and how many</div>
+  <h2>People who speak easily but struggle with money screens.</h2>
+  <div class="row" style="margin-top:24px">
+    <div class="card" style="flex:1"><h3>Elders</h3><p>149 million Indians were aged 60 or above in 2022, about 10.5% of the population.</p></div>
+    <div class="card" style="flex:1"><h3>Hindi and Gujarati speakers</h3><p>About 52 crore people have Hindi and about 5.5 crore have Gujarati as their mother tongue.</p></div>
+    <div class="card" style="flex:1"><h3>First-time UPI users</h3><p>Small traders, workers and homemakers who now pay by UPI but never kept accounts.</p></div>
+  </div>
+  <p style="margin-top:22px">These overlapping groups are the people Awaaz can serve; our first goal is 100 real users in and around Rajkot, not a share of these totals.</p>
+  <p class="muted" style="font-size:14px; margin-top:12px">Sources: India Ageing Report 2023 (UNFPA India and IIPS); Census of India 2011 language data.</p>
+  <div class="foot"><span>DhanPath Awaaz</span><span>3</span></div>
+</section>
+
+<!-- 4. Product -->
+<section class="slide">
+  <div class="kicker">The core flow</div>
+  <div class="flow" style="margin:10px 0 18px"><span class="s">Pick language</span>→<span class="s">Speak a spend</span>→<span class="s">Hear it read back</span>→<span class="s">Say "haan"</span>→<span class="s">Ask "aaj kitna bacha?"</span></div>
+  <div class="row" style="justify-content:center; gap:56px">
+    <div><div class="phone sm"><img src="img/confirm.png" alt="Gujarati read-back"></div><div class="cap">"રમેશને ૫૦૦ આપ્યા" → read back,<br>saved only after a yes</div></div>
+    <div><div class="phone sm"><img src="img/answer.png" alt="Hindi budget answer"></div><div class="cap">"आज कितना बचा?" → answered<br>from saved entries and the budget</div></div>
+    <div style="max-width:380px">
+      <div class="card"><h3>Understands how people say money</h3><p>500 · ५०० · ૫૦૦ · पाँच सौ · પાંચસો · paanch sau · डेढ़ हजार</p></div>
+      <div class="card" style="margin-top:14px"><h3>Forgives mistakes</h3><p>Misheard? "फिर से बोलिए", then tappable examples. Wrong save? "पिछला हटाओ" undoes it.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>Real screenshots of the prototype</span><span>4</span></div>
+</section>
+
+<!-- 5. Depends on -->
+<section class="slide">
+  <div class="kicker">What it depends on, and what happens if it gets costly or stops</div>
+  <table style="margin-top:14px">
+    <tr><td>Speech to text</td><td>Browser speech recognition (Chrome, Edge), which uses Google or Microsoft servers. Free for us. If it is limited, charged or removed: typing and tap-to-try examples already work, and the Android app uses the phone's own on-device recognizer.</td></tr>
+    <tr><td>Text to speech</td><td>Voices already on the device or in the browser. Free. If a language voice is missing, replies are shown in large text, as today for Gujarati on many laptops.</td></tr>
+    <tr><td>Understanding</td><td>Our own rules for Hindi, Gujarati and English: numbers, intents and replies. No AI model and no API key, so there is no per-use cost and no vendor can switch it off.</td></tr>
+    <tr><td>Hosting</td><td>Static files served by nginx (docker compose) or GitHub Pages. Near-zero cost; any web host works. Entries stay in the user's browser, so there is no database to run.</td></tr>
+    <tr><td>Internet</td><td>Needed for browser recognition, including Gujarati. We do not claim offline Gujarati in the browser. Recognition quality depends on the microphone and noise, so every amount is read back before saving.</td></tr>
+  </table>
+  <div class="foot"><span>DhanPath Awaaz</span><span>5</span></div>
+</section>
+
+<!-- 6. Why voice first -->
+<section class="slide">
+  <div class="kicker">Why voice first</div>
+  <div class="row" style="margin-top:10px; align-items:center">
+    <div style="flex:1">
+      <h2>The screen is the barrier, so speech is the way in and the way out.</h2>
+      <ul style="margin-top:24px; padding-left:24px">
+        <li>One screen, one big microphone, large text.</li>
+        <li>It talks back: confirmations and answers are spoken.</li>
+        <li>Deterministic rules, no LLM: the same words give the same answer, with no API key and no cost per use.</li>
+        <li>It warns: "PIN daalo, paise milenge" gets a spoken scam alert.</li>
+      </ul>
+    </div>
+    <div class="phone sm"><img src="img/scam.png" alt="Scam warning"></div>
+  </div>
+  <div class="foot"><span>DhanPath Awaaz</span><span>6</span></div>
+</section>
+
+<!-- 7. Launch -->
+<section class="slide green">
+  <div class="kicker">Launch plan</div>
+  <h2 style="color:#F5F2EB">Reach the first 100 users through families, then grow inside the DhanPath app.</h2>
+  <div class="row" style="margin-top:26px">
+    <div class="card" style="flex:1; color:var(--ink)"><span class="tag">FIRST USERS</span><h3 style="margin-top:10px">Rajkot pilot, about 100 people</h3><p>Elders and first-time UPI users reached through our own families, senior-citizen groups and local shopkeepers. A family member opens the free link once and adds it to the home screen; after that it is voice only.</p></div>
+    <div class="card" style="flex:1; color:var(--ink)"><span class="tag">LEARN</span><h3 style="margin-top:10px">Measure what matters</h3><p>Entries saved per week, how often a read-back is corrected or undone, and which numbers and words are misheard. Fix those first, in Gujarati and Hindi.</p></div>
+    <div class="card" style="flex:1; color:var(--ink)"><span class="tag">GROW</span><h3 style="margin-top:10px">Inside DhanPath on Android</h3><p>Already built: on-device speech, bank SMS and UPI alert capture, a daily budget, all data on the phone. Grow by word of mouth between families, then add more Indian languages.</p></div>
+  </div>
+  <div class="foot"><span>Code: github.com/kalp-cg/DhanPath · Live demo: kalp-cg.github.io/dhanpath-awaaz</span><span>आभार · આભાર</span></div>
+</section>
+
+</body>
+</html>

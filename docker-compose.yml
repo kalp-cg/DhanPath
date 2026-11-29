@@ -1,0 +1,13 @@
+# DhanPath is an Android app (Flutter). Judges and reviewers can try its
+# voice layer, Awaaz, in any browser with one command:
+#   docker compose up   ->   http://localhost:8080
+# No API keys, no build step, no database.
+services:
+  awaaz:
+    image: nginx:1.27-alpine
+    ports:
+      - "${AWAAZ_PORT:-8080}:80"
+    volumes:
+      - ./awaaz-web/public:/usr/share/nginx/html:ro
+      - ./awaaz-web/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped
