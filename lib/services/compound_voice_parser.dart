@@ -267,7 +267,51 @@ class CompoundVoiceParser {
     );
   }
 
+  // ── Who gave money to whom ──
+  // "ને/ने" means opposite things: Gujarati "દોસ્ત ને આપ્યા" = gave TO the
+  // friend (out), Hindi "दोस्त ने दिए" = the friend gave (in). The verb tells
+  // the language apart, also when Gujarati is transcribed in Devanagari.
+
+  /// "to me": money came in.
+  static const _toMe = {
+    'મને', 'અમને', 'मने', 'मुझे', 'मुझको', 'हमें', 'mane', 'amne', 'mujhe',
+    'muje', 'mujhko', 'hume', 'humein',
+  };
+
+  /// "I gave": money went out.
+  static const _iGave = {'મેં', 'मैंने', 'मैने', 'हमने', 'maine', 'mene', 'humne'};
+
+  static const _gujaratiGive = {
+    'આપ્યા', 'આપ્યો', 'આપી', 'આપ્યું', 'આપ્યાં', 'દીધા', 'મોકલ્યા',
+    'आप्या', 'आप्यो', 'आपी', 'आप्यां', 'आपया', 'दीधा', 'मोकल्या',
+    'aapya', 'apya', 'aapyo', 'aapi', 'didha', 'mokalya',
+  };
+
+  static const _hindiGive = {
+    'दिए', 'दिये', 'दिया', 'दी', 'भेजे', 'भेजा', 'diye', 'diya', 'dia', 'bheje', 'bheja',
+  };
+
+  /// +1 money in, -1 money out, 0 when the words do not say.
+  static int _direction(String lower) {
+    final tokens = lower.split(_tokenSplit).where((t) => t.isNotEmpty).toList();
+    bool any(Set<String> words) => tokens.any(words.contains);
+    if (any(_toMe)) return 1;
+    if (any(_iGave)) return -1;
+    // Hindi ergative "X ने दिए" with nobody marked as receiver ("को").
+    final hindiAgent = (tokens.contains('ने') || tokens.contains('ne')) &&
+        any(_hindiGive) &&
+        !any(_gujaratiGive) &&
+        !tokens.contains('को') &&
+        !tokens.contains('ko');
+    if (hindiAgent) return 1;
+    // Gujarati "X ને/ने આપ્યા": given to X.
+    if (any(_gujaratiGive)) return -1;
+    return 0;
+  }
+
   static bool _detectIsIncome(String lower) {
+    final direction = _direction(lower);
+    if (direction != 0) return direction > 0;
     final incomeKeywords = [
       'received',
       'receive',
@@ -283,6 +327,8 @@ class CompoundVoiceParser {
       'lent back',
       'repaid me',
       'sent me',
+      'gave me',
+      'paid me',
       'given by',
     ];
 
@@ -328,6 +374,18 @@ class CompoundVoiceParser {
 
     if (lower.contains('salary') || lower.contains('पगार') || lower.contains('પગાર')) {
       return 'Monthly Salary';
+    }
+
+    // "દોસ્તે મને આપ્યા", "मने मारा client आप्या": the giver, in the words
+    // that were spoken ("દોસ્તે" is "દોસ્ત" + the agent ending -e).
+    if (_indicScript.hasMatch(clause) || _toMe.any(lower.split(_tokenSplit).contains)) {
+      final name = _cleanName(clause)
+          .split(' ')
+          .map((w) => w.length > 2 && w.endsWith('ે') && !w.endsWith('ને')
+              ? w.substring(0, w.length - 1)
+              : w)
+          .join(' ');
+      if (name.isNotEmpty) return _capitalize(name);
     }
     if (lower.contains('refund')) return 'Refund / Return';
     if (lower.contains('cashback')) return 'Reward Cashback';
@@ -594,6 +652,11 @@ class CompoundVoiceParser {
     'maine', 'mene', 'mere', 'mera', 'meri', 'apne', 'apna', 'apni', 'humne',
     'मैंने', 'मैं', 'मेरे', 'मेरा', 'मेरी', 'अपने', 'अपना', 'अपनी', 'हमने', 'हम',
     'મેં', 'મારા', 'મારી', 'મારો', 'મને', 'અમે', 'અમારા', 'પોતાના', 'ને', 'એ',
+    'अमने', 'मने', 'मुझे', 'मुझको', 'हमें', 'mane', 'amne', 'mujhe', 'muje', 'me',
+    'मारा', 'मारी', 'मारो', 'mara', 'mari', 'maro', 'कोई', 'કોઈ', 'koi', 'e',
+    'आप्या', 'आप्यो', 'आपी', 'आप्यां', 'आपया', 'दीधा', 'मोकल्या', 'aapyo', 'didha',
+    'mokalya', 'આપ્યાં', 'દીધા', 'દિધા',
+    'रूपिया', 'रुपिया', 'रूपिये', 'gave', 'paid', 'sent', 'got',
     'को', 'ने', 'दिए', 'दिये', 'दिया', 'दी', 'दे', 'दो', 'खर्च', 'खर्चे', 'किए',
     'किये', 'किया', 'रुपये', 'रुपए', 'रुपया', 'पर', 'पे', 'के', 'का', 'की',
     'लिए', 'में', 'भेजे', 'भेजा', 'चुकाए',

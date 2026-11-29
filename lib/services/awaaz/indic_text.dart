@@ -64,7 +64,8 @@ class IndicText {
 
   /// Gujarati writes hundreds as one word: "પાંચસો", "બસો".
   static const Map<String, double> _fusedHundreds = {
-    'બસો': 200, 'દોઢસો': 150, 'અઢીસો': 250, 'पांचसौ': 500, 'पाँचसौ': 500,
+    'બસો': 200, 'બસ્સો': 200, 'बसो': 200, 'बस्सो': 200, 'દોઢસો': 150,
+    'અઢીસો': 250, 'पांचसौ': 500, 'पाँचसौ': 500,
   };
 
   /// "साढ़े तीन सौ" = 350: adds a half to the next number.
@@ -72,7 +73,7 @@ class IndicText {
 
   static const Set<String> _rupeeWords = {
     'रुपये', 'रुपए', 'रुपया', 'रूपये', 'રૂપિયા', 'રૂપિયો', 'rupees', 'rupee',
-    'rupaye', 'rupay', 'rupiya', 'rupiye', 'rs', 'rs.', '₹',
+    'rupaye', 'rupay', 'rupiya', 'rupiye', 'rs', 'rs.', '₹', 'रूपिया', 'रुपिया',
   };
 
   /// Script words that are also common verbs or words ("दो" = give,

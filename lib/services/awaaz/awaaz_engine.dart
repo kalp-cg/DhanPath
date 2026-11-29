@@ -264,7 +264,22 @@ class AwaazPhrases {
       if (who.isEmpty) return _t('$amt रुपये खर्च। $q', '$amt રૂપિયા ખર્ચ. $q', 'Spent $amt rupees. $q');
       return _t('$amt रुपये, $who। $q', '$amt રૂપિયા, $who. $q', '$amt rupees, $who. $q');
     }
-    final list = items.map((i) => '${amount(i.amount)} ${_who(i)}'.trim()).join(', ');
+    String part(ParsedVoiceItem i) {
+      final amt = amount(i.amount);
+      final who = _who(i);
+      if (i.type != TransactionType.income) return '$amt $who'.trim();
+      return _t(who.isEmpty ? '$amt मिले' : '$amt मिले $who से',
+          who.isEmpty ? '$amt મળ્યા' : '$amt મળ્યા $who પાસેથી',
+          who.isEmpty ? 'received $amt' : 'received $amt from $who');
+    }
+
+    final list = items.map(part).join(', ');
+    // A total only makes sense when all money went the same way.
+    final sameWay = items.every((i) => i.type == items.first.type);
+    if (!sameWay) {
+      return _t('${items.length} एंट्री: $list। $q', '${items.length} એન્ટ્રી: $list. $q',
+          '${items.length} entries: $list. $q');
+    }
     final total = amount(items.fold(0.0, (s, i) => s + i.amount));
     return _t('${items.length} एंट्री: $list। कुल $total रुपये। $q',
         '${items.length} એન્ટ્રી: $list. કુલ $total રૂપિયા. $q',
