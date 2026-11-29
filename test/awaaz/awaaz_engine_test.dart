@@ -159,6 +159,38 @@ void main() {
     });
   });
 
+  group('hisaab', () {
+    final day = DateTime(2026, 11, 29, 20);
+    Transaction e(double amt, String who, int h, {TransactionType type = TransactionType.expense, int d = 29}) =>
+        Transaction(amount: amt, merchantName: who, category: '', type: type, date: DateTime(2026, 11, d, h));
+    final book = AwaazLedger(now: day, transactions: [
+      e(20, 'ચા', 9),
+      e(500, 'રમેશ', 11),
+      e(200, 'રમેશ', 15, type: TransactionType.income),
+      e(100, 'Ramesh Kumar', 10, d: 20),
+    ]);
+    AwaazTurn ask(AwaazLanguage l, String heard) =>
+        AwaazEngine.respond(lang: l, heard: heard, pending: const [], ledger: book);
+
+    test('today is read out with money out and in', () {
+      expect(ask(AwaazLanguage.gujarati, 'આજનો હિસાબ').say,
+          'આજે 3 એન્ટ્રી: 20 ચા, 500 રમેશ, 200 મળ્યા રમેશ પાસેથી. કુલ ખર્ચ 520 રૂપિયા, મળ્યા 200 રૂપિયા.');
+      expect(AwaazIntentParser.classify('is hafte ka hisaab').period, AwaazPeriod.week);
+    });
+
+    test('per person, facts only', () {
+      expect(ask(AwaazLanguage.gujarati, 'રમેશનો હિસાબ').say, 'રમેશ: તમે 500 રૂપિયા આપ્યા અને 200 રૂપિયા મળ્યા.');
+      expect(ask(AwaazLanguage.hindi, 'ramesh ka hisaab').say, 'ramesh को आपने कुल 100 रुपये दिए।');
+      expect(ask(AwaazLanguage.hindi, 'सुरेश का हिसाब').say, 'सुरेश के नाम से कोई एंट्री नहीं मिली।');
+    });
+
+    test('empty day', () {
+      final empty = AwaazLedger(now: day, transactions: const []);
+      expect(AwaazEngine.respond(lang: AwaazLanguage.english, heard: "today's hisaab", pending: const [], ledger: empty).say,
+          'No entries today.');
+    });
+  });
+
   group('failures and warnings', () {
     test('empty or unclear speech asks again', () {
       expect(say(AwaazLanguage.hindi, '').say, 'माफ़ कीजिए, फिर से बोलिए।');

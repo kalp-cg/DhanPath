@@ -103,6 +103,29 @@ class AwaazEngine {
     switch (intent.kind) {
       case AwaazIntentKind.help:
         return AwaazTurn(p.help, pending: pending);
+      case AwaazIntentKind.summary:
+        final start = AwaazLedger.periodStart(intent.period, ledger.now);
+        final end = DateTime(ledger.now.year, ledger.now.month, ledger.now.day + 1);
+        final inPeriod = ledger.transactions
+            .where((t) => !t.isDeleted && !t.date.isBefore(start) && t.date.isBefore(end))
+            .toList()
+          ..sort((a, b) => a.date.compareTo(b.date));
+        final answer = p.summary(intent.period, inPeriod);
+        return AwaazTurn(pending.isEmpty ? answer : '${p.droppedPending} $answer');
+      case AwaazIntentKind.person:
+        final key = intent.name!.toLowerCase();
+        final mine = ledger.transactions.where((t) {
+          if (t.isDeleted) return false;
+          final who = t.merchantName.toLowerCase();
+          return who == key || who.split(RegExp(r'\s+')).contains(key);
+        });
+        double sum(bool income) => mine
+            .where((t) => income
+                ? t.type == TransactionType.income
+                : t.type == TransactionType.expense)
+            .fold(0.0, (s, t) => s + t.amount);
+        final answer = p.person(intent.name!, sum(false), sum(true));
+        return AwaazTurn(pending.isEmpty ? answer : '${p.droppedPending} $answer');
       case AwaazIntentKind.undo:
         if (lastSaved.isEmpty) return AwaazTurn(p.nothingToUndo, pending: pending);
         return AwaazTurn(p.undone(lastSaved), undo: true);
@@ -177,9 +200,9 @@ class AwaazPhrases {
       );
 
   String get help => _t(
-        'ऐसे बोलिए: "500 रमेश को दिए", "चाय 20", या पूछिए "आज कितना बचा?"। गलती हो तो बोलिए "पिछला हटाओ"।',
-        'આ રીતે બોલો: "રમેશને 500 આપ્યા", "ચા 20", અથવા પૂછો "આજે કેટલા બચ્યા?". ભૂલ થાય તો બોલો "છેલ્લું કાઢી નાખો".',
-        'Say "gave 500 to Ramesh" or "chai 20", or ask "how much is left today?". To fix a mistake, say "undo".',
+        'ऐसे बोलिए: "500 रमेश को दिए", "चाय 20", या पूछिए "आज कितना बचा?", "आज का हिसाब", "रमेश का हिसाब"। गलती हो तो बोलिए "पिछला हटाओ"।',
+        'આ રીતે બોલો: "રમેશને 500 આપ્યા", "ચા 20", અથવા પૂછો "આજે કેટલા બચ્યા?", "આજનો હિસાબ", "રમેશનો હિસાબ". ભૂલ થાય તો બોલો "છેલ્લું કાઢી નાખો".',
+        'Say "gave 500 to Ramesh" or "chai 20", or ask "how much is left today?", "today\'s hisaab", "Ramesh hisaab". To fix a mistake, say "undo".',
       );
 
   String undone(List<ParsedVoiceItem> items) {
@@ -240,9 +263,9 @@ class AwaazPhrases {
   String get trySaying => _t('ऐसे बोलकर देखिए:', 'આ રીતે બોલી જુઓ:', 'Try saying:');
 
   List<String> get examples => switch (lang) {
-        AwaazLanguage.hindi => ['500 रमेश को दिए', 'चाय 20', 'आज कितना बचा?'],
-        AwaazLanguage.gujarati => ['રમેશને 500 આપ્યા', 'ચા 20', 'આજે કેટલા બચ્યા?'],
-        AwaazLanguage.english => ['Gave 500 to Ramesh', 'Chai 20', 'How much is left today?'],
+        AwaazLanguage.hindi => ['500 रमेश को दिए', 'चाय 20', 'आज कितना बचा?', 'आज का हिसाब'],
+        AwaazLanguage.gujarati => ['રમેશને 500 આપ્યા', 'ચા 20', 'આજે કેટલા બચ્યા?', 'આજનો હિસાબ'],
+        AwaazLanguage.english => ['Gave 500 to Ramesh', 'Chai 20', 'How much is left today?', "Today's hisaab"],
       };
 
   String _who(ParsedVoiceItem i) => i.merchant.replaceAll(' / ', ' ').trim();
@@ -328,6 +351,56 @@ class AwaazPhrases {
     'Rent & Housing': 'ભાડા', 'Entertainment': 'મનોરંજન', 'Education': 'ભણતર',
     'Travel': 'પ્રવાસ',
   };
+
+  /// Today's (or this week's / month's) entries read out, last five shown.
+  String summary(AwaazPeriod period, List<Transaction> entries) {
+    final when = _period(period);
+    if (entries.isEmpty) {
+      return _t('$when कोई एंट्री नहीं है।', '$when કોઈ એન્ટ્રી નથી.', 'No entries $when.');
+    }
+    double total(bool income) => entries
+        .where((t) => (t.type == TransactionType.income) == income)
+        .fold(0.0, (s, t) => s + t.amount);
+    final out = total(false);
+    final got = total(true);
+    final shown = entries
+        .skip(entries.length > 5 ? entries.length - 5 : 0)
+        .map((t) {
+          final who = t.merchantName.replaceAll(' / ', ' ').trim();
+          final amt = amount(t.amount);
+          if (t.type != TransactionType.income) return '$amt $who'.trim();
+          return _t(who.isEmpty ? '$amt मिले' : '$amt मिले $who से',
+              who.isEmpty ? '$amt મળ્યા' : '$amt મળ્યા $who પાસેથી',
+              who.isEmpty ? 'received $amt' : 'received $amt from $who');
+        })
+        .join(', ');
+    final more = entries.length > 5 ? _t(' (आखिरी 5)', ' (છેલ્લી 5)', ' (last 5)') : '';
+    final gotText = got > 0
+        ? _t(', मिले ${amount(got)} रुपये', ', મળ્યા ${amount(got)} રૂપિયા', ', received ${amount(got)} rupees')
+        : '';
+    final n = entries.length;
+    return _t('$when $n एंट्री$more: $shown। कुल खर्च ${amount(out)} रुपये$gotText।',
+        '$when $n એન્ટ્રી$more: $shown. કુલ ખર્ચ ${amount(out)} રૂપિયા$gotText.',
+        '$n entries $when$more: $shown. Spent ${amount(out)} rupees$gotText.');
+  }
+
+  /// Money given to and received from one person. Facts only: it does not
+  /// guess who owes whom.
+  String person(String name, double gave, double got) {
+    final g = amount(gave);
+    final r = amount(got);
+    if (gave <= 0 && got <= 0) {
+      return _t('$name के नाम से कोई एंट्री नहीं मिली।', '$name ના નામે કોઈ એન્ટ્રી નથી.', 'No entries with $name.');
+    }
+    if (got <= 0) {
+      return _t('$name को आपने कुल $g रुपये दिए।', '$name ને તમે કુલ $g રૂપિયા આપ્યા.', 'You gave $name $g rupees in all.');
+    }
+    if (gave <= 0) {
+      return _t('$name से कुल $r रुपये मिले।', '$name પાસેથી કુલ $r રૂપિયા મળ્યા.', 'You received $r rupees from $name in all.');
+    }
+    return _t('$name: आपने $g रुपये दिए और $r रुपये मिले।', '$name: તમે $g રૂપિયા આપ્યા અને $r રૂપિયા મળ્યા.',
+        '$name: you gave $g rupees and received $r rupees.');
+  }
 
   String spent(AwaazPeriod period, String? category, double amt) {
     final when = _period(period);

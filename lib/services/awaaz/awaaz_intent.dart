@@ -1,7 +1,7 @@
 import '../compound_voice_parser.dart';
 import 'indic_text.dart';
 
-enum AwaazIntentKind { logEntry, askLeft, askSpent, yes, no, scam, undo, help, unknown }
+enum AwaazIntentKind { logEntry, askLeft, askSpent, yes, no, scam, undo, help, summary, person, unknown }
 
 enum AwaazPeriod { today, week, month }
 
@@ -15,6 +15,7 @@ class AwaazIntent {
     this.category,
     this.scam,
     this.amountFromWords = false,
+    this.name,
   });
 
   final AwaazIntentKind kind;
@@ -27,6 +28,9 @@ class AwaazIntent {
 
   /// The amount was heard as words ("पाँच सौ"), not digits.
   final bool amountFromWords;
+
+  /// The person in "रमेश का हिसाब" / "રમેશનો હિસાબ".
+  final String? name;
 }
 
 /// Routes one utterance to an intent using keywords in Hindi, Gujarati,
@@ -66,6 +70,20 @@ class AwaazIntentParser {
 
   static const _help = {'help', 'madad', 'sahay', 'मदद', 'सहायता', 'મદદ', 'સહાય'};
 
+  /// "aaj ka hisaab", "આજનો હિસાબ", "Ramesh ka hisaab": read entries out loud.
+  static const _hisaab = {
+    'hisaab', 'hisab', 'hisaab-kitaab', 'हिसाब', 'हिसाब-किताब', 'હિસાબ', 'summary', 'khata', 'खाता', 'ખાતું',
+  };
+
+  /// Words around a hisaab request that are not a person's name.
+  static const _hisaabFiller = {
+    'ka', 'ki', 'ke', 'ko', 'nu', 'no', 'ni', 'na', 'का', 'की', 'के', 'को', 'નો', 'નું', 'ની', 'ના',
+    'sunao', 'batao', 'bolo', 'kaho', 'suna', 'सुनाओ', 'बताओ', 'बोलो', 'સંભળાવો', 'કહો', 'બોલો', 'જણાવો',
+    'aaj', 'aaje', 'today', "today's", 'todays', 'आज', 'આજ', 'આજે', 'આજનો', 'આજનું', 'is', 'iss', 'इस', 'આ',
+    'mera', 'my', 'me', 'mujhe', 'मेरा', 'मुझे', 'મારો', 'મારું', 'મને', 'the', 'of', 'with', 'for',
+    'please', 'show', 'tell', 'read', 'pura', 'poora', 'पूरा', 'આખો', 'सारा', 'saara',
+  };
+
   static const _week = {
     'hafte', 'hafta', 'week', 'athvadiye', 'athvadiya',
     'हफ्ते', 'हफ़्ते', 'हफ्ता', 'सप्ताह', 'અઠવાડિયે', 'અઠવાડિયા', 'અઠવાડિયું',
@@ -89,6 +107,27 @@ class AwaazIntentParser {
 
     if (!hasDigits && any(_undo)) return const AwaazIntent(AwaazIntentKind.undo);
     if (!hasDigits && any(_help)) return const AwaazIntent(AwaazIntentKind.help);
+    if (!hasDigits && any(_hisaab)) {
+      final period = any(_week)
+          ? AwaazPeriod.week
+          : (any(_month) ? AwaazPeriod.month : AwaazPeriod.today);
+      final name = heard
+          .split(_split)
+          .where((t) {
+            final l = t.toLowerCase();
+            return t.isNotEmpty &&
+                !_hisaab.contains(l) &&
+                !_hisaabFiller.contains(l) &&
+                !_week.contains(l) &&
+                !_month.contains(l);
+          })
+          .map(_stripCaseEnding)
+          .join(' ')
+          .trim();
+      return name.isEmpty
+          ? AwaazIntent(AwaazIntentKind.summary, period: period)
+          : AwaazIntent(AwaazIntentKind.person, name: name);
+    }
 
     if (!hasDigits && tokens.length <= 5) {
       // "haan na" / "हाँ ना" is a tag question meaning yes.
@@ -124,6 +163,16 @@ class AwaazIntentParser {
       }
     }
     return const AwaazIntent(AwaazIntentKind.unknown);
+  }
+
+  /// "રમેશનો" -> "રમેશ".
+  static String _stripCaseEnding(String token) {
+    for (final suffix in const ['નો', 'નું', 'ની', 'ના', 'ને']) {
+      if (token.length > suffix.length + 1 && token.endsWith(suffix)) {
+        return token.substring(0, token.length - suffix.length);
+      }
+    }
+    return token;
   }
 
   /// Common UPI fraud scripts. A helper, not a guarantee: it reacts to what

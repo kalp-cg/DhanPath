@@ -73,6 +73,8 @@ One screen, a language picker (हिन्दी · ગુજરાતી · En
 | chai 20 aur 100 petrol | 2 entries: 20 chai, 100 petrol. Total 120 rupees. Is that right? |
 | आज कितना बचा? | आज 280 रुपये बचे हैं। आज 120 रुपये खर्च हुए। |
 | is hafte khane pe kitna gaya | इस हफ्ते खाने पर 420 रुपये खर्च हुए। |
+| આજનો હિસાબ | આજે 3 એન્ટ્રી: 20 ચા, 500 રમેશ, 200 મળ્યા રમેશ પાસેથી. કુલ ખર્ચ 520 રૂપિયા, મળ્યા 200 રૂપિયા. |
+| સો રૂપિયા મેં દોસ્તને આપ્યા અને બસ્સો દોસ્તે મને આપ્યા | 2 એન્ટ્રી: 100 દોસ્ત, 200 મળ્યા દોસ્ત પાસેથી. સાચું છે? (one out, one in) |
 | usne bola PIN daalo, 5000 milenge | सावधान। पैसे लेने के लिए कभी UPI पिन नहीं डालना पड़ता… शक हो तो 1930 पर कॉल कीजिए। |
 | *(mumbled)* | माफ़ कीजिए, फिर से बोलिए। After two misses it shows three example sentences to tap. |
 
