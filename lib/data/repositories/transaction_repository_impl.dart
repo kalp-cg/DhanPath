@@ -2,6 +2,7 @@ import 'package:sqflite/sqflite.dart' hide Transaction;
 import '../../domain/repositories/transaction_repository.dart';
 import '../../models/transaction_model.dart';
 import '../../services/database_helper.dart';
+import '../../services/rule_service.dart';
 import '../../core/utils/result.dart';
 import '../../core/error/failures.dart';
 
@@ -164,12 +165,13 @@ class TransactionRepositoryImpl implements TransactionRepository {
   @override
   Future<Result<int>> insertTransaction(Transaction transaction) async {
     try {
-      await _databaseHelper.upsertAccountFromTransaction(transaction);
+      final processed = await RuleService().applyRules(transaction);
+      await _databaseHelper.upsertAccountFromTransaction(processed);
 
       final db = await _databaseHelper.database;
       final id = await db.insert(
         'transactions',
-        transaction.toMap(),
+        processed.toMap(),
         conflictAlgorithm: ConflictAlgorithm.ignore,
       );
 

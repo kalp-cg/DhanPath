@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/widgets.dart';
+import '../core/utils/release_logging.dart';
 import 'package:telephony/telephony.dart';
 import 'package:sqflite/sqflite.dart' hide Transaction;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,6 +11,9 @@ import 'emi_parser.dart';
 import 'split_bill_parser.dart';
 import 'bill_reminder_parser.dart';
 import 'smart_notification_engine.dart';
+import 'rule_service.dart';
+import 'duplicate_detector.dart';
+import 'unrecognized_sms_policy.dart';
 import '../core/parsers/bank_parser_factory.dart';
 import 'notification_service.dart';
 
@@ -19,6 +23,7 @@ void backgroundMessageHandler(SmsMessage message) async {
   // MUST initialize when running in a background isolate!
   WidgetsFlutterBinding.ensureInitialized();
   DartPluginRegistrant.ensureInitialized();
+  silenceLogsInRelease();
 
   // MUST initialize notifications for background isolates!
   await NotificationService().initialize();
@@ -48,18 +53,25 @@ void backgroundMessageHandler(SmsMessage message) async {
         'transactions',
         where:
             'amount = ? AND type = ? AND date BETWEEN ? AND ? AND is_deleted = 0',
+        columns: ['date', 'reference'],
         whereArgs: [transaction.amount, typeStr, from, to],
-        limit: 1,
       );
-      if (existing.isNotEmpty) {
+      if (DuplicateDetector.matchesAny(
+        reference: transaction.reference,
+        date: transaction.date,
+        candidates: existing,
+      )) {
         debugPrint(
           '⏭️ Skipped duplicate transaction: ${transaction.merchantName} Rs.${transaction.amount}',
         );
         return;
       }
 
+      // Apply user automation rules
+      final processed = await RuleService().applyRules(transaction);
+
       // Save transaction and capture the auto-generated ID
-      final transactionId = await DatabaseHelper.instance.create(transaction);
+      final transactionId = await DatabaseHelper.instance.create(processed);
 
       // ==================== AUTO-DETECT & UPDATE FEATURES ====================
 
@@ -106,8 +118,8 @@ void backgroundMessageHandler(SmsMessage message) async {
             );
             debugPrint(
               isCompleted
-                  ? 'EMI COMPLETED: ${matchingEmi['lender_name']} - All ${tenureMonths} months paid!'
-                  : 'EMI updated: ${matchingEmi['lender_name']} - Month ${newPaidMonths}/${tenureMonths}',
+                  ? 'EMI COMPLETED: ${matchingEmi['lender_name']} - All $tenureMonths months paid!'
+                  : 'EMI updated: ${matchingEmi['lender_name']} - Month $newPaidMonths/$tenureMonths',
             );
           }
         }
@@ -327,19 +339,18 @@ class SmsService {
     if (resetScan) {
       await prefs.remove('last_sms_scan_timestamp');
     }
-    final lastScanMs = prefs.getInt('last_sms_scan_timestamp') ?? 0;
+    var lastScanMs = prefs.getInt('last_sms_scan_timestamp') ?? 0;
+    // A watermark in the future (clock changed) would hide every new SMS.
+    if (lastScanMs > DateTime.now().millisecondsSinceEpoch) lastScanMs = 0;
 
-    List<SmsMessage> messages = await telephony.getInboxSms(
+    // Incremental: only messages newer than the last scan. No new messages
+    // means nothing to do (a full re-scan here used to re-parse the whole
+    // inbox on every sync and re-store every unrecognised SMS).
+    final List<SmsMessage> messages = await telephony.getInboxSms(
       filter: lastScanMs > 0
           ? SmsFilter.where(SmsColumn.DATE).greaterThan(lastScanMs.toString())
           : null,
     );
-
-    // If timestamp filter returned 0 messages but we had a saved timestamp,
-    // retry without the filter (covers stale timestamp edge-case).
-    if (messages.isEmpty && lastScanMs > 0) {
-      messages = await telephony.getInboxSms();
-    }
 
     int count = 0;
     final db = await DatabaseHelper.instance.database;
@@ -348,7 +359,8 @@ class SmsService {
     // In-memory dedup: stores (amount, typeName, tsMs) of transactions
     // already committed this scan. Avoids BGGB-style dual-SMS duplicates
     // regardless of bucket boundaries or batch-commit timing.
-    final List<({double amount, String type, int tsMs})> committedThisScan = [];
+    final List<({double amount, String type, int tsMs, String? ref})>
+    committedThisScan = [];
     const dedupWindowMs = 2 * 60 * 1000; // 2-minute window
 
     for (var message in messages) {
@@ -375,11 +387,18 @@ class SmsService {
           // Step 1: In-memory check against already-committed SMS in this scan.
           // This catches same-batch duplicates even if timestamps straddle a
           // bucket boundary (unlike the old ~/ 120000 approach).
+          final ref = parsedTxn.reference;
           final inMemoryDupe = committedThisScan.any(
             (s) =>
                 s.amount == amt &&
                 s.type == typ &&
-                (tsMs - s.tsMs).abs() <= dedupWindowMs,
+                (tsMs - s.tsMs).abs() <= dedupWindowMs &&
+                DuplicateDetector.isDuplicate(
+                  reference: ref,
+                  date: DateTime.fromMillisecondsSinceEpoch(tsMs),
+                  existingReference: s.ref,
+                  existingDate: DateTime.fromMillisecondsSinceEpoch(s.tsMs),
+                ),
           );
           if (inMemoryDupe) continue;
 
@@ -395,24 +414,38 @@ class SmsService {
             'transactions',
             where:
                 'amount = ? AND type = ? AND date BETWEEN ? AND ? AND is_deleted = 0',
+            columns: ['date', 'reference'],
             whereArgs: [amt, typ, from, to],
-            limit: 1,
           );
-          if (existing.isNotEmpty) {
-            committedThisScan.add((amount: amt, type: typ, tsMs: tsMs));
+          if (DuplicateDetector.matchesAny(
+            reference: ref,
+            date: DateTime.fromMillisecondsSinceEpoch(tsMs),
+            candidates: existing,
+          )) {
+            committedThisScan.add(
+              (amount: amt, type: typ, tsMs: tsMs, ref: ref),
+            );
             continue;
           }
 
-          // Step 3: Commit immediately so subsequent SMS in this loop see it.
+          // Step 3: Apply automation rules & commit immediately so subsequent SMS in this loop see it.
+          final rawTxn = parsedTxn.toTransaction();
+          final processed = await RuleService().applyRules(rawTxn);
           await db.insert(
             'transactions',
-            parsedTxn.toTransaction().toMap(),
+            processed.toMap(),
             conflictAlgorithm: ConflictAlgorithm.ignore,
           );
-          committedThisScan.add((amount: amt, type: typ, tsMs: tsMs));
+          committedThisScan.add(
+            (amount: amt, type: typ, tsMs: tsMs, ref: ref),
+          );
           count++;
-        } else {
-          // Unrecognized by current parsers — save for review
+        } else if (UnrecognizedSmsPolicy.shouldKeep(
+          sender: message.address,
+          body: message.body,
+        )) {
+          // Unrecognised but mentions an amount: keep for review. OTPs and
+          // personal messages are never stored.
           await db.insert('unrecognized_sms', {
             'sender': message.address,
             'body': message.body,
@@ -426,6 +459,8 @@ class SmsService {
         }
       }
     }
+
+    await DatabaseHelper.pruneUnrecognizedSms(db);
 
     // Save scan timestamp for incremental scanning next time
     if (newestTimestamp > lastScanMs) {

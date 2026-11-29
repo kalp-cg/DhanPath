@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'package:sqflite/sqflite.dart' show Database;
 import '../models/transaction_model.dart';
 import 'database_helper.dart';
+import '../core/categories.dart';
 
 class RuleCondition {
   final String field; // 'merchant', 'body', 'amount', 'sender'
@@ -87,22 +89,34 @@ class Rule {
 class RuleService {
   final DatabaseHelper _dbContext = DatabaseHelper.instance;
 
+  // Rules are read on every incoming SMS/notification; a bulk inbox scan would
+  // otherwise query the table once per message. Invalidated on every write,
+  // and keyed to the Database instance so a backup restore (which closes and
+  // reopens the DB) can never serve stale rules.
+  static List<Rule>? _cache;
+  static Object? _cacheDb;
+
   Future<List<Rule>> getRules() async {
     final db = await _dbContext.database;
+    final cached = _cache;
+    if (cached != null && identical(db, _cacheDb)) return cached;
     final List<Map<String, dynamic>> maps = await db.query(
       'rules',
       orderBy: 'priority DESC, id ASC',
     );
-    return List.generate(maps.length, (i) => Rule.fromMap(maps[i]));
+    _cacheDb = db;
+    return _cache = List.unmodifiable(maps.map(Rule.fromMap));
   }
 
   Future<int> addRule(Rule rule) async {
     final db = await _dbContext.database;
+    _cache = null;
     return await db.insert('rules', rule.toMap());
   }
 
   Future<int> updateRule(Rule rule) async {
     final db = await _dbContext.database;
+    _cache = null;
     return await db.update(
       'rules',
       rule.toMap(),
@@ -113,79 +127,145 @@ class RuleService {
 
   Future<int> deleteRule(int id) async {
     final db = await _dbContext.database;
+    _cache = null;
     return await db.delete('rules', where: 'id = ?', whereArgs: [id]);
   }
 
-  // Apply rules to a transaction and return the modified transaction
-  Future<Transaction> applyRules(Transaction transaction) async {
-    final rules = await getRules();
-    var modifiedTx = transaction;
+  /// Priority for rules learned from a recategorisation: above hand-made
+  /// rules (default 1) because an exact merchant match is more specific.
+  static const learnedRulePriority = 5;
 
-    // Create a mutable copy-like structure since Transaction might be immutable
-    // Assuming Transaction has copyWith or we create a new one.
-    // Let's assume we modify fields. Since Transaction fields are final, we need to create a new one.
+  /// Number of other live transactions from [merchant] not yet in [category].
+  Future<int> countRecategorisable(String merchant, String category) async {
+    final db = await _dbContext.database;
+    final rows = await db.rawQuery(
+      'SELECT COUNT(*) AS n FROM transactions '
+      'WHERE LOWER(TRIM(merchant_name)) = ? AND category != ? AND is_deleted = 0',
+      [merchant.trim().toLowerCase(), category],
+    );
+    return (rows.first['n'] as num?)?.toInt() ?? 0;
+  }
 
-    String category = transaction.category;
-    String description = transaction.description ?? '';
-    TransactionType type = transaction.type;
-    // We can't easily change field names without a copyWith.
-    // I'll assume Transaction has a copyWith method or I'll implement one/manual copy.
+  /// Remember "[merchant] is always [category]": upserts an exact-match rule
+  /// for future transactions and recategorises existing ones. Returns the
+  /// number of transactions changed.
+  Future<int> learnMerchantCategory(String merchant, String category) async {
+    final db = await _dbContext.database;
+    _cache = null;
+    return learnMerchantCategoryIn(db, merchant, category);
+  }
 
-    for (var rule in rules) {
-      if (!rule.enabled) continue;
+  static Future<int> learnMerchantCategoryIn(
+    Database db,
+    String merchant,
+    String category,
+  ) async {
+    final m = merchant.trim();
+    if (m.isEmpty || category.trim().isEmpty) return 0;
+    final key = m.toLowerCase();
+    final now = DateTime.now().toIso8601String();
 
-      bool matches = true;
-      // AND logic for conditions
-      for (var condition in rule.conditions) {
-        if (!_checkCondition(condition, modifiedTx)) {
-          matches = false;
+    return db.transaction((txn) async {
+      final rows = await txn.query('rules');
+      Map<String, Object?>? existing;
+      for (final row in rows) {
+        final rule = Rule.fromMap(row);
+        if (rule.conditions.length == 1 &&
+            rule.conditions.first.field == 'merchant' &&
+            rule.conditions.first.operator == 'equals' &&
+            rule.conditions.first.value.trim().toLowerCase() == key &&
+            rule.actions.every((a) => a.type == 'set_category')) {
+          existing = row;
           break;
         }
       }
 
-      if (matches) {
-        print('Rule matched: ${rule.name}');
+      final actions = jsonEncode([
+        RuleAction(type: 'set_category', value: category).toJson(),
+      ]);
+      if (existing != null) {
+        await txn.update(
+          'rules',
+          {'actions': actions, 'enabled': 1, 'updated_at': now},
+          where: 'id = ?',
+          whereArgs: [existing['id']],
+        );
+      } else {
+        await txn.insert('rules', {
+          'name': '$m is $category',
+          'priority': learnedRulePriority,
+          'enabled': 1,
+          'conditions': jsonEncode([
+            RuleCondition(field: 'merchant', operator: 'equals', value: m).toJson(),
+          ]),
+          'actions': actions,
+          'created_at': now,
+          'updated_at': now,
+        });
+      }
 
-        for (var action in rule.actions) {
-          switch (action.type) {
-            case 'set_category':
-              category = action.value;
-              break;
-            case 'mark_as_investment':
-              // Set category to Investment
-              category = 'Investment';
-              break;
-            case 'set_description':
-              description = action.value;
-              break;
-            case 'mark_as_transfer':
-              type = TransactionType.transfer;
-              break;
-          }
+      return txn.update(
+        'transactions',
+        {'category': category},
+        where: 'LOWER(TRIM(merchant_name)) = ? AND category != ? AND is_deleted = 0',
+        whereArgs: [key, category],
+      );
+    });
+  }
+
+  /// Apply the user's rules to a transaction.
+  /// Built-in merchant categorisation runs first (only when the parser left
+  /// a placeholder), then the user's own rules, which always win.
+  Future<Transaction> applyRules(Transaction transaction) async {
+    final base = transaction.copyWith(
+      category: Categories.resolve(
+        current: transaction.category,
+        merchant: transaction.merchantName,
+        type: transaction.type,
+      ),
+    );
+    return applyRulesTo(await getRules(), base);
+  }
+
+  /// Pure rule evaluation. [rules] must be sorted highest priority first.
+  ///
+  /// Conditions within a rule are ANDed. For each field a rule can set
+  /// (category, description, type), the highest-priority matching rule wins.
+  /// All other transaction fields are preserved unchanged.
+  static Transaction applyRulesTo(List<Rule> rules, Transaction transaction) {
+    String? category;
+    String? description;
+    TransactionType? type;
+
+    for (final rule in rules) {
+      if (!rule.enabled || rule.conditions.isEmpty) continue;
+      if (!rule.conditions.every((c) => _checkCondition(c, transaction))) {
+        continue;
+      }
+      for (final action in rule.actions) {
+        switch (action.type) {
+          case 'set_category':
+            category ??= action.value;
+          case 'mark_as_investment':
+            category ??= 'Investment';
+          case 'set_description':
+            description ??= action.value;
+          case 'mark_as_transfer':
+            type ??= TransactionType.transfer;
         }
       }
     }
 
-    // Return new transaction with updates
-    // Assuming Transaction constructor
-    return Transaction(
-      id: transaction.id,
-      amount: transaction.amount,
-      merchantName: transaction.merchantName,
+    return transaction.copyWith(
       category: category,
-      type: type,
-      date: transaction.date,
-      description: description.isNotEmpty
+      description: (description != null && description.isNotEmpty)
           ? description
-          : transaction.description,
-      smsBody: transaction.smsBody,
-      bankName: transaction.bankName,
-      accountNumber: transaction.accountNumber,
-      isRecurring: transaction.isRecurring,
+          : null,
+      type: type,
     );
   }
 
-  bool _checkCondition(RuleCondition condition, Transaction tx) {
+  static bool _checkCondition(RuleCondition condition, Transaction tx) {
     String fieldValue = '';
     switch (condition.field) {
       case 'merchant':
@@ -204,8 +284,8 @@ class RuleService {
         return false;
     }
 
-    final val = condition.value.toLowerCase();
-    final field = fieldValue.toLowerCase();
+    final val = condition.value.trim().toLowerCase();
+    final field = fieldValue.trim().toLowerCase();
 
     switch (condition.operator) {
       case 'contains':

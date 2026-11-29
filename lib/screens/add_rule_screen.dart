@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../services/rule_service.dart';
-import '../theme/app_theme.dart';
 
 class AddRuleScreen extends StatefulWidget {
   const AddRuleScreen({super.key});
@@ -12,10 +11,10 @@ class AddRuleScreen extends StatefulWidget {
 class _AddRuleScreenState extends State<AddRuleScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
+
   final List<RuleCondition> _conditions = [];
   final List<RuleAction> _actions = [];
 
-  // Temporary state for adding new condition/action
   String _condField = 'merchant';
   String _condOp = 'contains';
   final _condValueController = TextEditingController();
@@ -23,26 +22,55 @@ class _AddRuleScreenState extends State<AddRuleScreen> {
   String _actionType = 'set_category';
   final _actionValueController = TextEditingController();
 
+  static const canvasBg = Color(0xFFF5F2EB);
+  static const cardBg = Color(0xFFFBFAF6);
+  static const heroGreen = Color(0xFF14532D);
+  static const textDark = Color(0xFF1C1917);
+  static const textMuted = Color(0xFF66605B);
+  static const borderColor = Color(0xFFD9D3C5);
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: canvasBg,
       appBar: AppBar(
-        title: const Text('Create Rule'),
-        backgroundColor: Theme.of(context).cardColor,
+        title: const Text(
+          'Create Rule',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            color: textDark,
+          ),
+        ),
+        backgroundColor: canvasBg,
         elevation: 0,
+        scrolledUnderElevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: textDark),
+          onPressed: () => Navigator.pop(context),
+        ),
         actions: [
-          TextButton(
-            onPressed: _saveRule,
-            child: const Text(
-              'SAVE',
-              style: TextStyle(fontWeight: FontWeight.bold),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: ElevatedButton(
+              onPressed: _saveRule,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: heroGreen,
+                foregroundColor: Colors.white,
+                shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                elevation: 0,
+              ),
+              child: const Text(
+                'SAVE RULE',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, letterSpacing: 0.5),
+              ),
             ),
           ),
         ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(20),
         child: Form(
           key: _formKey,
           child: Column(
@@ -50,24 +78,30 @@ class _AddRuleScreenState extends State<AddRuleScreen> {
             children: [
               TextFormField(
                 controller: _nameController,
+                style: const TextStyle(color: textDark),
                 decoration: const InputDecoration(
                   labelText: 'Rule Name',
-                  border: OutlineInputBorder(),
                   hintText: 'e.g. Starbucks to Coffee',
+                  labelStyle: TextStyle(color: textMuted),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.zero),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.zero,
+                    borderSide: BorderSide(color: heroGreen),
+                  ),
                 ),
                 validator: (val) =>
                     val == null || val.isEmpty ? 'Required' : null,
               ),
               const SizedBox(height: 24),
 
-              _buildSectionHeader('If transaction matches...'),
+              _buildSectionHeader('IF TRANSACTION MATCHES...'),
               ..._conditions.map((c) => _buildConditionItem(c)),
               const SizedBox(height: 8),
               _buildAddConditionForm(),
 
               const SizedBox(height: 24),
 
-              _buildSectionHeader('Then perform actions...'),
+              _buildSectionHeader('THEN PERFORM ACTIONS...'),
               ..._actions.map((a) => _buildActionItem(a)),
               const SizedBox(height: 8),
               _buildAddActionForm(),
@@ -82,24 +116,33 @@ class _AddRuleScreenState extends State<AddRuleScreen> {
 
   Widget _buildSectionHeader(String title) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 10),
       child: Text(
         title,
         style: const TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.bold,
-          color: AppTheme.primaryColor,
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          color: textMuted,
+          letterSpacing: 0.8,
         ),
       ),
     );
   }
 
   Widget _buildConditionItem(RuleCondition c) {
-    return Card(
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: cardBg,
+        border: Border.all(color: borderColor, width: 1.0),
+      ),
       child: ListTile(
-        title: Text('${c.field} ${c.operator} "${c.value}"'),
+        title: Text(
+          '${c.field} ${c.operator} "${c.value}"',
+          style: const TextStyle(fontWeight: FontWeight.w600, color: textDark, fontSize: 14),
+        ),
         trailing: IconButton(
-          icon: const Icon(Icons.close, color: Colors.grey),
+          icon: const Icon(Icons.close_rounded, color: textMuted, size: 18),
           onPressed: () => setState(() => _conditions.remove(c)),
         ),
         dense: true,
@@ -108,11 +151,19 @@ class _AddRuleScreenState extends State<AddRuleScreen> {
   }
 
   Widget _buildActionItem(RuleAction a) {
-    return Card(
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: cardBg,
+        border: Border.all(color: borderColor, width: 1.0),
+      ),
       child: ListTile(
-        title: Text('${a.type.replaceAll('_', ' ')} "${a.value}"'),
+        title: Text(
+          '${a.type.replaceAll('_', ' ')}: "${a.value}"',
+          style: const TextStyle(fontWeight: FontWeight.w600, color: textDark, fontSize: 14),
+        ),
         trailing: IconButton(
-          icon: const Icon(Icons.close, color: Colors.grey),
+          icon: const Icon(Icons.close_rounded, color: textMuted, size: 18),
           onPressed: () => setState(() => _actions.remove(a)),
         ),
         dense: true,
@@ -122,11 +173,10 @@ class _AddRuleScreenState extends State<AddRuleScreen> {
 
   Widget _buildAddConditionForm() {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.withOpacity(0.3)),
+        color: cardBg,
+        border: Border.all(color: borderColor, width: 1.0),
       ),
       child: Column(
         children: [
@@ -135,20 +185,22 @@ class _AddRuleScreenState extends State<AddRuleScreen> {
               Expanded(
                 child: DropdownButtonFormField<String>(
                   value: _condField,
+                  dropdownColor: cardBg,
                   decoration: const InputDecoration(
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 0,
+                    labelText: 'Field',
+                    labelStyle: TextStyle(color: textMuted, fontSize: 12),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.zero),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.zero,
+                      borderSide: BorderSide(color: heroGreen),
                     ),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   ),
                   items: const [
-                    DropdownMenuItem(
-                      value: 'merchant',
-                      child: Text('Merchant'),
-                    ),
-                    DropdownMenuItem(value: 'amount', child: Text('Amount')),
-                    DropdownMenuItem(value: 'body', child: Text('Body')),
-                    DropdownMenuItem(value: 'bank', child: Text('Bank')),
+                    DropdownMenuItem(value: 'merchant', child: Text('Merchant', style: TextStyle(color: textDark))),
+                    DropdownMenuItem(value: 'amount', child: Text('Amount', style: TextStyle(color: textDark))),
+                    DropdownMenuItem(value: 'body', child: Text('Body', style: TextStyle(color: textDark))),
+                    DropdownMenuItem(value: 'bank', child: Text('Bank', style: TextStyle(color: textDark))),
                   ],
                   onChanged: (v) => setState(() => _condField = v!),
                 ),
@@ -157,46 +209,55 @@ class _AddRuleScreenState extends State<AddRuleScreen> {
               Expanded(
                 child: DropdownButtonFormField<String>(
                   value: _condOp,
+                  dropdownColor: cardBg,
                   decoration: const InputDecoration(
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 0,
+                    labelText: 'Operator',
+                    labelStyle: TextStyle(color: textMuted, fontSize: 12),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.zero),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.zero,
+                      borderSide: BorderSide(color: heroGreen),
                     ),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   ),
                   items: const [
-                    DropdownMenuItem(
-                      value: 'contains',
-                      child: Text('Contains'),
-                    ),
-                    DropdownMenuItem(value: 'equals', child: Text('Equals')),
-                    DropdownMenuItem(
-                      value: 'startsWith',
-                      child: Text('Starts With'),
-                    ),
-                    DropdownMenuItem(value: 'gt', child: Text('>')),
-                    DropdownMenuItem(value: 'lt', child: Text('<')),
+                    DropdownMenuItem(value: 'contains', child: Text('Contains', style: TextStyle(color: textDark))),
+                    DropdownMenuItem(value: 'equals', child: Text('Equals', style: TextStyle(color: textDark))),
+                    DropdownMenuItem(value: 'startsWith', child: Text('Starts With', style: TextStyle(color: textDark))),
+                    DropdownMenuItem(value: 'gt', child: Text('>', style: TextStyle(color: textDark))),
+                    DropdownMenuItem(value: 'lt', child: Text('<', style: TextStyle(color: textDark))),
                   ],
                   onChanged: (v) => setState(() => _condOp = v!),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
                 child: TextField(
                   controller: _condValueController,
+                  style: const TextStyle(color: textDark),
                   decoration: const InputDecoration(
-                    hintText: 'Value',
-                    isDense: true,
+                    hintText: 'Value to match',
+                    hintStyle: TextStyle(color: textMuted, fontSize: 13),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.zero),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.zero,
+                      borderSide: BorderSide(color: heroGreen),
+                    ),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                   ),
                 ),
               ),
-              IconButton(
-                icon: const Icon(
-                  Icons.add_circle,
-                  color: AppTheme.primaryColor,
+              const SizedBox(width: 8),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: heroGreen,
+                  foregroundColor: Colors.white,
+                  shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 ),
                 onPressed: () {
                   if (_condValueController.text.isNotEmpty) {
@@ -212,6 +273,7 @@ class _AddRuleScreenState extends State<AddRuleScreen> {
                     });
                   }
                 },
+                child: const Text('ADD', style: TextStyle(fontWeight: FontWeight.w700)),
               ),
             ],
           ),
@@ -222,11 +284,10 @@ class _AddRuleScreenState extends State<AddRuleScreen> {
 
   Widget _buildAddActionForm() {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.withOpacity(0.3)),
+        color: cardBg,
+        border: Border.all(color: borderColor, width: 1.0),
       ),
       child: Row(
         children: [
@@ -234,22 +295,21 @@ class _AddRuleScreenState extends State<AddRuleScreen> {
             flex: 2,
             child: DropdownButtonFormField<String>(
               value: _actionType,
+              dropdownColor: cardBg,
               isExpanded: true,
               decoration: const InputDecoration(
-                contentPadding: EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 0,
+                labelText: 'Action',
+                labelStyle: TextStyle(color: textMuted, fontSize: 12),
+                border: OutlineInputBorder(borderRadius: BorderRadius.zero),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.zero,
+                  borderSide: BorderSide(color: heroGreen),
                 ),
+                contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               ),
               items: const [
-                DropdownMenuItem(
-                  value: 'set_category',
-                  child: Text('Set Category'),
-                ),
-                DropdownMenuItem(
-                  value: 'set_description',
-                  child: Text('Set Desc'),
-                ),
+                DropdownMenuItem(value: 'set_category', child: Text('Set Category', style: TextStyle(color: textDark, fontSize: 13))),
+                DropdownMenuItem(value: 'set_description', child: Text('Set Desc', style: TextStyle(color: textDark, fontSize: 13))),
               ],
               onChanged: (v) => setState(() => _actionType = v!),
             ),
@@ -259,14 +319,27 @@ class _AddRuleScreenState extends State<AddRuleScreen> {
             flex: 2,
             child: TextField(
               controller: _actionValueController,
+              style: const TextStyle(color: textDark),
               decoration: const InputDecoration(
-                hintText: 'Value',
-                isDense: true,
+                hintText: 'Action value',
+                hintStyle: TextStyle(color: textMuted, fontSize: 13),
+                border: OutlineInputBorder(borderRadius: BorderRadius.zero),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.zero,
+                  borderSide: BorderSide(color: heroGreen),
+                ),
+                contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
               ),
             ),
           ),
-          IconButton(
-            icon: const Icon(Icons.add_circle, color: AppTheme.primaryColor),
+          const SizedBox(width: 8),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: heroGreen,
+              foregroundColor: Colors.white,
+              shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            ),
             onPressed: () {
               if (_actionValueController.text.isNotEmpty) {
                 setState(() {
@@ -280,6 +353,7 @@ class _AddRuleScreenState extends State<AddRuleScreen> {
                 });
               }
             },
+            child: const Text('ADD', style: TextStyle(fontWeight: FontWeight.w700)),
           ),
         ],
       ),
@@ -302,7 +376,7 @@ class _AddRuleScreenState extends State<AddRuleScreen> {
         conditions: _conditions,
         actions: _actions,
         enabled: true,
-        priority: 1, // Default priority
+        priority: 1,
       );
 
       await RuleService().addRule(rule);

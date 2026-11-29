@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../services/rule_service.dart';
-import '../theme/app_theme.dart';
 import 'add_rule_screen.dart';
 
 class RulesScreen extends StatefulWidget {
@@ -14,6 +13,13 @@ class _RulesScreenState extends State<RulesScreen> {
   final RuleService _ruleService = RuleService();
   List<Rule> _rules = [];
   bool _isLoading = true;
+
+  static const canvasBg = Color(0xFFF5F2EB);
+  static const cardBg = Color(0xFFFBFAF6);
+  static const heroGreen = Color(0xFF14532D);
+  static const textDark = Color(0xFF1C1917);
+  static const textMuted = Color(0xFF66605B);
+  static const borderColor = Color(0xFFD9D3C5);
 
   @override
   void initState() {
@@ -34,54 +40,82 @@ class _RulesScreenState extends State<RulesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: canvasBg,
       appBar: AppBar(
-        title: const Text('Automation Rules'),
-        backgroundColor: Theme.of(context).cardColor,
+        title: const Text(
+          'Automation Rules',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            color: textDark,
+          ),
+        ),
+        backgroundColor: canvasBg,
         elevation: 0,
+        scrolledUnderElevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: textDark),
+          onPressed: () => Navigator.pop(context),
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add_rounded, color: heroGreen, size: 26),
+            onPressed: _navigateToAddRule,
+          ),
+        ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: CircularProgressIndicator(color: heroGreen))
           : _rules.isEmpty
           ? Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.rule, size: 64, color: Colors.grey[400]),
+                  const Icon(Icons.rule_folder_outlined, size: 54, color: textMuted),
                   const SizedBox(height: 16),
-                  Text(
-                    'No rules defined',
-                    style: TextStyle(color: Colors.grey[600], fontSize: 16),
+                  const Text(
+                    'No automation rules defined',
+                    style: TextStyle(color: textMuted, fontSize: 15, fontWeight: FontWeight.w600),
                   ),
-                  const SizedBox(height: 8),
-                  TextButton(
+                  const SizedBox(height: 16),
+                  ElevatedButton.icon(
                     onPressed: _navigateToAddRule,
-                    child: const Text('Create your first rule'),
+                    icon: const Icon(Icons.add, size: 16),
+                    label: const Text('CREATE FIRST RULE'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: heroGreen,
+                      foregroundColor: Colors.white,
+                      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+                    ),
                   ),
                 ],
               ),
             )
           : ListView.builder(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
               itemCount: _rules.length,
               itemBuilder: (context, index) {
                 final rule = _rules[index];
-                return Card(
+                return Container(
                   margin: const EdgeInsets.only(bottom: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                  decoration: BoxDecoration(
+                    color: cardBg,
+                    border: Border.all(color: borderColor, width: 1.0),
                   ),
                   child: ExpansionTile(
+                    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+                    collapsedShape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
                     title: Text(
                       rule.name,
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: textDark),
                     ),
                     subtitle: Text(
                       '${rule.conditions.length} conditions • ${rule.actions.length} actions',
+                      style: const TextStyle(color: textMuted, fontSize: 12),
                     ),
                     leading: Switch(
                       value: rule.enabled,
-                      activeColor: AppTheme.primaryColor,
+                      activeColor: heroGreen,
                       onChanged: (val) => _toggleRule(rule, val),
                     ),
                     children: [
@@ -90,12 +124,14 @@ class _RulesScreenState extends State<RulesScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Divider(),
+                            const Divider(color: borderColor),
                             const Text(
-                              'Conditions:',
+                              'CONDITIONS:',
                               style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 11,
+                                color: textMuted,
+                                letterSpacing: 0.8,
                               ),
                             ),
                             ...rule.conditions.map(
@@ -103,16 +139,18 @@ class _RulesScreenState extends State<RulesScreen> {
                                 padding: const EdgeInsets.only(top: 4),
                                 child: Text(
                                   '• ${c.field} ${c.operator} "${c.value}"',
-                                  style: const TextStyle(fontSize: 13),
+                                  style: const TextStyle(fontSize: 13, color: textDark),
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 10),
                             const Text(
-                              'Actions:',
+                              'ACTIONS:',
                               style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 11,
+                                color: textMuted,
+                                letterSpacing: 0.8,
                               ),
                             ),
                             ...rule.actions.map(
@@ -120,7 +158,7 @@ class _RulesScreenState extends State<RulesScreen> {
                                 padding: const EdgeInsets.only(top: 4),
                                 child: Text(
                                   '• ${a.type.replaceAll('_', ' ')}: "${a.value}"',
-                                  style: const TextStyle(fontSize: 13),
+                                  style: const TextStyle(fontSize: 13, color: textDark),
                                 ),
                               ),
                             ),
@@ -130,13 +168,13 @@ class _RulesScreenState extends State<RulesScreen> {
                               children: [
                                 TextButton.icon(
                                   icon: const Icon(
-                                    Icons.delete,
-                                    color: Colors.red,
+                                    Icons.delete_outline_rounded,
+                                    color: Color(0xFFDC2626),
                                     size: 18,
                                   ),
                                   label: const Text(
-                                    'Delete',
-                                    style: TextStyle(color: Colors.red),
+                                    'DELETE',
+                                    style: TextStyle(color: Color(0xFFDC2626), fontWeight: FontWeight.w700),
                                   ),
                                   onPressed: () => _deleteRule(rule),
                                 ),
@@ -150,11 +188,6 @@ class _RulesScreenState extends State<RulesScreen> {
                 );
               },
             ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _navigateToAddRule,
-        backgroundColor: AppTheme.primaryColor,
-        child: const Icon(Icons.add, color: Colors.white),
-      ),
     );
   }
 
