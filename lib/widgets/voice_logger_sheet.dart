@@ -14,6 +14,7 @@ import '../services/category_service.dart';
 import '../services/general_voice_service.dart';
 import '../services/smart_notification_engine.dart';
 import '../utils/category_icons.dart';
+import 'text_prompt_dialog.dart';
 
 /// Real On-Device Voice Logger & Compound Voice Assistant Modal
 /// Powered by Android SpeechRecognizer with Hinglish accent support,
@@ -489,30 +490,15 @@ class _VoiceLoggerSheetState extends State<VoiceLoggerSheet>
 
   Future<void> _editMerchant(int index) async {
     final item = _items[index];
-    final controller = TextEditingController(text: item.merchant);
-    final merchant = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Transaction description'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(hintText: 'e.g. Groceries'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('CANCEL'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, controller.text),
-            child: const Text('SAVE'),
-          ),
-        ],
+    final merchant = await TextPromptDialog.show(
+      context,
+      TextPromptDialog(
+        title: 'Transaction description',
+        initialText: item.merchant,
+        hintText: 'e.g. Groceries',
+        textCapitalization: TextCapitalization.sentences,
       ),
     );
-    controller.dispose();
     if (merchant == null || !mounted) return;
 
     setState(() {
@@ -529,30 +515,15 @@ class _VoiceLoggerSheetState extends State<VoiceLoggerSheet>
 
   Future<void> _editAmount(int index) async {
     final item = _items[index];
-    final controller = TextEditingController(text: item.amount.toString());
-    final amountText = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Transaction amount'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(prefixText: '₹ '),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('CANCEL'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, controller.text),
-            child: const Text('SAVE'),
-          ),
-        ],
+    final amountText = await TextPromptDialog.show(
+      context,
+      TextPromptDialog(
+        title: 'Transaction amount',
+        initialText: item.amount.toString(),
+        prefixText: '₹ ',
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
       ),
     );
-    controller.dispose();
     if (amountText == null || !mounted) return;
 
     final amount = double.tryParse(amountText.replaceAll(',', '').trim());

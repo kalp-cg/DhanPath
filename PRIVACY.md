@@ -32,6 +32,10 @@ transcripts to its own servers, and has none.
 The optional notification shortcut does not listen for a wake word. Microphone
 access is requested only after you open voice entry.
 
+Purchases of DhanPath Pro go through Google Play Billing. Google's billing
+library may send its own diagnostic data about the purchase flow to Google;
+it never receives your transactions, budgets or messages.
+
 ## Permissions
 
 SMS and notification access are optional Android features used to find

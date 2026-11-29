@@ -95,7 +95,8 @@ class AwaazEngine {
   }) {
     final p = AwaazPhrases(lang);
     if (heard.trim().isEmpty) {
-      return AwaazTurn(p.retry, pending: pending, retry: true);
+      // Silence while a yes/no is pending: ask for the answer, not a repeat.
+      return AwaazTurn(pending.isEmpty ? p.retry : p.needYesNo, pending: pending, retry: true);
     }
     final intent = AwaazIntentParser.classify(heard);
 

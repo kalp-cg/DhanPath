@@ -16,6 +16,7 @@ import '../services/awaaz/awaaz_engine.dart';
 import '../services/awaaz/awaaz_language.dart';
 import '../services/compound_voice_parser.dart';
 import '../services/general_voice_service.dart';
+import '../widgets/text_prompt_dialog.dart';
 import 'monthly_budget_screen.dart';
 
 /// Awaaz: a voice-first way in for people who find banking screens hard.
@@ -59,7 +60,6 @@ class _AwaazScreenState extends State<AwaazScreen>
   bool _speechReady = false;
   bool _allowOnline = false;
   bool _voiceMissing = false;
-  bool _localeMissing = false;
 
   _Phase _phase = _Phase.idle;
   String _heard = '';
@@ -106,7 +106,6 @@ class _AwaazScreenState extends State<AwaazScreen>
     });
     final provider = context.read<TransactionProvider>();
     unawaited(provider.refreshMonthlyBudget());
-    if (lang != null) unawaited(_checkLocale(lang));
   }
 
   @override
@@ -133,16 +132,7 @@ class _AwaazScreenState extends State<AwaazScreen>
       _voiceMissing = false;
       _reply = AwaazPhrases(lang).greeting;
     });
-    unawaited(_checkLocale(lang));
     await _say(_reply);
-  }
-
-  Future<void> _checkLocale(AwaazLanguage lang) async {
-    if (!await _ensureSpeech()) return;
-    final locales = await _speech.locales();
-    final prefix = lang.speechLocale.split('_').first;
-    final listed = locales.any((l) => l.localeId.replaceAll('-', '_').startsWith(prefix));
-    if (mounted) setState(() => _localeMissing = locales.isNotEmpty && !listed);
   }
 
   // ── Speech in ──
@@ -157,7 +147,11 @@ class _AwaazScreenState extends State<AwaazScreen>
           final session = _session;
           // Give a late final result the chance to arrive first.
           Future.delayed(const Duration(milliseconds: 600), () {
-            if (!mounted || session != _session || _phase != _Phase.listening) return;
+            if (!mounted ||
+                session != _session ||
+                _phase != _Phase.listening) {
+              return;
+            }
             setState(() => _phase = _Phase.idle);
             if (_claimSession()) _respondTo(_heard);
           });
@@ -174,12 +168,23 @@ class _AwaazScreenState extends State<AwaazScreen>
 
     final mic = await Permission.microphone.request();
     if (!mic.isGranted) {
-      _show(_t('माइक की अनुमति दीजिए।', 'માઇકની પરવાનગી આપો.', 'Please allow the microphone.'));
+      _show(
+        _t(
+          'माइक की अनुमति दीजिए।',
+          'માઇકની પરવાનગી આપો.',
+          'Please allow the microphone.',
+        ),
+      );
       return;
     }
     if (!await _ensureSpeech()) {
-      _show(_t('इस फ़ोन पर आवाज़ पहचान उपलब्ध नहीं है।', 'આ ફોન પર અવાજ ઓળખ ઉપલબ્ધ નથી.',
-          'Speech recognition is not available on this phone.'));
+      _show(
+        _t(
+          'इस फ़ोन पर आवाज़ पहचान उपलब्ध नहीं है।',
+          'આ ફોન પર અવાજ ઓળખ ઉપલબ્ધ નથી.',
+          'Speech recognition is not available on this phone.',
+        ),
+      );
       return;
     }
     if (!mounted) return;
@@ -220,11 +225,13 @@ class _AwaazScreenState extends State<AwaazScreen>
     // engine; anything it does understand is read back before saving.
     final words = result.recognizedWords;
     final lowConfidence = result.hasConfidenceRating && result.confidence < 0.6;
-    final usable = CompoundVoiceParser.parse(words).isNotEmpty || words.trim().split(' ').length <= 5;
+    final usable =
+        CompoundVoiceParser.parse(words).isNotEmpty ||
+        words.trim().split(' ').length <= 5;
     _respondTo(lowConfidence && !usable ? '' : words);
   }
 
-  void _onSpeechError(SpeechRecognitionError error) {
+  Future<void> _onSpeechError(SpeechRecognitionError error) async {
     debugPrint('Awaaz speech error: ${error.errorMsg}');
     _pulse.stop();
     if (!mounted) return;
@@ -236,13 +243,30 @@ class _AwaazScreenState extends State<AwaazScreen>
       'error_server_disconnected',
     };
     if (!_claimSession()) return;
+    // The recognizer itself is stuck (seen on a real phone as a burst of
+    // error_client). Not the user's fault: stop and wait for a tap.
+    const recognizerState = {
+      'error_client',
+      'error_busy',
+      'error_recognizer_busy',
+    };
+    if (recognizerState.contains(error.errorMsg)) {
+      await _speech.cancel();
+      return;
+    }
     if (packMissing.contains(error.errorMsg) && !_allowOnline) {
       _offerOnline();
       return;
     }
-    if (error.errorMsg == 'error_network' || error.errorMsg == 'error_network_timeout') {
-      _show(_t('इंटरनेट नहीं मिला। गुजराती/हिन्दी पहचान के लिए इंटरनेट चाहिए।',
-          'ઇન્ટરનેટ નથી. ઓનલાઇન ઓળખ માટે ઇન્ટરનેટ જોઈએ.', 'No internet. Online recognition needs a connection.'));
+    if (error.errorMsg == 'error_network' ||
+        error.errorMsg == 'error_network_timeout') {
+      _show(
+        _t(
+          'इंटरनेट नहीं मिला। गुजराती/हिन्दी पहचान के लिए इंटरनेट चाहिए।',
+          'ઇન્ટરનેટ નથી. ઓનલાઇન ઓળખ માટે ઇન્ટરનેટ જોઈએ.',
+          'No internet. Online recognition needs a connection.',
+        ),
+      );
       return;
     }
     if (wasListening) _respondTo('');
@@ -257,13 +281,20 @@ class _AwaazScreenState extends State<AwaazScreen>
       builder: (ctx) => AlertDialog(
         shape: const RoundedRectangleBorder(),
         backgroundColor: card,
-        title: Text(_t('${lang.label} ऑफ़लाइन पैक नहीं है', '${lang.label} ઓફલાઇન પેક નથી',
-            'No offline ${lang.label} speech pack')),
-        content: Text(_t(
-          'इस फ़ोन पर ${lang.label} की ऑफ़लाइन आवाज़ पहचान नहीं है। आप Google ऐप की सेटिंग में "ऑफ़लाइन स्पीच" डाउनलोड कर सकते हैं, या ऑनलाइन पहचान चालू कर सकते हैं। ऑनलाइन पहचान में आपकी आवाज़ Google को जाती है; DhanPath कुछ नहीं भेजता।',
-          'આ ફોન પર ${lang.label} ની ઓફલાઇન અવાજ ઓળખ નથી. Google એપના સેટિંગમાં "ઓફલાઇન સ્પીચ" ડાઉનલોડ કરો, અથવા ઓનલાઇન ઓળખ ચાલુ કરો. ઓનલાઇન ઓળખમાં તમારો અવાજ Google ને જાય છે; DhanPath કંઈ મોકલતું નથી.',
-          'This phone has no offline speech recognition for ${lang.label}. Download it under Google app settings > Offline speech recognition, or turn on online recognition. Online recognition sends your voice to Google; DhanPath itself sends nothing.',
-        )),
+        title: Text(
+          _t(
+            '${lang.label} ऑफ़लाइन पैक नहीं है',
+            '${lang.label} ઓફલાઇન પેક નથી',
+            'No offline ${lang.label} speech pack',
+          ),
+        ),
+        content: Text(
+          _t(
+            'इस फ़ोन पर ${lang.label} की ऑफ़लाइन आवाज़ पहचान नहीं है। आप Google ऐप की सेटिंग में "ऑफ़लाइन स्पीच" डाउनलोड कर सकते हैं, या ऑनलाइन पहचान चालू कर सकते हैं। ऑनलाइन पहचान में आपकी आवाज़ Google को जाती है; DhanPath कुछ नहीं भेजता।',
+            'આ ફોન પર ${lang.label} ની ઓફલાઇન અવાજ ઓળખ નથી. Google એપના સેટિંગમાં "ઓફલાઇન સ્પીચ" ડાઉનલોડ કરો, અથવા ઓનલાઇન ઓળખ ચાલુ કરો. ઓનલાઇન ઓળખમાં તમારો અવાજ Google ને જાય છે; DhanPath કંઈ મોકલતું નથી.',
+            'This phone has no offline speech recognition for ${lang.label}. Download it under Google app settings > Offline speech recognition, or turn on online recognition. Online recognition sends your voice to Google; DhanPath itself sends nothing.',
+          ),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -271,7 +302,9 @@ class _AwaazScreenState extends State<AwaazScreen>
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(_t('ऑनलाइन चालू करें', 'ઓનલાઇન ચાલુ કરો', 'Use online')),
+            child: Text(
+              _t('ऑनलाइन चालू करें', 'ઓનલાઇન ચાલુ કરો', 'Use online'),
+            ),
           ),
         ],
       ),
@@ -338,9 +371,11 @@ class _AwaazScreenState extends State<AwaazScreen>
 
     await _say(say);
     if (!mounted) return;
-    // Hands-free: listen for the yes/no, or for the repeat, but stop
-    // after two misses and show examples instead of looping.
-    final listenAgain = turn.awaitsConfirmation || (turn.retry && _failures < 2);
+    // Hands-free: listen for the yes/no, or for the repeat, but never more
+    // than two misses in a row (also while a yes/no is pending): then the
+    // big buttons and examples take over instead of a talking loop.
+    final listenAgain =
+        (turn.awaitsConfirmation || turn.retry) && _failures < 2;
     if (listenAgain && _phase == _Phase.idle) await _listen();
   }
 
@@ -353,21 +388,25 @@ class _AwaazScreenState extends State<AwaazScreen>
     try {
       for (final item in items) {
         final tx = item.toTransaction();
-        final ok = await provider.addTransaction(Transaction(
-          amount: tx.amount,
-          merchantName: tx.merchantName.isEmpty
-              ? (item.type == TransactionType.income ? 'Income' : 'Voice entry')
-              : tx.merchantName,
-          // A person or an unknown word stays Uncategorized: never guessed.
-          category: item.type == TransactionType.income
-              ? Categories.income
-              : Categories.normalize(item.category),
-          type: tx.type,
-          date: savedAt,
-          fromAccount: tx.fromAccount,
-          description: 'Awaaz: ${item.rawClause}',
-          currency: 'INR',
-        ));
+        final ok = await provider.addTransaction(
+          Transaction(
+            amount: tx.amount,
+            merchantName: tx.merchantName.isEmpty
+                ? (item.type == TransactionType.income
+                      ? 'Income'
+                      : 'Voice entry')
+                : tx.merchantName,
+            // A person or an unknown word stays Uncategorized: never guessed.
+            category: item.type == TransactionType.income
+                ? Categories.income
+                : Categories.normalize(item.category),
+            type: tx.type,
+            date: savedAt,
+            fromAccount: tx.fromAccount,
+            description: 'Awaaz: ${item.rawClause}',
+            currency: 'INR',
+          ),
+        );
         if (!ok) return false;
       }
       _lastSaved = items;
@@ -388,11 +427,13 @@ class _AwaazScreenState extends State<AwaazScreen>
     final at = _lastSavedAt;
     if (at == null || _lastSaved.isEmpty) return false;
     final provider = context.read<TransactionProvider>();
-    final rows = provider.allTransactions.where((t) =>
-        t.id != null &&
-        !t.isDeleted &&
-        (t.description ?? '').startsWith('Awaaz: ') &&
-        t.date.difference(at).inMilliseconds.abs() < 1000);
+    final rows = provider.allTransactions.where(
+      (t) =>
+          t.id != null &&
+          !t.isDeleted &&
+          (t.description ?? '').startsWith('Awaaz: ') &&
+          t.date.difference(at).inMilliseconds.abs() < 1000,
+    );
     var removed = 0;
     for (final row in rows.toList()) {
       if (await provider.deleteTransaction(row.id!)) removed++;
@@ -420,36 +461,24 @@ class _AwaazScreenState extends State<AwaazScreen>
     _say(message);
   }
 
-  String _t(String hi, String gu, String en) => switch (_lang ?? AwaazLanguage.english) {
+  String _t(String hi, String gu, String en) =>
+      switch (_lang ?? AwaazLanguage.english) {
         AwaazLanguage.hindi => hi,
         AwaazLanguage.gujarati => gu,
         AwaazLanguage.english => en,
       };
 
   Future<void> _typeInstead() async {
-    final controller = TextEditingController();
-    final text = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: const RoundedRectangleBorder(),
+    final text = await TextPromptDialog.show(
+      context,
+      TextPromptDialog(
+        hintText: _p.examples.first,
+        fontSize: 20,
         backgroundColor: card,
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          style: const TextStyle(fontSize: 20),
-          decoration: InputDecoration(hintText: _p.examples.first),
-          onSubmitted: (v) => Navigator.pop(ctx, v),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, controller.text),
-            child: const Text('OK'),
-          ),
-        ],
+        showCancel: false,
       ),
     );
-    controller.dispose();
-    if (text == null || text.trim().isEmpty) return;
+    if (text == null || text.trim().isEmpty || !mounted) return;
     setState(() => _heard = text.trim());
     await _respondTo(text.trim());
   }
@@ -461,7 +490,9 @@ class _AwaazScreenState extends State<AwaazScreen>
     if (!_loaded) return const Scaffold(backgroundColor: canvas);
     return Scaffold(
       backgroundColor: canvas,
-      body: SafeArea(child: _lang == null ? _languagePicker() : _conversation()),
+      body: SafeArea(
+        child: _lang == null ? _languagePicker() : _conversation(),
+      ),
     );
   }
 
@@ -484,7 +515,11 @@ class _AwaazScreenState extends State<AwaazScreen>
           const Text(
             'भाषा चुनें · ભાષા પસંદ કરો · Choose language',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: ink),
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: ink,
+            ),
           ),
           const SizedBox(height: 28),
           for (final lang in AwaazLanguage.values) ...[
@@ -501,7 +536,10 @@ class _AwaazScreenState extends State<AwaazScreen>
                 ),
                 child: Text(
                   lang.label,
-                  style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800),
+                  style: const TextStyle(
+                    fontSize: 30,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
             ),
@@ -515,7 +553,9 @@ class _AwaazScreenState extends State<AwaazScreen>
 
   Widget _conversation() {
     final lang = _lang!;
-    final noBudget = context.select<TransactionProvider, bool>((p) => p.monthlyBudget == null);
+    final noBudget = context.select<TransactionProvider, bool>(
+      (p) => p.monthlyBudget == null,
+    );
     final listening = _phase == _Phase.listening;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -551,7 +591,10 @@ class _AwaazScreenState extends State<AwaazScreen>
                   side: const BorderSide(color: green),
                   foregroundColor: green,
                 ),
-                child: Text(lang.label, style: const TextStyle(fontWeight: FontWeight.w800)),
+                child: Text(
+                  lang.label,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
               ),
             ],
           ),
@@ -565,28 +608,38 @@ class _AwaazScreenState extends State<AwaazScreen>
               if (_heard.isNotEmpty) ...[
                 Text(
                   _t('आपने कहा', 'તમે કહ્યું', 'You said'),
-                  style: const TextStyle(fontSize: 13, color: muted, fontWeight: FontWeight.w700),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: muted,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   '"$_heard"',
-                  style: const TextStyle(fontSize: 26, height: 1.3, color: ink, fontWeight: FontWeight.w700),
+                  style: const TextStyle(
+                    fontSize: 26,
+                    height: 1.3,
+                    color: ink,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 const SizedBox(height: 18),
               ],
               if (_pending.isNotEmpty) ..._pending.map(_entryRow),
               // Before the first try (also usable without speaking) and
               // again after two misses.
-              if (_failures >= 2 || (_heard.isEmpty && _pending.isEmpty)) _examples(),
+              if (_failures >= 2 || (_heard.isEmpty && _pending.isEmpty))
+                _examples(),
               if (_suggestBudget || noBudget) _budgetButton(),
-              if (_voiceMissing) _note(_t(
-                  'इस फ़ोन पर हिन्दी आवाज़ नहीं मिली, इसलिए जवाब सिर्फ़ लिखा दिख रहा है।',
-                  'આ ફોન પર ગુજરાતી અવાજ નથી, એટલે જવાબ ફક્ત લખેલો દેખાય છે.',
-                  'No voice for this language on the phone, so replies are shown as text.')),
-              if (_localeMissing) _note(_t(
-                  'इस फ़ोन की आवाज़ पहचान में हिन्दी नहीं दिखी। पहचान कमज़ोर हो सकती है।',
-                  'આ ફોનની અવાજ ઓળખમાં ગુજરાતી દેખાયું નથી. ઓળખ નબળી હોઈ શકે.',
-                  'This phone does not list this language for speech recognition.')),
+              if (_voiceMissing)
+                _note(
+                  _t(
+                    'इस फ़ोन पर हिन्दी आवाज़ नहीं मिली, इसलिए जवाब सिर्फ़ लिखा दिख रहा है।',
+                    'આ ફોન પર ગુજરાતી અવાજ નથી, એટલે જવાબ ફક્ત લખેલો દેખાય છે.',
+                    'No voice for this language on the phone, so replies are shown as text.',
+                  ),
+                ),
             ],
           ),
         ),
@@ -601,7 +654,11 @@ class _AwaazScreenState extends State<AwaazScreen>
             _ => _p.tapToSpeak,
           },
           textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 16, color: muted, fontWeight: FontWeight.w700),
+          style: const TextStyle(
+            fontSize: 16,
+            color: muted,
+            fontWeight: FontWeight.w700,
+          ),
         ),
         const SizedBox(height: 20),
       ],
@@ -622,7 +679,12 @@ class _AwaazScreenState extends State<AwaazScreen>
           Expanded(
             child: Text(
               _reply,
-              style: TextStyle(fontSize: 22, height: 1.35, color: _warning ? saffron : ink, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                fontSize: 22,
+                height: 1.35,
+                color: _warning ? saffron : ink,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
           IconButton(
@@ -637,11 +699,16 @@ class _AwaazScreenState extends State<AwaazScreen>
 
   Widget _entryRow(ParsedVoiceItem item) {
     final income = item.type == TransactionType.income;
-    final category = income ? Categories.income : Categories.normalize(item.category);
+    final category = income
+        ? Categories.income
+        : Categories.normalize(item.category);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(color: card, border: Border.all(color: border)),
+      decoration: BoxDecoration(
+        color: card,
+        border: Border.all(color: border),
+      ),
       child: Row(
         children: [
           Expanded(
@@ -650,15 +717,26 @@ class _AwaazScreenState extends State<AwaazScreen>
               children: [
                 Text(
                   item.merchant.isEmpty ? '—' : item.merchant,
-                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: ink),
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: ink,
+                  ),
                 ),
-                Text(category, style: const TextStyle(fontSize: 14, color: muted)),
+                Text(
+                  category,
+                  style: const TextStyle(fontSize: 14, color: muted),
+                ),
               ],
             ),
           ),
           Text(
             '${income ? '+' : '−'} ₹${AwaazPhrases.amount(item.amount)}',
-            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: income ? green : ink),
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w900,
+              color: income ? green : ink,
+            ),
           ),
         ],
       ),
@@ -675,13 +753,24 @@ class _AwaazScreenState extends State<AwaazScreen>
             child: SizedBox(
               height: 64,
               child: OutlinedButton(
-                onPressed: busy ? null : () => _respondTo('nahi'),
+                onPressed: busy
+                    ? null
+                    : () {
+                        setState(() => _heard = _p.noLabel);
+                        _respondTo('nahi');
+                      },
                 style: OutlinedButton.styleFrom(
                   shape: const RoundedRectangleBorder(),
                   side: const BorderSide(color: ink, width: 2),
                   foregroundColor: ink,
                 ),
-                child: Text(_p.noLabel, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                child: Text(
+                  _p.noLabel,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ),
             ),
           ),
@@ -691,13 +780,24 @@ class _AwaazScreenState extends State<AwaazScreen>
             child: SizedBox(
               height: 64,
               child: ElevatedButton(
-                onPressed: busy ? null : () => _respondTo('haan'),
+                onPressed: busy
+                    ? null
+                    : () {
+                        setState(() => _heard = _p.yesLabel);
+                        _respondTo('haan');
+                      },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: green,
                   foregroundColor: Colors.white,
                   shape: const RoundedRectangleBorder(),
                 ),
-                child: Text(_p.yesLabel, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                child: Text(
+                  _p.yesLabel,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ),
             ),
           ),
@@ -748,7 +848,14 @@ class _AwaazScreenState extends State<AwaazScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(_p.trySaying, style: const TextStyle(fontSize: 15, color: muted, fontWeight: FontWeight.w700)),
+          Text(
+            _p.trySaying,
+            style: const TextStyle(
+              fontSize: 15,
+              color: muted,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
           const SizedBox(height: 8),
           for (final example in _p.examples)
             Padding(
@@ -765,7 +872,13 @@ class _AwaazScreenState extends State<AwaazScreen>
                   foregroundColor: ink,
                   padding: const EdgeInsets.symmetric(vertical: 16),
                 ),
-                child: Text(example, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                child: Text(
+                  example,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
             ),
         ],
@@ -799,7 +912,7 @@ class _AwaazScreenState extends State<AwaazScreen>
   }
 
   Widget _note(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Text(text, style: const TextStyle(fontSize: 13, color: muted)),
-      );
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Text(text, style: const TextStyle(fontSize: 13, color: muted)),
+  );
 }

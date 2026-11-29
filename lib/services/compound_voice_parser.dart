@@ -249,6 +249,12 @@ class CompoundVoiceParser {
       final detected = _extractExpenseCategoryAndMerchant(clause, lower);
       category = detected.category;
       merchant = detected.merchant;
+      // Spoken in Hindi or Gujarati: keep the speaker's own word ("ચા", not
+      // "Chai / Tea") so the read-back sounds like what they said.
+      if (category.isNotEmpty && _indicScript.hasMatch(clause)) {
+        final own = _cleanName(clause);
+        if (own.isNotEmpty) merchant = own;
+      }
     }
 
     return ParsedVoiceItem(
@@ -541,8 +547,12 @@ class CompoundVoiceParser {
       );
     }
 
-    // Generic Cleanup: extract words that represent the merchant (any
-    // script: "500 रमेश को दिए" -> "रमेश", "રમેશને ૫૦૦ આપ્યા" -> "રમેશ").
+    return (category: '', merchant: _cleanName(rawClause));
+  }
+
+  /// The words that name the payee or item, in whatever script was spoken
+  /// ("500 रमेश को दिए" -> "रमेश", "રમેશને ૫૦૦ આપ્યા" -> "રમેશ").
+  static String _cleanName(String rawClause) {
     String cleaned = rawClause
         .replaceAll(
           RegExp(
@@ -570,14 +580,20 @@ class CompoundVoiceParser {
         .trim();
 
     final finalMerchant = cleaned.isNotEmpty ? _capitalize(cleaned) : '';
-    return (category: '', merchant: finalMerchant);
+    return finalMerchant;
   }
+
+  static final RegExp _indicScript = RegExp('[\u0900-\u097F\u0A80-\u0AFF]');
 
   /// Verbs, postpositions and rupee words that are never part of a name.
   static const Set<String> _fillerWords = {
     'ko', 'ne', 'diye', 'diya', 'de', 'do', 'dedo', 'kharch', 'kiye', 'kiya',
     'rupaye', 'rupay', 'rupiya', 'rupee', 'aapya', 'apya', 'aapi', 'pe', 'par',
     'ka', 'ki', 'ke', 'liye', 'mein', 'ma', 'maate', 'mate',
+    // pronouns: "maine mere", "मैंने अपने", "મેં મારા" are never the payee
+    'maine', 'mene', 'mere', 'mera', 'meri', 'apne', 'apna', 'apni', 'humne',
+    'मैंने', 'मैं', 'मेरे', 'मेरा', 'मेरी', 'अपने', 'अपना', 'अपनी', 'हमने', 'हम',
+    'મેં', 'મારા', 'મારી', 'મારો', 'મને', 'અમે', 'અમારા', 'પોતાના', 'ને', 'એ',
     'को', 'ने', 'दिए', 'दिये', 'दिया', 'दी', 'दे', 'दो', 'खर्च', 'खर्चे', 'किए',
     'किये', 'किया', 'रुपये', 'रुपए', 'रुपया', 'पर', 'पे', 'के', 'का', 'की',
     'लिए', 'में', 'भेजे', 'भेजा', 'चुकाए',

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import '../models/transaction_model.dart';
+import '../providers/transaction_provider.dart';
 import '../services/user_preferences_service.dart';
 import '../utils/category_icons.dart';
 import 'edit_transaction_screen.dart';
@@ -10,6 +12,41 @@ class TransactionDetailScreen extends StatelessWidget {
   final Transaction transaction;
 
   const TransactionDetailScreen({super.key, required this.transaction});
+
+  Future<void> _confirmDelete(BuildContext context) async {
+    final amount = transaction.amount.toStringAsFixed(
+      transaction.amount == transaction.amount.truncateToDouble() ? 0 : 2,
+    );
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: const RoundedRectangleBorder(),
+        title: const Text('Delete this transaction?'),
+        content: Text('${transaction.merchantName} · ₹$amount\n\nIt is removed from totals, budgets and reports.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('CANCEL'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('DELETE'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    HapticFeedback.mediumImpact();
+    final ok = await context.read<TransactionProvider>().deleteTransaction(transaction.id!);
+    if (!context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (ok) {
+      Navigator.of(context).pop();
+      messenger.showSnackBar(const SnackBar(content: Text('Transaction deleted')));
+    } else {
+      messenger.showSnackBar(const SnackBar(content: Text('Could not delete. Please try again.')));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +67,7 @@ class TransactionDetailScreen extends StatelessWidget {
       backgroundColor: canvasBg,
       appBar: AppBar(
         title: const Text(
-          'Transaction Details',
+          'Transaction',
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.w700,
@@ -61,6 +98,14 @@ class TransactionDetailScreen extends StatelessWidget {
               }
             },
           ),
+          // A wrong SMS parse, a duplicate or a mistaken voice entry must be
+          // removable. Soft delete: excluded everywhere, kept in backups.
+          if (transaction.id != null)
+            IconButton(
+              tooltip: 'Delete transaction',
+              icon: const Icon(Icons.delete_outline, color: textDark),
+              onPressed: () => _confirmDelete(context),
+            ),
         ],
       ),
       body: SingleChildScrollView(

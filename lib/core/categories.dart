@@ -46,6 +46,7 @@ class Categories {
     'trip': 'Travel',
     'rent': 'Rent & Housing',
     'transfer': 'Transfers',
+    'personal & family': 'Transfers', // voice: money given to a friend or family
     'other': others,
     // Placeholders: the parser knew the direction, not the category.
     'expense': uncategorized,

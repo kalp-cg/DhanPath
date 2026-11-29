@@ -62,6 +62,13 @@ void main() {
       expect(fix.save, isFalse);
     });
 
+    test('silence while confirming asks for yes or no (seen on a phone)', () {
+      final first = say(AwaazLanguage.gujarati, 'ચા 20');
+      final turn = say(AwaazLanguage.gujarati, '', pending: first.pending);
+      expect(turn.say, 'સેવ કરું? હા કે ના બોલો.');
+      expect(turn.pending, first.pending);
+    });
+
     test('mumbling while confirming asks for yes or no and keeps the entry', () {
       final first = say(AwaazLanguage.hindi, 'चाय 20');
       final turn = say(AwaazLanguage.hindi, 'अच्छा वो', pending: first.pending);

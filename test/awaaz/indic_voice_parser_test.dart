@@ -83,6 +83,23 @@ void main() {
     });
   });
 
+  test('Hindi and Gujarati keep the speaker\'s own word as the payee', () {
+    final chai = CompoundVoiceParser.parse('ચા 20').single;
+    expect(chai.merchant, 'ચા');
+    expect(chai.category, 'Food & Dining');
+    final petrol = CompoundVoiceParser.parse('पाँच सौ का पेट्रोल').single;
+    expect(petrol.merchant, 'पेट्रोल');
+    expect(petrol.category, 'Fuel');
+    // English and Hinglish keep the readable labels.
+    expect(CompoundVoiceParser.parse('chai 20').single.merchant, 'Chai / Tea');
+  });
+
+  test('pronouns are never the payee (real phrases from a phone test)', () {
+    expect(CompoundVoiceParser.parse('મેં મારા દોસ્ત ને 50 આપ્યા').single.merchant, 'દોસ્ત');
+    expect(CompoundVoiceParser.parse('મેં મારા દોસ્તને 50 રૂપિયા આપ્યા').single.merchant, 'દોસ્ત');
+    expect(CompoundVoiceParser.parse('मैंने अपने दोस्त को 50 रुपये दिए').single.merchant, 'दोस्त');
+  });
+
   test('detectCategory for questions', () {
     expect(CompoundVoiceParser.detectCategory('is hafte khane pe kitna gaya'), 'Food & Dining');
     expect(CompoundVoiceParser.detectCategory('આ અઠવાડિયે પેટ્રોલ માં કેટલા ગયા'), 'Transportation');
