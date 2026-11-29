@@ -2,9 +2,11 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/material.dart';
 import 'database_helper.dart';
 import 'sms_service.dart';
+import '../core/utils/release_logging.dart';
 
 @pragma('vm:entry-point')
 void notificationTapBackground(NotificationResponse notificationResponse) async {
+  silenceLogsInRelease();
   debugPrint('Notification action triggered: ${notificationResponse.actionId} with payload: ${notificationResponse.payload}');
   if (notificationResponse.actionId == 'action_mark_paid' && notificationResponse.payload != null) {
     try {

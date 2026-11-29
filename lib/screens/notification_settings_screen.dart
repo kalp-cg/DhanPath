@@ -2,11 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/notification_service.dart';
 import '../services/smart_notification_engine.dart';
-import '../theme/app_theme.dart';
 
 /// Full-featured notification settings screen.
-/// Each toggle maps to a SharedPreferences key that the
-/// NotificationService checks before firing any notification.
+/// Paper theme: #F5F2EB Canvas, #FBFAF6 Card, #14532D Forest Green, 0px sharp corners.
 class NotificationSettingsScreen extends StatefulWidget {
   const NotificationSettingsScreen({super.key});
 
@@ -24,12 +22,21 @@ class _NotificationSettingsScreenState
   bool _weeklySummary = true;
   bool _largeExpense = true;
   bool _smartTips = true;
+  bool _quietHours = true;
 
   int _reminderHour = 20;
   int _reminderMinute = 0;
   double _largeExpenseThreshold = 5000;
 
   bool _isLoading = true;
+
+  static const canvasBg = Color(0xFFF5F2EB);
+  static const cardBg = Color(0xFFFBFAF6);
+  static const heroGreen = Color(0xFF14532D);
+  static const textDark = Color(0xFF1C1917);
+  static const textMuted = Color(0xFF66605B);
+  static const borderColor = Color(0xFFD9D3C5);
+  static const sageTint = Color(0xFFDEE7DF);
 
   @override
   void initState() {
@@ -47,6 +54,8 @@ class _NotificationSettingsScreenState
       _weeklySummary = prefs.getBool('notify_weekly_summary') ?? true;
       _largeExpense = prefs.getBool('notify_large_expense') ?? true;
       _smartTips = prefs.getBool('notify_smart_tips') ?? true;
+      _quietHours =
+          prefs.getBool(NotificationService.prefQuietHours) ?? true;
       _reminderHour = prefs.getInt('daily_reminder_hour') ?? 20;
       _reminderMinute = prefs.getInt('daily_reminder_minute') ?? 0;
       _largeExpenseThreshold =
@@ -59,7 +68,6 @@ class _NotificationSettingsScreenState
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(key, value);
 
-    // Re-schedule recurring notifications when toggles change
     if (key == 'notify_daily_reminder' || key == 'notify_weekly_summary') {
       if (!value) {
         if (key == 'notify_daily_reminder') {
@@ -85,8 +93,11 @@ class _NotificationSettingsScreenState
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
-            timePickerTheme: TimePickerThemeData(
-              backgroundColor: Theme.of(context).colorScheme.surface,
+            colorScheme: const ColorScheme.light(
+              primary: heroGreen,
+              onPrimary: Colors.white,
+              surface: cardBg,
+              onSurface: textDark,
             ),
           ),
           child: child!,
@@ -104,7 +115,6 @@ class _NotificationSettingsScreenState
       await prefs.setInt('daily_reminder_hour', picked.hour);
       await prefs.setInt('daily_reminder_minute', picked.minute);
 
-      // Re-schedule with new time
       await NotificationService().cancelDailyReminder();
       await NotificationService().scheduleDailyReminder(
         hour: picked.hour,
@@ -121,29 +131,42 @@ class _NotificationSettingsScreenState
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-
     if (_isLoading) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Notifications')),
-        body: const Center(child: CircularProgressIndicator()),
+      return const Scaffold(
+        backgroundColor: canvasBg,
+        body: Center(child: CircularProgressIndicator(color: heroGreen)),
       );
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Notifications'), centerTitle: true),
+      backgroundColor: canvasBg,
+      appBar: AppBar(
+        title: const Text(
+          'Notifications',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            color: textDark,
+          ),
+        ),
+        backgroundColor: canvasBg,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: textDark),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
       body: ListView(
-        padding: const EdgeInsets.all(AppTheme.spacingMd),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         children: [
           // ── Master toggle ──
           _buildCard(
             children: [
               _buildToggle(
                 icon: Icons.notifications_rounded,
-                iconColor: cs.primary,
                 title: 'All Notifications',
-                subtitle: 'Master switch for all notifications',
+                subtitle: 'Master switch for notifications',
                 value: _masterEnabled,
                 onChanged: (val) {
                   setState(() => _masterEnabled = val);
@@ -159,15 +182,14 @@ class _NotificationSettingsScreenState
           ),
 
           if (_masterEnabled) ...[
-            const SizedBox(height: AppTheme.spacingSm),
+            const SizedBox(height: 18),
 
             // ── Transaction Alerts ──
-            _buildSectionLabel('Transaction Alerts'),
+            _buildSectionLabel('TRANSACTION ALERTS'),
             _buildCard(
               children: [
                 _buildToggle(
                   icon: Icons.receipt_long_rounded,
-                  iconColor: const Color(0xFF2ECC71),
                   title: 'New Transaction',
                   subtitle: 'Alert when SMS transaction is detected',
                   value: _transactions,
@@ -179,10 +201,8 @@ class _NotificationSettingsScreenState
                 const _Divider(),
                 _buildToggle(
                   icon: Icons.warning_amber_rounded,
-                  iconColor: const Color(0xFFF44336),
                   title: 'Large Expense Alert',
-                  subtitle:
-                      'Warn when expense exceeds ₹${_largeExpenseThreshold.toStringAsFixed(0)}',
+                  subtitle: 'Warn when expense exceeds ₹${_largeExpenseThreshold.toStringAsFixed(0)}',
                   value: _largeExpense,
                   onChanged: (val) {
                     setState(() => _largeExpense = val);
@@ -191,15 +211,16 @@ class _NotificationSettingsScreenState
                 ),
                 if (_largeExpense) ...[
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(56, 0, 16, 12),
+                    padding: const EdgeInsets.fromLTRB(54, 0, 16, 12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'Threshold: ₹${_largeExpenseThreshold.toStringAsFixed(0)}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: cs.primary,
-                            fontWeight: FontWeight.w600,
+                          style: const TextStyle(
+                            color: heroGreen,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                         Slider(
@@ -207,8 +228,9 @@ class _NotificationSettingsScreenState
                           min: 500,
                           max: 50000,
                           divisions: 99,
-                          label:
-                              '₹${_largeExpenseThreshold.toStringAsFixed(0)}',
+                          activeColor: heroGreen,
+                          inactiveColor: borderColor,
+                          label: '₹${_largeExpenseThreshold.toStringAsFixed(0)}',
                           onChanged: (val) {
                             setState(() => _largeExpenseThreshold = val);
                           },
@@ -223,17 +245,16 @@ class _NotificationSettingsScreenState
               ],
             ),
 
-            const SizedBox(height: AppTheme.spacingSm),
+            const SizedBox(height: 18),
 
             // ── Budget Alerts ──
-            _buildSectionLabel('Budget Alerts'),
+            _buildSectionLabel('BUDGET ALERTS'),
             _buildCard(
               children: [
                 _buildToggle(
                   icon: Icons.account_balance_wallet_rounded,
-                  iconColor: const Color(0xFFFF9800),
                   title: 'Budget Warnings',
-                  subtitle: 'Alert at 80% and 100% of budget',
+                  subtitle: 'Alert at 80% and 100% of budget limit',
                   value: _budgetAlerts,
                   onChanged: (val) {
                     setState(() => _budgetAlerts = val);
@@ -243,17 +264,16 @@ class _NotificationSettingsScreenState
               ],
             ),
 
-            const SizedBox(height: AppTheme.spacingSm),
+            const SizedBox(height: 18),
 
             // ── Reminders ──
-            _buildSectionLabel('Reminders'),
+            _buildSectionLabel('REMINDERS & WRAP-UP'),
             _buildCard(
               children: [
                 _buildToggle(
                   icon: Icons.edit_calendar_rounded,
-                  iconColor: const Color(0xFFBB86FC),
-                  title: 'Daily Reminder',
-                  subtitle: 'Remind to log expenses',
+                  title: 'Daily Boss Wrap-Up Reminder',
+                  subtitle: '9 PM prompt to review cash & voice spends',
                   value: _dailyReminder,
                   onChanged: (val) {
                     setState(() => _dailyReminder = val);
@@ -264,27 +284,27 @@ class _NotificationSettingsScreenState
                   InkWell(
                     onTap: _pickReminderTime,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(56, 0, 16, 12),
+                      padding: const EdgeInsets.fromLTRB(54, 0, 16, 12),
                       child: Row(
                         children: [
-                          Icon(
-                            Icons.access_time_rounded,
-                            size: 18,
-                            color: cs.primary,
-                          ),
+                          const Icon(Icons.access_time_rounded, size: 16, color: heroGreen),
                           const SizedBox(width: 8),
                           Text(
                             'Reminder at ${_formatTime(_reminderHour, _reminderMinute)}',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: cs.primary,
-                              fontWeight: FontWeight.w600,
+                            style: const TextStyle(
+                              color: heroGreen,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
                             ),
                           ),
                           const Spacer(),
-                          Text(
+                          const Text(
                             'CHANGE',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: cs.primary,
+                            style: TextStyle(
+                              color: heroGreen,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.5,
                             ),
                           ),
                         ],
@@ -295,9 +315,8 @@ class _NotificationSettingsScreenState
                 const _Divider(),
                 _buildToggle(
                   icon: Icons.bar_chart_rounded,
-                  iconColor: const Color(0xFF42A5F5),
                   title: 'Weekly Summary',
-                  subtitle: 'Sunday 10 AM spending recap',
+                  subtitle: 'Sunday 10 AM weekly spending audit',
                   value: _weeklySummary,
                   onChanged: (val) {
                     setState(() => _weeklySummary = val);
@@ -307,37 +326,47 @@ class _NotificationSettingsScreenState
               ],
             ),
 
-            const SizedBox(height: AppTheme.spacingSm),
+            const SizedBox(height: 18),
 
             // ── Smart Insights ──
-            _buildSectionLabel('Smart Insights'),
+            _buildSectionLabel('SMART INSIGHTS'),
             _buildCard(
               children: [
                 _buildToggle(
                   icon: Icons.auto_awesome_rounded,
-                  iconColor: const Color(0xFFFFD600),
-                  title: 'Smart Tips & Insights',
-                  subtitle: 'Spending spikes, no-spend days, streaks & more',
+                  title: 'Insights and reminders',
+                  subtitle:
+                      'Spending spikes, upcoming bills and EMIs. At most ${NotificationService.maxInsightsPerDay} a day',
                   value: _smartTips,
                   onChanged: (val) {
                     setState(() => _smartTips = val);
                     _save('notify_smart_tips', val);
                   },
                 ),
+                _buildToggle(
+                  icon: Icons.bedtime_outlined,
+                  title: 'Quiet hours',
+                  subtitle:
+                      'No insights between ${NotificationService.quietStartHour}:00 and ${NotificationService.quietEndHour.toString().padLeft(2, '0')}:00. Transaction alerts still arrive',
+                  value: _quietHours,
+                  onChanged: (val) {
+                    setState(() => _quietHours = val);
+                    _save(NotificationService.prefQuietHours, val);
+                  },
+                ),
               ],
             ),
 
-            const SizedBox(height: AppTheme.spacingLg),
+            const SizedBox(height: 24),
 
             // ── Test button ──
             Center(
-              child: TextButton.icon(
+              child: OutlinedButton.icon(
                 onPressed: () async {
                   await NotificationService().showNotification(
                     id: 99999,
-                    title: 'Test Notification',
-                    body:
-                        'If you see this with sound at the top of your screen, notifications work!',
+                    title: 'DhanPath Test Alert',
+                    body: 'Offline notification system is active & functioning.',
                     payload: 'test',
                   );
                   if (context.mounted) {
@@ -346,45 +375,46 @@ class _NotificationSettingsScreenState
                     );
                   }
                 },
-                icon: const Icon(Icons.send_rounded, size: 18),
-                label: const Text('Send Test Notification'),
+                icon: const Icon(Icons.send_rounded, size: 16, color: heroGreen),
+                label: const Text(
+                  'SEND TEST NOTIFICATION',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: heroGreen),
+                ),
+                style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: borderColor),
+                  shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                ),
               ),
             ),
 
-            const SizedBox(height: AppTheme.spacingXxl),
+            const SizedBox(height: 32),
           ],
         ],
       ),
     );
   }
 
-  // ── UI Helpers ──
-
   Widget _buildSectionLabel(String title) {
     return Padding(
-      padding: const EdgeInsets.only(
-        left: 4,
-        bottom: AppTheme.spacingSm,
-        top: 4,
-      ),
+      padding: const EdgeInsets.only(left: 2, bottom: 8, top: 4),
       child: Text(
         title,
-        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-          color: Theme.of(context).colorScheme.primary,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.5,
+        style: const TextStyle(
+          color: textMuted,
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.8,
         ),
       ),
     );
   }
 
   Widget _buildCard({required List<Widget> children}) {
-    final cs = Theme.of(context).colorScheme;
-    return Card(
-      elevation: 0,
-      color: cs.surfaceContainerHighest.withOpacity(0.5),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+    return Container(
+      decoration: BoxDecoration(
+        color: cardBg,
+        border: Border.all(color: borderColor, width: 1.0),
       ),
       child: Column(children: children),
     );
@@ -392,52 +422,50 @@ class _NotificationSettingsScreenState
 
   Widget _buildToggle({
     required IconData icon,
-    required Color iconColor,
     required String title,
     required String subtitle,
     required bool value,
     required ValueChanged<bool> onChanged,
   }) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppTheme.spacingMd,
-        vertical: AppTheme.spacingSm,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(AppTheme.spacingSm),
-            decoration: BoxDecoration(
-              color: iconColor.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-            ),
-            child: Icon(icon, color: iconColor, size: AppTheme.iconSizeSm),
+            width: 36,
+            height: 36,
+            color: sageTint,
+            child: Icon(icon, color: heroGreen, size: 18),
           ),
-          const SizedBox(width: AppTheme.spacingMd),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   title,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w500,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                    color: textDark,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: cs.onSurfaceVariant,
+                  style: const TextStyle(
+                    color: textMuted,
+                    fontSize: 12,
                   ),
                 ),
               ],
             ),
           ),
-          Switch.adaptive(value: value, onChanged: onChanged),
+          Switch(
+            value: value,
+            activeColor: heroGreen,
+            onChanged: onChanged,
+          ),
         ],
       ),
     );
@@ -447,10 +475,8 @@ class _NotificationSettingsScreenState
 class _Divider extends StatelessWidget {
   const _Divider();
   @override
-  Widget build(BuildContext context) => Divider(
+  Widget build(BuildContext context) => const Divider(
     height: 1,
-    indent: 56,
-    endIndent: 16,
-    color: Theme.of(context).colorScheme.outlineVariant.withOpacity(0.3),
+    color: Color(0xFFD9D3C5),
   );
 }

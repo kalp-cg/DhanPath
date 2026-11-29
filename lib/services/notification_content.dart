@@ -5,52 +5,30 @@ class NotificationContent {
 
   static const List<Map<String, String>> dailyReminders = [
     {
-      'title': 'Did you buy a coffee today? ☕',
-      'body': 'Take 30 seconds to log today\'s expenses and stay on track.',
+      'title': 'Any cash spends today?',
+      'body': 'SMS and UPI payments are recorded automatically. Add cash expenses in a few seconds.',
     },
     {
-      'title': 'Don\'t let your money run away! 🏃‍♂️',
-      'body': 'Track what you spent today so you can save more tomorrow.',
+      'title': 'Review today\'s spending',
+      'body': 'Check today\'s transactions and set categories for any new payments.',
     },
     {
-      'title': 'How was your spending today? 📊',
-      'body': 'Review your daily budget and add any missing transactions.',
-    },
-    {
-      'title': 'Keep your streak alive! 🔥',
-      'body': 'Log today\'s expenses to maintain your good financial habits!',
+      'title': 'Daily check-in',
+      'body': 'Add any expense that did not come through SMS or a payment app.',
     },
   ];
 
   static const List<Map<String, String>> weeklySummaries = [
     {
-      'title': 'Your Weekly Insights are Ready! 📈',
-      'body': 'Tap to see how you managed your money this week.',
-    },
-    {
-      'title': 'Sunday Finance Review 💡',
-      'body': 'Did you stay under budget? Tap to view your weekly summary.',
-    },
-    {
-      'title': 'Weekly Spend Check 📅',
-      'body':
-          'Let\'s review what you spent this week to plan for the next one.',
+      'title': 'Your week in DhanPath',
+      'body': 'See this week\'s spending by category and how it compares with your budget.',
     },
   ];
 
   static const List<Map<String, String>> inactivityNudges = [
     {
-      'title': 'It\'s quiet... too quiet 👀',
-      'body': 'We haven\'t seen any transactions lately. Did you spend cash?',
-    },
-    {
-      'title': 'Did you make a sneaky purchase? 🕵️‍♂️',
-      'body':
-          'You haven\'t logged anything in 3 days. Keep your accounts accurate!',
-    },
-    {
-      'title': 'Missing something? 🧐',
-      'body': 'Unrecorded cash expenses can ruin your budget. Add them now.',
+      'title': 'Any expenses to add?',
+      'body': 'Nothing has been recorded for a few days. Add cash spends to keep your totals accurate.',
     },
   ];
 

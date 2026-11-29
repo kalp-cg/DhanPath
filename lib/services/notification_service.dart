@@ -5,14 +5,28 @@ import 'package:timezone/timezone.dart' as tz;
 import 'notification_content.dart';
 import 'actionable_notification_handler.dart';
 
-/// -------------------------------------------------------------------
-/// NotificationService — Singleton that handles ALL local + scheduled
-/// notifications.  Every notification pops as a heads-up banner at the
-/// top of the screen with sound on Android (HIGH importance channel).
-/// -------------------------------------------------------------------
+/// Tap targets carried in notification payloads and routed by the main shell.
+class NotificationRoutes {
+  static const transactions = 'screen:transactions';
+  static const budgets = 'screen:budgets';
+  static const reports = 'screen:reports';
+  static const recurring = 'screen:recurring';
+  static const voice = 'action:voice';
+}
 
+/// -------------------------------------------------------------------
+/// NotificationService — singleton for all local + scheduled notifications.
+///
+/// Delivery policy:
+///  * Transactions and budget alerts are real-time, high importance.
+///  * Reminders are default importance.
+///  * Insights (tips, streaks, bill nudges) are low importance, never sent
+///    during quiet hours (22:00-08:00) and capped per day so the app never
+///    becomes noise.
+///  * Scheduling is inexact: SCHEDULE_EXACT_ALARM is denied by default on
+///    Android 14+, and a reminder a few minutes late is fine.
+/// -------------------------------------------------------------------
 class NotificationService {
-  // ── singleton ──
   static final NotificationService _instance = NotificationService._internal();
   factory NotificationService() => _instance;
   NotificationService._internal();
@@ -21,6 +35,9 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
 
   bool _isInitialized = false;
+
+  /// Latest tapped payload; the main shell listens and navigates.
+  static final ValueNotifier<String?> tappedPayload = ValueNotifier(null);
 
   // ── Notification ID ranges ──
   static const int _idTransaction = 1000;
@@ -31,11 +48,23 @@ class NotificationService {
   static const int _idSmartTip = 5000;
   static const int _idLargeExpense = 6000;
 
-  // ── Channel ids ──
-  static const String channelTransaction = 'transaction_alerts_v2';
-  static const String channelBudget = 'budget_alerts_v2';
-  static const String channelReminder = 'daily_reminders_v2';
-  static const String channelInsights = 'smart_insights_v2';
+  // ── Channel ids (importance is immutable once created, hence _v3) ──
+  static const String channelTransaction = 'transaction_alerts_v3';
+  static const String channelBudget = 'budget_alerts_v3';
+  static const String channelReminder = 'daily_reminders_v3';
+  static const String channelInsights = 'smart_insights_v3';
+  static const List<String> _legacyChannels = [
+    'transaction_alerts_v2',
+    'budget_alerts_v2',
+    'daily_reminders_v2',
+    'smart_insights_v2',
+    'push_alerts_v2',
+  ];
+
+  static const int maxInsightsPerDay = 2;
+  static const int quietStartHour = 22;
+  static const int quietEndHour = 8;
+  static const String prefQuietHours = 'notify_quiet_hours';
 
   // ────────────────────────────────────────────
   //  INIT
@@ -44,7 +73,7 @@ class NotificationService {
   Future<void> initialize() async {
     if (_isInitialized) return;
 
-    const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const androidInit = AndroidInitializationSettings('@drawable/ic_stat_notify');
     const iosInit = DarwinInitializationSettings();
     const initSettings = InitializationSettings(
       android: androidInit,
@@ -54,64 +83,119 @@ class NotificationService {
     await _notifications.initialize(
       initSettings,
       onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
-      onDidReceiveNotificationResponse: notificationTapBackground,
+      onDidReceiveNotificationResponse: _onForegroundResponse,
     );
 
-    // Create notification channels (Android 8.0+)
     await _createChannels();
 
+    // Cold launch from a notification tap.
+    try {
+      final launch = await _notifications.getNotificationAppLaunchDetails();
+      final response = launch?.notificationResponse;
+      if ((launch?.didNotificationLaunchApp ?? false) && response != null) {
+        _onForegroundResponse(response);
+      }
+    } catch (e) {
+      debugPrint('Notification launch details error: $e');
+    }
+
     _isInitialized = true;
-    debugPrint('FlutterLocalNotifications initialized');
+  }
+
+  static void _onForegroundResponse(NotificationResponse response) {
+    if (response.actionId != null && response.actionId!.isNotEmpty) {
+      notificationTapBackground(response);
+      return;
+    }
+    final payload = response.payload;
+    if (payload != null && payload.isNotEmpty) tappedPayload.value = payload;
   }
 
   Future<void> _createChannels() async {
+    final android = _notifications
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    if (android == null) return;
+
     const channels = [
       AndroidNotificationChannel(
         channelTransaction,
-        'Transaction Alerts',
-        description: 'New transaction detected from SMS',
-        importance: Importance.max,
-        playSound: true,
-        enableVibration: true,
+        'Transactions',
+        description: 'Debits and credits detected from SMS and UPI apps',
+        importance: Importance.high,
       ),
       AndroidNotificationChannel(
         channelBudget,
-        'Budget Alerts',
-        description: 'Budget spending alerts',
-        importance: Importance.max,
-        playSound: true,
-        enableVibration: true,
+        'Budget alerts',
+        description: 'Budget thresholds and unusually large expenses',
+        importance: Importance.high,
       ),
       AndroidNotificationChannel(
         channelReminder,
-        'Daily Reminders',
-        description: 'Daily expense logging reminders',
-        importance: Importance.max,
-        playSound: true,
-        enableVibration: true,
+        'Reminders',
+        description: 'Daily logging reminder and weekly summary',
+        importance: Importance.defaultImportance,
       ),
       AndroidNotificationChannel(
         channelInsights,
-        'Smart Insights',
-        description: 'Spending tips & weekly summaries',
-        importance: Importance.max,
-        playSound: true,
-        enableVibration: true,
+        'Insights',
+        description: 'Spending patterns, upcoming bills and EMIs',
+        importance: Importance.low,
+        playSound: false,
+        enableVibration: false,
       ),
     ];
 
     for (final channel in channels) {
-      await _notifications
-          .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin
-          >()
-          ?.createNotificationChannel(channel);
+      await android.createNotificationChannel(channel);
+    }
+    for (final id in _legacyChannels) {
+      try {
+        await android.deleteNotificationChannel(id);
+      } catch (_) {}
     }
   }
 
+  static AndroidNotificationDetails _details(
+    String channel, {
+    StyleInformation? style,
+    List<AndroidNotificationAction>? actions,
+  }) {
+    final (name, importance, priority) = switch (channel) {
+      channelTransaction => ('Transactions', Importance.high, Priority.high),
+      channelBudget => ('Budget alerts', Importance.high, Priority.high),
+      channelReminder => (
+        'Reminders',
+        Importance.defaultImportance,
+        Priority.defaultPriority,
+      ),
+      _ => ('Insights', Importance.low, Priority.low),
+    };
+    return AndroidNotificationDetails(
+      channel,
+      name,
+      importance: importance,
+      priority: priority,
+      color: const Color(0xFF14532D),
+      // Amounts and payees stay hidden on a secure lock screen.
+      visibility: NotificationVisibility.private,
+      styleInformation: style,
+      actions: actions,
+      category: channel == channelTransaction
+          ? AndroidNotificationCategory.status
+          : AndroidNotificationCategory.reminder,
+    );
+  }
+
+  static NotificationDetails _platform(AndroidNotificationDetails android) =>
+      NotificationDetails(
+        android: android,
+        iOS: const DarwinNotificationDetails(),
+      );
+
   // ────────────────────────────────────────────
   //  1. TRANSACTION NOTIFICATION
-  //  Shown immediately when a new SMS transaction is parsed.
   // ────────────────────────────────────────────
   Future<void> showTransactionNotification({
     required double amount,
@@ -123,41 +207,26 @@ class NotificationService {
     if (!await _isEnabled('notify_transactions')) return;
     await _ensureInit();
 
-    final label = type == 'income'
-        ? 'Received'
-        : type == 'transfer'
-        ? 'Transfer'
-        : 'Spent';
-    final verb = type == 'income'
-        ? 'received'
-        : type == 'transfer'
-        ? 'transferred'
-        : 'spent';
-    final bank = bankName != null ? ' via $bankName' : '';
+    final label = switch (type) {
+      'income' => 'Received',
+      'transfer' => 'Transferred',
+      _ => 'Spent',
+    };
+    final title = '$label ${_inr(amount)}';
+    final bank = bankName != null && bankName.isNotEmpty ? ' · $bankName' : '';
+    final body = '$merchant · $category$bank';
 
     await _notifications.show(
       _idTransaction + DateTime.now().millisecondsSinceEpoch % 999,
-      '$label: \u20B9${amount.toStringAsFixed(0)} $verb',
-      '$merchant ($category)$bank',
-      NotificationDetails(
-        android: AndroidNotificationDetails(
-          channelTransaction,
-          'Transaction Alerts',
-          channelDescription: 'New transaction detected from SMS',
-          importance: Importance.max,
-          priority: Priority.max,
-          ticker: 'ticker',
-          playSound: true,
-          enableVibration: true,
-        ),
-        iOS: const DarwinNotificationDetails(),
-      ),
+      title,
+      body,
+      _platform(_details(channelTransaction)),
+      payload: NotificationRoutes.transactions,
     );
   }
 
   // ────────────────────────────────────────────
-  //  2. BUDGET ALERT
-  //  Fires when spending crosses 80% / 100% of budget.
+  //  2. BUDGET ALERT (80% / 100%)
   // ────────────────────────────────────────────
   Future<void> showBudgetAlert({
     required String category,
@@ -166,70 +235,50 @@ class NotificationService {
     required double thresholdPercent,
   }) async {
     if (!await _isEnabled('notify_budget')) return;
+    if (budget <= 0) return;
     await _ensureInit();
 
-    final pct = ((spent / budget) * 100).toStringAsFixed(0);
     final isOver = spent >= budget;
     final title = isOver
-        ? 'Budget Exceeded: $category'
-        : 'Budget Alert: $category';
+        ? '$category budget exceeded'
+        : '$category budget ${((spent / budget) * 100).toStringAsFixed(0)}% used';
     final body = isOver
-        ? 'You\'ve spent ₹${spent.toStringAsFixed(0)} — ₹${(spent - budget).toStringAsFixed(0)} OVER your ₹${budget.toStringAsFixed(0)} budget!'
-        : 'You\'ve used $pct% (₹${spent.toStringAsFixed(0)}) of your ₹${budget.toStringAsFixed(0)} budget.';
+        ? '${_inr(spent)} spent, ${_inr(spent - budget)} over the ${_inr(budget)} limit.'
+        : '${_inr(spent)} of ${_inr(budget)} spent. ${_inr(budget - spent)} left this month.';
 
     await _notifications.show(
-      _idBudgetAlert + category.hashCode % 999,
+      _idBudgetAlert + category.hashCode.abs() % 999,
       title,
       body,
-      NotificationDetails(
-        android: AndroidNotificationDetails(
-          channelBudget,
-          'Budget Alerts',
-          channelDescription: 'Budget spending alerts',
-          importance: Importance.max,
-          priority: Priority.max,
-        ),
-        iOS: const DarwinNotificationDetails(),
-      ),
+      _platform(_details(channelBudget)),
+      payload: NotificationRoutes.budgets,
     );
   }
 
   // ────────────────────────────────────────────
-  //  3. DAILY REMINDER  (scheduled)
-  //  "Don't forget to log your expenses today!"
-  //  Fires every day at the chosen hour.
+  //  3. DAILY REMINDER (scheduled, repeats daily)
   // ────────────────────────────────────────────
   Future<void> scheduleDailyReminder({int hour = 20, int minute = 0}) async {
     if (!await _isEnabled('notify_daily_reminder')) return;
     await _ensureInit();
 
-    final scheduledDate = _nextInstanceOfTime(hour, minute);
     final content = NotificationContent.getDailyReminder();
-
     await _notifications.zonedSchedule(
       _idDailyReminder,
       content['title'],
       content['body'],
-      scheduledDate,
-      NotificationDetails(
-        android: AndroidNotificationDetails(
+      _nextInstanceOfTime(hour, minute),
+      _platform(
+        _details(
           channelReminder,
-          'Daily Reminders',
-          channelDescription: 'Daily expense logging reminders',
-          importance: Importance.max,
-          priority: Priority.max,
-          styleInformation: BigTextStyleInformation(content['body'] ?? ''),
+          style: BigTextStyleInformation(content['body'] ?? ''),
         ),
-        iOS: const DarwinNotificationDetails(),
       ),
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       uiLocalNotificationDateInterpretation:
           UILocalNotificationDateInterpretation.absoluteTime,
       matchDateTimeComponents: DateTimeComponents.time,
-    );
-
-    debugPrint(
-      'Daily reminder scheduled at $hour:${minute.toString().padLeft(2, '0')}',
+      payload: NotificationRoutes.voice,
     );
   }
 
@@ -238,40 +287,30 @@ class NotificationService {
   }
 
   // ────────────────────────────────────────────
-  //  4. WEEKLY SUMMARY (scheduled)
-  //  "This week you spent ₹X across Y transactions."
-  //  Fires every Sunday at 10 AM.
+  //  4. WEEKLY SUMMARY (scheduled, Sundays 10:00)
   // ────────────────────────────────────────────
   Future<void> scheduleWeeklySummary() async {
     if (!await _isEnabled('notify_weekly_summary')) return;
     await _ensureInit();
 
-    final scheduledDate = _nextInstanceOfWeekday(DateTime.sunday, 10, 0);
     final content = NotificationContent.getWeeklySummary();
-
     await _notifications.zonedSchedule(
       _idWeeklySummary,
       content['title'],
       content['body'],
-      scheduledDate,
-      NotificationDetails(
-        android: AndroidNotificationDetails(
-          channelInsights,
-          'Smart Insights',
-          channelDescription: 'Spending tips & weekly summaries',
-          importance: Importance.max,
-          priority: Priority.max,
-          styleInformation: BigTextStyleInformation(content['body'] ?? ''),
+      _nextInstanceOfWeekday(DateTime.sunday, 10, 0),
+      _platform(
+        _details(
+          channelReminder,
+          style: BigTextStyleInformation(content['body'] ?? ''),
         ),
-        iOS: const DarwinNotificationDetails(),
       ),
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       uiLocalNotificationDateInterpretation:
           UILocalNotificationDateInterpretation.absoluteTime,
       matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+      payload: NotificationRoutes.reports,
     );
-
-    debugPrint('Weekly summary scheduled for Sundays 10:00 AM');
   }
 
   Future<void> cancelWeeklySummary() async {
@@ -280,8 +319,6 @@ class NotificationService {
 
   // ────────────────────────────────────────────
   //  5. LARGE EXPENSE ALERT
-  //  Fires when a single transaction exceeds the
-  //  user's configured threshold.
   // ────────────────────────────────────────────
   Future<void> showLargeExpenseAlert({
     required double amount,
@@ -293,78 +330,55 @@ class NotificationService {
 
     await _notifications.show(
       _idLargeExpense + DateTime.now().millisecondsSinceEpoch % 999,
-      'Large Expense: \u20B9${amount.toStringAsFixed(0)}',
-      '$merchant — this is above your ₹${threshold.toStringAsFixed(0)} alert threshold.',
-      NotificationDetails(
-        android: AndroidNotificationDetails(
-          channelBudget,
-          'Budget Alerts',
-          channelDescription: 'Budget spending alerts',
-          importance: Importance.max,
-          priority: Priority.max,
-        ),
-        iOS: const DarwinNotificationDetails(),
-      ),
+      'Large expense: ${_inr(amount)}',
+      '$merchant. Above your ${_inr(threshold)} alert threshold.',
+      _platform(_details(channelBudget)),
+      payload: NotificationRoutes.transactions,
     );
   }
 
   // ────────────────────────────────────────────
-  //  6. SMART SPENDING TIP
-  //  Called by the smart triggers engine with
-  //  intelligent, context-aware messages.
+  //  6. INSIGHT (rate-limited, respects quiet hours)
   // ────────────────────────────────────────────
-  Future<void> showSmartTip({
+  Future<bool> showSmartTip({
     required String title,
     required String body,
     String? payload,
   }) async {
-    if (!await _isEnabled('notify_smart_tips')) return;
+    if (!await _isEnabled('notify_smart_tips')) return false;
+    if (!await _claimInsightSlot()) return false;
     await _ensureInit();
 
     await _notifications.show(
       _idSmartTip + DateTime.now().millisecondsSinceEpoch % 999,
       title,
       body,
-      NotificationDetails(
-        android: AndroidNotificationDetails(
-          channelInsights,
-          'Smart Insights',
-          channelDescription: 'Spending tips & weekly summaries',
-          importance: Importance.max,
-          priority: Priority.max,
-        ),
-        iOS: const DarwinNotificationDetails(),
-      ),
+      _platform(_details(channelInsights, style: BigTextStyleInformation(body))),
+      payload: payload,
     );
+    return true;
   }
 
   // ────────────────────────────────────────────
-  //  7. STREAK NOTIFICATION
-  //  Encourages the user to keep logging.
+  //  7. STREAK MILESTONE
   // ────────────────────────────────────────────
-  Future<void> showStreakNotification({required int days}) async {
-    if (!await _isEnabled('notify_smart_tips')) return;
+  Future<bool> showStreakNotification({required int days}) async {
+    if (!await _isEnabled('notify_smart_tips')) return false;
+    if (!await _claimInsightSlot()) return false;
     await _ensureInit();
 
     await _notifications.show(
       _idStreak,
-      '$days-Day Streak!',
-      'You\'ve been tracking expenses for $days days straight. Keep it up!',
-      NotificationDetails(
-        android: AndroidNotificationDetails(
-          channelInsights,
-          'Smart Insights',
-          channelDescription: 'Spending tips & weekly summaries',
-          importance: Importance.max,
-          priority: Priority.max,
-        ),
-        iOS: const DarwinNotificationDetails(),
-      ),
+      '$days days of tracking',
+      'Your ledger has activity on each of the last $days days.',
+      _platform(_details(channelInsights)),
+      payload: NotificationRoutes.reports,
     );
+    return true;
   }
 
   // ────────────────────────────────────────────
-  //  8. GENERAL NOTIFICATION  (catch-all)
+  //  8. GENERAL NOTIFICATION (settings "send test")
   // ────────────────────────────────────────────
   Future<void> showNotification({
     required int id,
@@ -373,33 +387,127 @@ class NotificationService {
     String? payload,
   }) async {
     await _ensureInit();
-
     await _notifications.show(
       id,
       title,
       body,
-      NotificationDetails(
-        android: AndroidNotificationDetails(
-          channelInsights,
-          'Smart Insights',
-          channelDescription: 'Spending tips & weekly summaries',
-          importance: Importance.max,
-          priority: Priority.max,
-        ),
-        iOS: const DarwinNotificationDetails(),
-      ),
+      _platform(_details(channelReminder)),
+      payload: payload,
     );
   }
 
-  // ────────────────────────────────────────────
-  //  CANCEL helpers
-  // ───────────────────────────────────────────-
   Future<void> cancelNotification(int id) async => _notifications.cancel(id);
   Future<void> cancelAllNotifications() async => _notifications.cancelAll();
 
   // ────────────────────────────────────────────
-  //  SCHEDULE helpers  (used by daily / weekly)
+  //  INACTIVITY NUDGE (3 days after last open)
   // ────────────────────────────────────────────
+  Future<void> scheduleInactivityNudge() async {
+    if (!await _isEnabled('notify_daily_reminder')) return;
+    await _ensureInit();
+
+    var when = tz.TZDateTime.now(tz.local).add(const Duration(days: 3));
+    if (isQuietHour(when.hour)) {
+      when = tz.TZDateTime(tz.local, when.year, when.month, when.day, 19);
+    }
+    final content = NotificationContent.getInactivityNudge();
+
+    await _notifications.zonedSchedule(
+      _idDailyReminder + 1,
+      content['title'],
+      content['body'],
+      when,
+      _platform(
+        _details(
+          channelReminder,
+          style: BigTextStyleInformation(content['body'] ?? ''),
+        ),
+      ),
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      uiLocalNotificationDateInterpretation:
+          UILocalNotificationDateInterpretation.absoluteTime,
+      payload: NotificationRoutes.voice,
+    );
+  }
+
+  // ────────────────────────────────────────────
+  //  ACTIONABLE REMINDERS (EMI / Bills)
+  // ────────────────────────────────────────────
+  Future<bool> showActionableReminder({
+    required String title,
+    required String body,
+    required String payload,
+  }) async {
+    if (!await _isEnabled('notify_smart_tips')) return false;
+    if (!await _claimInsightSlot()) return false;
+    await _ensureInit();
+
+    await _notifications.show(
+      _idSmartTip + DateTime.now().millisecondsSinceEpoch % 999,
+      title,
+      body,
+      _platform(
+        _details(
+          channelInsights,
+          style: BigTextStyleInformation(body),
+          actions: const [
+            AndroidNotificationAction(
+              'action_mark_paid',
+              'Mark as paid',
+              showsUserInterface: true,
+              cancelNotification: true,
+            ),
+          ],
+        ),
+      ),
+      payload: payload,
+    );
+    return true;
+  }
+
+  // ────────────────────────────────────────────
+  //  helpers
+  // ────────────────────────────────────────────
+  static String _inr(double v) => '₹${v.toStringAsFixed(0)}';
+
+  static bool isQuietHour(int hour) =>
+      hour >= quietStartHour || hour < quietEndHour;
+
+  /// Pure gate for insight delivery; exposed for tests.
+  static bool canSendInsight({
+    required DateTime now,
+    required bool quietHoursEnabled,
+    required String? lastDay,
+    required int sentToday,
+  }) {
+    if (quietHoursEnabled && isQuietHour(now.hour)) return false;
+    final today = _dayString(now);
+    final count = lastDay == today ? sentToday : 0;
+    return count < maxInsightsPerDay;
+  }
+
+  static String _dayString(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  Future<bool> _claimInsightSlot() async {
+    final prefs = await SharedPreferences.getInstance();
+    final now = DateTime.now();
+    final lastDay = prefs.getString('_insight_day');
+    final sent = prefs.getInt('_insight_count') ?? 0;
+    if (!canSendInsight(
+      now: now,
+      quietHoursEnabled: prefs.getBool(prefQuietHours) ?? true,
+      lastDay: lastDay,
+      sentToday: sent,
+    )) {
+      return false;
+    }
+    final today = _dayString(now);
+    await prefs.setString('_insight_day', today);
+    await prefs.setInt('_insight_count', lastDay == today ? sent + 1 : 1);
+    return true;
+  }
+
   tz.TZDateTime _nextInstanceOfTime(int hour, int minute) {
     final now = tz.TZDateTime.now(tz.local);
     var scheduled = tz.TZDateTime(
@@ -424,115 +532,13 @@ class NotificationService {
     return scheduled;
   }
 
-  // ────────────────────────────────────────────
-  //  PREFERENCE helpers
-  // ────────────────────────────────────────────
   Future<bool> _isEnabled(String key) async {
     final prefs = await SharedPreferences.getInstance();
-    // Master kill-switch
     if (!(prefs.getBool('notifications_enabled') ?? true)) return false;
     return prefs.getBool(key) ?? true;
   }
 
   Future<void> _ensureInit() async {
     if (!_isInitialized) await initialize();
-  }
-
-  Future<void> showPushNotification(String title, String body) async {
-    await _ensureInit();
-    await _notifications.show(
-      DateTime.now().millisecond,
-      title,
-      body,
-      const NotificationDetails(
-        android: AndroidNotificationDetails(
-          'push_alerts_v2',
-          'Push Notifications',
-          channelDescription: 'Important updates',
-          importance: Importance.max,
-          priority: Priority.max,
-          playSound: true,
-          enableVibration: true,
-          ticker: 'ticker',
-        ),
-        iOS: DarwinNotificationDetails(
-          presentAlert: true,
-          presentBadge: true,
-          presentSound: true,
-        ),
-      ),
-    );
-  }
-
-  // ────────────────────────────────────────────
-  //  APP INACTIVITY NUDGE
-  // ────────────────────────────────────────────
-  Future<void> scheduleInactivityNudge() async {
-    if (!await _isEnabled('notify_daily_reminder')) return;
-    await _ensureInit();
-
-    // Schedule 3 days from now
-    final scheduledDate = tz.TZDateTime.now(
-      tz.local,
-    ).add(const Duration(days: 3));
-    final content = NotificationContent.getInactivityNudge();
-
-    await _notifications.zonedSchedule(
-      _idDailyReminder + 1, // Unique ID just for this
-      content['title'],
-      content['body'],
-      scheduledDate,
-      NotificationDetails(
-        android: AndroidNotificationDetails(
-          channelReminder,
-          'Engagement Nudges',
-          channelDescription: 'Reminders if you forget to open the app',
-          importance: Importance.max,
-          priority: Priority.max,
-          styleInformation: BigTextStyleInformation(content['body'] ?? ''),
-        ),
-        iOS: const DarwinNotificationDetails(),
-      ),
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
-    );
-  }
-
-  // ────────────────────────────────────────────
-  //  ACTIONABLE REMINDERS (EMI / Bills)
-  // ────────────────────────────────────────────
-  Future<void> showActionableReminder({
-    required String title,
-    required String body,
-    required String payload,
-  }) async {
-    if (!await _isEnabled('notify_smart_tips')) return;
-    await _ensureInit();
-
-    await _notifications.show(
-      _idSmartTip + DateTime.now().millisecondsSinceEpoch % 999,
-      title,
-      body,
-      NotificationDetails(
-        android: AndroidNotificationDetails(
-          channelInsights,
-          'Smart Insights',
-          channelDescription: 'Spending tips & weekly summaries',
-          importance: Importance.max,
-          priority: Priority.max,
-          actions: <AndroidNotificationAction>[
-            const AndroidNotificationAction(
-              'action_mark_paid', 
-              'Mark as Paid', 
-              showsUserInterface: true,
-              cancelNotification: true,
-            ),
-          ],
-        ),
-        iOS: const DarwinNotificationDetails(),
-      ),
-      payload: payload,
-    );
   }
 }
