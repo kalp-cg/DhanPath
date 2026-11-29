@@ -1,0 +1,773 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:speech_to_text/speech_recognition_error.dart';
+import 'package:speech_to_text/speech_recognition_result.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
+
+import '../core/categories.dart';
+import '../models/transaction_model.dart';
+import '../providers/transaction_provider.dart';
+import '../services/awaaz/awaaz_engine.dart';
+import '../services/awaaz/awaaz_language.dart';
+import '../services/compound_voice_parser.dart';
+import '../services/general_voice_service.dart';
+import 'monthly_budget_screen.dart';
+
+/// Awaaz: a voice-first way in for people who find banking screens hard.
+/// One language, one big microphone; every entry is read back and saved
+/// only after a spoken (or tapped) yes.
+class AwaazScreen extends StatefulWidget {
+  const AwaazScreen({super.key});
+
+  static Future<void> open(BuildContext context) {
+    HapticFeedback.mediumImpact();
+    return Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const AwaazScreen()),
+    );
+  }
+
+  @override
+  State<AwaazScreen> createState() => _AwaazScreenState();
+}
+
+enum _Phase { idle, listening, speaking, saving }
+
+class _AwaazScreenState extends State<AwaazScreen>
+    with SingleTickerProviderStateMixin {
+  static const _langKey = 'awaaz_language';
+  static const _onlineKey = 'awaaz_allow_online_speech';
+
+  static const canvas = Color(0xFFF5F2EB);
+  static const card = Color(0xFFFBFAF6);
+  static const border = Color(0xFFD9D3C5);
+  static const green = Color(0xFF14532D);
+  static const saffron = Color(0xFFD97706);
+  static const ink = Color(0xFF1C1917);
+  static const muted = Color(0xFF66605B);
+
+  final stt.SpeechToText _speech = stt.SpeechToText();
+  late final AnimationController _pulse;
+
+  AwaazLanguage? _lang;
+  bool _loaded = false;
+  bool _speechReady = false;
+  bool _allowOnline = false;
+  bool _voiceMissing = false;
+  bool _localeMissing = false;
+
+  _Phase _phase = _Phase.idle;
+  String _heard = '';
+  String _reply = '';
+  List<ParsedVoiceItem> _pending = const [];
+  int _failures = 0;
+  bool _warning = false;
+  bool _suggestBudget = false;
+  // Each listening session is answered exactly once, whichever of final
+  // result, end-of-speech status or error arrives first.
+  int _session = 0;
+  int _handledSession = 0;
+
+  bool _claimSession() {
+    if (_handledSession == _session) return false;
+    _handledSession = _session;
+    return true;
+  }
+
+  AwaazPhrases get _p => AwaazPhrases(_lang ?? AwaazLanguage.hindi);
+
+  @override
+  void initState() {
+    super.initState();
+    _pulse = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
+    _load();
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final lang = AwaazLanguage.fromCode(prefs.getString(_langKey));
+    if (!mounted) return;
+    setState(() {
+      _lang = lang;
+      _allowOnline = prefs.getBool(_onlineKey) ?? false;
+      _loaded = true;
+      if (lang != null) _reply = AwaazPhrases(lang).greeting;
+    });
+    final provider = context.read<TransactionProvider>();
+    unawaited(provider.refreshMonthlyBudget());
+    if (lang != null) unawaited(_checkLocale(lang));
+  }
+
+  @override
+  void dispose() {
+    _speech.cancel();
+    GeneralVoiceService().stopSpeaking();
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  // ── Language ──
+
+  Future<void> _chooseLanguage(AwaazLanguage lang) async {
+    HapticFeedback.selectionClick();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_langKey, lang.code);
+    if (!mounted) return;
+    setState(() {
+      _lang = lang;
+      _pending = const [];
+      _heard = '';
+      _failures = 0;
+      _warning = false;
+      _voiceMissing = false;
+      _reply = AwaazPhrases(lang).greeting;
+    });
+    unawaited(_checkLocale(lang));
+    await _say(_reply);
+  }
+
+  Future<void> _checkLocale(AwaazLanguage lang) async {
+    if (!await _ensureSpeech()) return;
+    final locales = await _speech.locales();
+    final prefix = lang.speechLocale.split('_').first;
+    final listed = locales.any((l) => l.localeId.replaceAll('-', '_').startsWith(prefix));
+    if (mounted) setState(() => _localeMissing = locales.isNotEmpty && !listed);
+  }
+
+  // ── Speech in ──
+
+  Future<bool> _ensureSpeech() async {
+    if (_speechReady) return true;
+    _speechReady = await _speech.initialize(
+      onError: _onSpeechError,
+      onStatus: (status) {
+        if (status == 'done' || status == 'notListening') {
+          _pulse.stop();
+          final session = _session;
+          // Give a late final result the chance to arrive first.
+          Future.delayed(const Duration(milliseconds: 600), () {
+            if (!mounted || session != _session || _phase != _Phase.listening) return;
+            setState(() => _phase = _Phase.idle);
+            if (_claimSession()) _respondTo(_heard);
+          });
+        }
+      },
+    );
+    return _speechReady;
+  }
+
+  Future<void> _listen() async {
+    final lang = _lang;
+    if (lang == null || _phase == _Phase.saving) return;
+    if (_phase == _Phase.speaking) await GeneralVoiceService().stopSpeaking();
+
+    final mic = await Permission.microphone.request();
+    if (!mic.isGranted) {
+      _show(_t('माइक की अनुमति दीजिए।', 'માઇકની પરવાનગી આપો.', 'Please allow the microphone.'));
+      return;
+    }
+    if (!await _ensureSpeech()) {
+      _show(_t('इस फ़ोन पर आवाज़ पहचान उपलब्ध नहीं है।', 'આ ફોન પર અવાજ ઓળખ ઉપલબ્ધ નથી.',
+          'Speech recognition is not available on this phone.'));
+      return;
+    }
+    if (!mounted) return;
+    HapticFeedback.lightImpact();
+    setState(() {
+      _phase = _Phase.listening;
+      _heard = '';
+      _session++;
+    });
+    _pulse.repeat(reverse: true);
+    try {
+      await _speech.listen(
+        onResult: _onResult,
+        listenOptions: stt.SpeechListenOptions(
+          localeId: lang.speechLocale,
+          onDevice: !_allowOnline,
+          listenFor: const Duration(seconds: 20),
+          pauseFor: const Duration(seconds: 3),
+          partialResults: true,
+          cancelOnError: true,
+          listenMode: stt.ListenMode.dictation,
+        ),
+      );
+    } catch (e) {
+      debugPrint('Awaaz listen failed: $e');
+      if (mounted) setState(() => _phase = _Phase.idle);
+      _pulse.stop();
+    }
+  }
+
+  void _onResult(SpeechRecognitionResult result) {
+    if (!mounted) return;
+    setState(() => _heard = result.recognizedWords);
+    if (!result.finalResult || !_claimSession()) return;
+    _pulse.stop();
+    setState(() => _phase = _Phase.idle);
+    // Low confidence and nothing usable is handled as "say it again" by the
+    // engine; anything it does understand is read back before saving.
+    final words = result.recognizedWords;
+    final lowConfidence = result.hasConfidenceRating && result.confidence < 0.6;
+    final usable = CompoundVoiceParser.parse(words).isNotEmpty || words.trim().split(' ').length <= 5;
+    _respondTo(lowConfidence && !usable ? '' : words);
+  }
+
+  void _onSpeechError(SpeechRecognitionError error) {
+    debugPrint('Awaaz speech error: ${error.errorMsg}');
+    _pulse.stop();
+    if (!mounted) return;
+    final wasListening = _phase == _Phase.listening;
+    setState(() => _phase = _Phase.idle);
+    const packMissing = {
+      'error_language_unavailable',
+      'error_language_not_supported',
+      'error_server_disconnected',
+    };
+    if (!_claimSession()) return;
+    if (packMissing.contains(error.errorMsg) && !_allowOnline) {
+      _offerOnline();
+      return;
+    }
+    if (error.errorMsg == 'error_network' || error.errorMsg == 'error_network_timeout') {
+      _show(_t('इंटरनेट नहीं मिला। गुजराती/हिन्दी पहचान के लिए इंटरनेट चाहिए।',
+          'ઇન્ટરનેટ નથી. ઓનલાઇન ઓળખ માટે ઇન્ટરનેટ જોઈએ.', 'No internet. Online recognition needs a connection.'));
+      return;
+    }
+    if (wasListening) _respondTo('');
+  }
+
+  /// The phone has no offline speech pack for this language. Sending audio
+  /// to Google needs the user's explicit choice; DhanPath itself sends nothing.
+  Future<void> _offerOnline() async {
+    final lang = _lang!;
+    final allow = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: const RoundedRectangleBorder(),
+        backgroundColor: card,
+        title: Text(_t('${lang.label} ऑफ़लाइन पैक नहीं है', '${lang.label} ઓફલાઇન પેક નથી',
+            'No offline ${lang.label} speech pack')),
+        content: Text(_t(
+          'इस फ़ोन पर ${lang.label} की ऑफ़लाइन आवाज़ पहचान नहीं है। आप Google ऐप की सेटिंग में "ऑफ़लाइन स्पीच" डाउनलोड कर सकते हैं, या ऑनलाइन पहचान चालू कर सकते हैं। ऑनलाइन पहचान में आपकी आवाज़ Google को जाती है; DhanPath कुछ नहीं भेजता।',
+          'આ ફોન પર ${lang.label} ની ઓફલાઇન અવાજ ઓળખ નથી. Google એપના સેટિંગમાં "ઓફલાઇન સ્પીચ" ડાઉનલોડ કરો, અથવા ઓનલાઇન ઓળખ ચાલુ કરો. ઓનલાઇન ઓળખમાં તમારો અવાજ Google ને જાય છે; DhanPath કંઈ મોકલતું નથી.',
+          'This phone has no offline speech recognition for ${lang.label}. Download it under Google app settings > Offline speech recognition, or turn on online recognition. Online recognition sends your voice to Google; DhanPath itself sends nothing.',
+        )),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(_t('नहीं', 'ના', 'Not now')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(_t('ऑनलाइन चालू करें', 'ઓનલાઇન ચાલુ કરો', 'Use online')),
+          ),
+        ],
+      ),
+    );
+    if (allow != true || !mounted) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_onlineKey, true);
+    setState(() => _allowOnline = true);
+    await _listen();
+  }
+
+  // ── Conversation ──
+
+  AwaazLedger _ledger() {
+    final p = context.read<TransactionProvider>();
+    return AwaazLedger(
+      transactions: p.allTransactions,
+      now: DateTime.now(),
+      dailyLimit: p.dailyBudgetLimit,
+      dailyLeft: p.dailyBudgetLeft,
+      todaySpent: p.todaySpent,
+      monthlyBudget: p.monthlyBudget,
+      monthSpent: p.currentMonthBreakdown.expenses,
+    );
+  }
+
+  Future<void> _respondTo(String heard) async {
+    final lang = _lang;
+    if (lang == null || !mounted) return;
+    if (_phase == _Phase.listening) {
+      // A tap answered while the mic was open: close this session first.
+      _claimSession();
+      await _speech.cancel();
+      _pulse.stop();
+      if (mounted) setState(() => _phase = _Phase.idle);
+    }
+    final turn = AwaazEngine.respond(
+      lang: lang,
+      heard: heard,
+      pending: _pending,
+      ledger: _ledger(),
+    );
+
+    var say = turn.say;
+    var pending = turn.pending;
+    if (turn.save) {
+      final ok = await _save(_pending);
+      if (!ok) {
+        say = _p.saveFailed;
+        pending = _pending;
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _reply = say;
+      _pending = pending;
+      _warning = turn.warning;
+      _suggestBudget = turn.suggestBudget;
+      _failures = turn.retry ? _failures + 1 : 0;
+    });
+    if (turn.warning) HapticFeedback.heavyImpact();
+
+    await _say(say);
+    if (!mounted) return;
+    // Hands-free: listen for the yes/no, or for the repeat, but stop
+    // after two misses and show examples instead of looping.
+    final listenAgain = turn.awaitsConfirmation || (turn.retry && _failures < 2);
+    if (listenAgain && _phase == _Phase.idle) await _listen();
+  }
+
+  Future<bool> _save(List<ParsedVoiceItem> items) async {
+    if (items.isEmpty) return false;
+    setState(() => _phase = _Phase.saving);
+    final provider = context.read<TransactionProvider>();
+    try {
+      for (final item in items) {
+        final tx = item.toTransaction();
+        final ok = await provider.addTransaction(Transaction(
+          amount: tx.amount,
+          merchantName: tx.merchantName.isEmpty
+              ? (item.type == TransactionType.income ? 'Income' : 'Voice entry')
+              : tx.merchantName,
+          // A person or an unknown word stays Uncategorized: never guessed.
+          category: item.type == TransactionType.income
+              ? Categories.income
+              : Categories.normalize(item.category),
+          type: tx.type,
+          date: tx.date,
+          fromAccount: tx.fromAccount,
+          description: 'Awaaz: ${item.rawClause}',
+          currency: 'INR',
+        ));
+        if (!ok) return false;
+      }
+      HapticFeedback.mediumImpact();
+      return true;
+    } catch (e) {
+      debugPrint('Awaaz save failed: $e');
+      return false;
+    } finally {
+      if (mounted) setState(() => _phase = _Phase.idle);
+    }
+  }
+
+  Future<void> _say(String text) async {
+    final lang = _lang;
+    if (lang == null || text.isEmpty) return;
+    setState(() => _phase = _Phase.speaking);
+    final spoke = await GeneralVoiceService().speak(text, lang.ttsTag);
+    if (!mounted) return;
+    setState(() {
+      if (_phase == _Phase.speaking) _phase = _Phase.idle;
+      _voiceMissing = !spoke;
+    });
+  }
+
+  void _show(String message) {
+    if (!mounted) return;
+    setState(() => _reply = message);
+    _say(message);
+  }
+
+  String _t(String hi, String gu, String en) => switch (_lang ?? AwaazLanguage.english) {
+        AwaazLanguage.hindi => hi,
+        AwaazLanguage.gujarati => gu,
+        AwaazLanguage.english => en,
+      };
+
+  Future<void> _typeInstead() async {
+    final controller = TextEditingController();
+    final text = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: const RoundedRectangleBorder(),
+        backgroundColor: card,
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          style: const TextStyle(fontSize: 20),
+          decoration: InputDecoration(hintText: _p.examples.first),
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, controller.text),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (text == null || text.trim().isEmpty) return;
+    setState(() => _heard = text.trim());
+    await _respondTo(text.trim());
+  }
+
+  // ── UI ──
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_loaded) return const Scaffold(backgroundColor: canvas);
+    return Scaffold(
+      backgroundColor: canvas,
+      body: SafeArea(child: _lang == null ? _languagePicker() : _conversation()),
+    );
+  }
+
+  Widget _languagePicker() {
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: IconButton(
+              icon: const Icon(Icons.arrow_back, color: ink),
+              onPressed: () => Navigator.pop(context),
+            ),
+          ),
+          const Spacer(),
+          const Icon(Icons.record_voice_over_outlined, size: 56, color: green),
+          const SizedBox(height: 16),
+          const Text(
+            'भाषा चुनें · ભાષા પસંદ કરો · Choose language',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: ink),
+          ),
+          const SizedBox(height: 28),
+          for (final lang in AwaazLanguage.values) ...[
+            SizedBox(
+              height: 84,
+              child: ElevatedButton(
+                onPressed: () => _chooseLanguage(lang),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: lang == _lang ? green : card,
+                  foregroundColor: lang == _lang ? Colors.white : green,
+                  side: const BorderSide(color: green, width: 2),
+                  shape: const RoundedRectangleBorder(),
+                  elevation: 0,
+                ),
+                child: Text(
+                  lang.label,
+                  style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+          const Spacer(flex: 2),
+        ],
+      ),
+    );
+  }
+
+  Widget _conversation() {
+    final lang = _lang!;
+    final listening = _phase == _Phase.listening;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Top bar
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 8, 0),
+          child: Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.arrow_back, color: ink),
+                onPressed: () => Navigator.pop(context),
+              ),
+              const Text(
+                'AWAAZ',
+                style: TextStyle(
+                  fontSize: 15,
+                  letterSpacing: 2,
+                  fontWeight: FontWeight.w900,
+                  color: green,
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: _t('लिखकर बताइए', 'લખીને કહો', 'Type instead'),
+                icon: const Icon(Icons.keyboard_outlined, color: muted),
+                onPressed: _phase == _Phase.saving ? null : _typeInstead,
+              ),
+              OutlinedButton(
+                onPressed: () => setState(() => _lang = null),
+                style: OutlinedButton.styleFrom(
+                  shape: const RoundedRectangleBorder(),
+                  side: const BorderSide(color: green),
+                  foregroundColor: green,
+                ),
+                child: Text(lang.label, style: const TextStyle(fontWeight: FontWeight.w800)),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+            children: [
+              _replyCard(),
+              const SizedBox(height: 18),
+              if (_heard.isNotEmpty) ...[
+                Text(
+                  _t('आपने कहा', 'તમે કહ્યું', 'You said'),
+                  style: const TextStyle(fontSize: 13, color: muted, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '"$_heard"',
+                  style: const TextStyle(fontSize: 26, height: 1.3, color: ink, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 18),
+              ],
+              if (_pending.isNotEmpty) ..._pending.map(_entryRow),
+              if (_failures >= 2) _examples(),
+              if (_suggestBudget) _budgetButton(),
+              if (_voiceMissing) _note(_t(
+                  'इस फ़ोन पर हिन्दी आवाज़ नहीं मिली, इसलिए जवाब सिर्फ़ लिखा दिख रहा है।',
+                  'આ ફોન પર ગુજરાતી અવાજ નથી, એટલે જવાબ ફક્ત લખેલો દેખાય છે.',
+                  'No voice for this language on the phone, so replies are shown as text.')),
+              if (_localeMissing) _note(_t(
+                  'इस फ़ोन की आवाज़ पहचान में हिन्दी नहीं दिखी। पहचान कमज़ोर हो सकती है।',
+                  'આ ફોનની અવાજ ઓળખમાં ગુજરાતી દેખાયું નથી. ઓળખ નબળી હોઈ શકે.',
+                  'This phone does not list this language for speech recognition.')),
+            ],
+          ),
+        ),
+        if (_pending.isNotEmpty) _confirmButtons(),
+        const SizedBox(height: 8),
+        _micButton(listening),
+        const SizedBox(height: 8),
+        Text(
+          switch (_phase) {
+            _Phase.listening => _p.listening,
+            _Phase.saving => '…',
+            _ => _p.tapToSpeak,
+          },
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 16, color: muted, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 20),
+      ],
+    );
+  }
+
+  Widget _replyCard() {
+    final color = _warning ? saffron : green;
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: card,
+        border: Border(left: BorderSide(color: color, width: 5)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Text(
+              _reply,
+              style: TextStyle(fontSize: 22, height: 1.35, color: _warning ? saffron : ink, fontWeight: FontWeight.w700),
+            ),
+          ),
+          IconButton(
+            tooltip: _t('फिर से सुनें', 'ફરી સાંભળો', 'Hear again'),
+            icon: const Icon(Icons.volume_up_outlined, color: muted),
+            onPressed: _phase == _Phase.idle ? () => _say(_reply) : null,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _entryRow(ParsedVoiceItem item) {
+    final income = item.type == TransactionType.income;
+    final category = income ? Categories.income : Categories.normalize(item.category);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(color: card, border: Border.all(color: border)),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.merchant.isEmpty ? '—' : item.merchant,
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: ink),
+                ),
+                Text(category, style: const TextStyle(fontSize: 14, color: muted)),
+              ],
+            ),
+          ),
+          Text(
+            '${income ? '+' : '−'} ₹${AwaazPhrases.amount(item.amount)}',
+            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: income ? green : ink),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _confirmButtons() {
+    final busy = _phase == _Phase.saving;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        children: [
+          Expanded(
+            child: SizedBox(
+              height: 64,
+              child: OutlinedButton(
+                onPressed: busy ? null : () => _respondTo('nahi'),
+                style: OutlinedButton.styleFrom(
+                  shape: const RoundedRectangleBorder(),
+                  side: const BorderSide(color: ink, width: 2),
+                  foregroundColor: ink,
+                ),
+                child: Text(_p.noLabel, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 2,
+            child: SizedBox(
+              height: 64,
+              child: ElevatedButton(
+                onPressed: busy ? null : () => _respondTo('haan'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: green,
+                  foregroundColor: Colors.white,
+                  shape: const RoundedRectangleBorder(),
+                ),
+                child: Text(_p.yesLabel, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _micButton(bool listening) {
+    return Center(
+      child: Semantics(
+        button: true,
+        label: _p.tapToSpeak,
+        child: GestureDetector(
+          onTap: () {
+            if (_phase == _Phase.saving) return;
+            if (listening) {
+              _speech.stop();
+            } else {
+              _listen();
+            }
+          },
+          child: AnimatedBuilder(
+            animation: _pulse,
+            builder: (_, child) => Transform.scale(
+              scale: listening ? 1 + _pulse.value * 0.06 : 1,
+              child: child,
+            ),
+            child: Container(
+              width: 150,
+              height: 150,
+              color: listening ? saffron : green,
+              child: Icon(
+                listening ? Icons.stop_rounded : Icons.mic_rounded,
+                color: Colors.white,
+                size: 76,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _examples() {
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(_p.trySaying, style: const TextStyle(fontSize: 15, color: muted, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          for (final example in _p.examples)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: OutlinedButton(
+                onPressed: () {
+                  setState(() => _heard = example);
+                  _respondTo(example);
+                },
+                style: OutlinedButton.styleFrom(
+                  shape: const RoundedRectangleBorder(),
+                  side: const BorderSide(color: border),
+                  backgroundColor: card,
+                  foregroundColor: ink,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                ),
+                child: Text(example, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _budgetButton() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: OutlinedButton.icon(
+        onPressed: () async {
+          final provider = context.read<TransactionProvider>();
+          await Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const MonthlyBudgetScreen()),
+          );
+          await provider.refreshMonthlyBudget();
+        },
+        icon: const Icon(Icons.account_balance_wallet_outlined),
+        label: Text(_t('बजट सेट करें', 'બજેટ સેટ કરો', 'Set a budget')),
+        style: OutlinedButton.styleFrom(
+          shape: const RoundedRectangleBorder(),
+          side: const BorderSide(color: green),
+          foregroundColor: green,
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        ),
+      ),
+    );
+  }
+
+  Widget _note(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Text(text, style: const TextStyle(fontSize: 13, color: muted)),
+      );
+}

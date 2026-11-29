@@ -1,0 +1,147 @@
+import 'package:dhanpath/models/transaction_model.dart';
+import 'package:dhanpath/services/awaaz/awaaz_engine.dart';
+import 'package:dhanpath/services/awaaz/awaaz_intent.dart';
+import 'package:dhanpath/services/awaaz/awaaz_language.dart';
+import 'package:dhanpath/services/compound_voice_parser.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  final now = DateTime(2026, 11, 26, 18); // a Thursday
+  Transaction t(double amt, String cat, DateTime d, {TransactionType type = TransactionType.expense}) =>
+      Transaction(amount: amt, merchantName: 'x', category: cat, type: type, date: d);
+
+  final ledger = AwaazLedger(
+    now: now,
+    transactions: [
+      t(120, 'Food & Dining', DateTime(2026, 11, 26, 9)),
+      t(300, 'Food & Dining', DateTime(2026, 11, 24, 13)), // Tuesday, this week
+      t(900, 'Food & Dining', DateTime(2026, 11, 20, 13)), // last week
+      t(500, 'Fuel', DateTime(2026, 11, 25)), // legacy name, normalises
+      t(5000, 'Income', DateTime(2026, 11, 26), type: TransactionType.income),
+    ],
+    dailyLimit: 400,
+    dailyLeft: 280,
+    todaySpent: 120,
+    monthlyBudget: 10000,
+    monthSpent: 1820,
+  );
+  final noBudget = AwaazLedger(transactions: const [], now: now);
+
+  AwaazTurn say(AwaazLanguage l, String heard, {List<ParsedVoiceItem> pending = const [], AwaazLedger? on}) =>
+      AwaazEngine.respond(lang: l, heard: heard, pending: pending, ledger: on ?? ledger);
+
+  group('log, read back, confirm', () {
+    test('Hindi: 500 रमेश को दिए -> read back -> हाँ saves', () {
+      final first = say(AwaazLanguage.hindi, '500 रमेश को दिए');
+      expect(first.say, '500 रुपये, रमेश। सही है?');
+      expect(first.awaitsConfirmation, isTrue);
+      expect(first.save, isFalse);
+
+      final second = say(AwaazLanguage.hindi, 'हाँ, सही है', pending: first.pending);
+      expect(second.save, isTrue);
+      expect(second.say, 'ठीक है, सेव कर दिया।');
+    });
+
+    test('Gujarati: રમેશને ૫૦૦ આપ્યા -> ના does not save', () {
+      final first = say(AwaazLanguage.gujarati, 'રમેશને ૫૦૦ આપ્યા');
+      expect(first.say, '500 રૂપિયા, રમેશ. સાચું છે?');
+      final second = say(AwaazLanguage.gujarati, 'ના', pending: first.pending);
+      expect(second.save, isFalse);
+      expect(second.awaitsConfirmation, isFalse);
+    });
+
+    test('English: haan na means yes', () {
+      final first = say(AwaazLanguage.english, 'chai 20');
+      expect(say(AwaazLanguage.english, 'haan na', pending: first.pending).save, isTrue);
+    });
+
+    test('a new amount while confirming replaces the pending entry', () {
+      final first = say(AwaazLanguage.hindi, 'चाय 20');
+      final fix = say(AwaazLanguage.hindi, 'नहीं 30 चाय', pending: first.pending);
+      expect(fix.pending.single.amount, 30);
+      expect(fix.save, isFalse);
+    });
+
+    test('mumbling while confirming asks for yes or no and keeps the entry', () {
+      final first = say(AwaazLanguage.hindi, 'चाय 20');
+      final turn = say(AwaazLanguage.hindi, 'अच्छा वो', pending: first.pending);
+      expect(turn.retry, isTrue);
+      expect(turn.pending, first.pending);
+    });
+
+    test('salary is not read as a person', () {
+      expect(say(AwaazLanguage.gujarati, 'પગાર 20000 મળ્યો').say, '20000 રૂપિયા પગાર મળ્યો. સાચું છે?');
+    });
+
+    test('several entries are totalled', () {
+      final turn = say(AwaazLanguage.english, 'chai 20 aur 100 petrol');
+      expect(turn.pending, hasLength(2));
+      expect(turn.say, contains('Total 120 rupees'));
+    });
+  });
+
+  group('questions', () {
+    test('aaj kitna bacha uses the daily budget', () {
+      expect(say(AwaazLanguage.hindi, 'आज कितना बचा?').say,
+          'आज 280 रुपये बचे हैं। आज 120 रुपये खर्च हुए।');
+      expect(say(AwaazLanguage.gujarati, 'આજે કેટલા બચ્યા?').say, startsWith('આજે 280 રૂપિયા'));
+      expect(say(AwaazLanguage.english, 'how much left today').say, startsWith('You have 280'));
+    });
+
+    test('without a budget it says so instead of inventing one', () {
+      final turn = say(AwaazLanguage.hindi, 'aaj kitna bacha', on: noBudget);
+      expect(turn.say, contains('बजट सेट नहीं है'));
+      expect(turn.suggestBudget, isTrue);
+    });
+
+    test('over budget', () {
+      final over = AwaazLedger(transactions: const [], now: now, dailyLimit: 100, dailyLeft: 0, todaySpent: 150);
+      expect(say(AwaazLanguage.english, 'kitna bacha', on: over).say, contains('used up'));
+    });
+
+    test('is mahine kitna bacha uses the monthly budget', () {
+      expect(say(AwaazLanguage.hindi, 'is mahine kitna bacha').say, 'इस महीने 8180 रुपये बचे हैं।');
+    });
+
+    test('is hafte khane pe kitna gaya counts this week only', () {
+      expect(say(AwaazLanguage.hindi, 'is hafte khane pe kitna gaya').say,
+          'इस हफ्ते खाने पर 420 रुपये खर्च हुए।');
+    });
+
+    test('Gujarati category and period, legacy category names count', () {
+      expect(say(AwaazLanguage.gujarati, 'આ અઠવાડિયે પેટ્રોલ માં કેટલા ગયા').say,
+          'આ અઠવાડિયે આવવા-જવા પાછળ 500 રૂપિયા ખર્ચ થયા.');
+    });
+
+    test('zero is reported as zero', () {
+      expect(say(AwaazLanguage.english, 'how much spent on medicine this month').say,
+          'Nothing spent on Healthcare this month.');
+    });
+  });
+
+  group('failures and warnings', () {
+    test('empty or unclear speech asks again', () {
+      expect(say(AwaazLanguage.hindi, '').say, 'माफ़ कीजिए, फिर से बोलिए।');
+      expect(say(AwaazLanguage.gujarati, 'કંઈક').retry, isTrue);
+    });
+
+    test('scam phrases get a spoken warning, never a saved entry', () {
+      final cases = {
+        'usne bola pin daalo 5000 milenge': ScamKind.pinToReceive,
+        'enter PIN to receive money': ScamKind.pinToReceive,
+        'बैंक वाले ने ओटीपी माँगा': ScamKind.otp,
+        'KYC update link aaya': ScamKind.kyc,
+        'मेरी लॉटरी लगी है 10000 की': ScamKind.prize,
+        'collect request aaya 2000 ka': ScamKind.collectRequest,
+      };
+      cases.forEach((heard, kind) {
+        expect(AwaazIntentParser.classify(heard).scam, kind, reason: heard);
+        final turn = say(AwaazLanguage.hindi, heard);
+        expect(turn.warning, isTrue, reason: heard);
+        expect(turn.awaitsConfirmation, isFalse, reason: heard);
+        expect(turn.say, contains('1930'));
+      });
+    });
+  });
+}
+

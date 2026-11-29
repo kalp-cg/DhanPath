@@ -1,0 +1,337 @@
+import '../../core/categories.dart';
+import '../../models/transaction_model.dart';
+import '../compound_voice_parser.dart';
+import 'awaaz_intent.dart';
+import 'awaaz_language.dart';
+
+/// Facts Awaaz answers from. Every number spoken comes from here; nothing is
+/// estimated.
+class AwaazLedger {
+  const AwaazLedger({
+    required this.transactions,
+    required this.now,
+    this.dailyLimit,
+    this.dailyLeft,
+    this.todaySpent = 0,
+    this.monthlyBudget,
+    this.monthSpent = 0,
+  });
+
+  final List<Transaction> transactions;
+  final DateTime now;
+  final double? dailyLimit;
+  final double? dailyLeft;
+  final double todaySpent;
+  final double? monthlyBudget;
+  final double monthSpent;
+
+  static DateTime periodStart(AwaazPeriod period, DateTime now) {
+    final today = DateTime(now.year, now.month, now.day);
+    switch (period) {
+      case AwaazPeriod.today:
+        return today;
+      case AwaazPeriod.week: // Monday-start week
+        return today.subtract(Duration(days: today.weekday - DateTime.monday));
+      case AwaazPeriod.month:
+        return DateTime(now.year, now.month, 1);
+    }
+  }
+
+  double spentIn(AwaazPeriod period, String? category) {
+    final start = periodStart(period, now);
+    final end = DateTime(now.year, now.month, now.day + 1);
+    return transactions
+        .where((t) =>
+            !t.isDeleted &&
+            t.type == TransactionType.expense &&
+            !t.date.isBefore(start) &&
+            t.date.isBefore(end) &&
+            (category == null || Categories.normalize(t.category) == category))
+        .fold(0.0, (sum, t) => sum + t.amount);
+  }
+}
+
+/// One reply from Awaaz.
+class AwaazTurn {
+  const AwaazTurn(
+    this.say, {
+    this.pending = const [],
+    this.save = false,
+    this.retry = false,
+    this.warning = false,
+    this.suggestBudget = false,
+  });
+
+  /// Spoken and shown on screen.
+  final String say;
+
+  /// Entries read back and waiting for yes/no. Non-empty means listen for
+  /// the answer next.
+  final List<ParsedVoiceItem> pending;
+
+  /// Save the previous pending entries now.
+  final bool save;
+
+  /// Awaaz did not understand; counts towards showing examples.
+  final bool retry;
+  final bool warning;
+  final bool suggestBudget;
+
+  bool get awaitsConfirmation => pending.isNotEmpty;
+}
+
+/// The conversation logic, free of UI and platform code.
+class AwaazEngine {
+  static AwaazTurn respond({
+    required AwaazLanguage lang,
+    required String heard,
+    required List<ParsedVoiceItem> pending,
+    required AwaazLedger ledger,
+  }) {
+    final p = AwaazPhrases(lang);
+    if (heard.trim().isEmpty) {
+      return AwaazTurn(p.retry, pending: pending, retry: true);
+    }
+    final intent = AwaazIntentParser.classify(heard);
+
+    switch (intent.kind) {
+      case AwaazIntentKind.scam:
+        return AwaazTurn(p.scam(intent.scam!), warning: true);
+      case AwaazIntentKind.yes:
+        if (pending.isEmpty) return AwaazTurn(p.whatDidYouSpend);
+        return AwaazTurn(p.saved, save: true);
+      case AwaazIntentKind.no:
+        if (pending.isEmpty) return AwaazTurn(p.whatDidYouSpend);
+        return AwaazTurn(p.notSaved);
+      case AwaazIntentKind.logEntry:
+        return AwaazTurn(p.confirm(intent.items), pending: intent.items);
+      case AwaazIntentKind.askLeft:
+        return _left(p, intent.period, ledger, dropped: pending.isNotEmpty);
+      case AwaazIntentKind.askSpent:
+        final amount = ledger.spentIn(intent.period, intent.category);
+        final answer = p.spent(intent.period, intent.category, amount);
+        return AwaazTurn(pending.isEmpty ? answer : '${p.droppedPending} $answer');
+      case AwaazIntentKind.unknown:
+        if (pending.isNotEmpty) {
+          return AwaazTurn(p.needYesNo, pending: pending, retry: true);
+        }
+        return AwaazTurn(p.retry, retry: true);
+    }
+  }
+
+  static AwaazTurn _left(
+    AwaazPhrases p,
+    AwaazPeriod period,
+    AwaazLedger l, {
+    required bool dropped,
+  }) {
+    String say;
+    var suggestBudget = false;
+    if (period == AwaazPeriod.month && l.monthlyBudget != null) {
+      final left = (l.monthlyBudget! - l.monthSpent).clamp(0.0, double.infinity);
+      say = p.monthLeft(left.toDouble());
+    } else if (l.dailyLeft == null || l.dailyLimit == null) {
+      say = p.noBudget(l.todaySpent);
+      suggestBudget = true;
+    } else if (l.dailyLeft! <= 0) {
+      say = p.overBudget(l.todaySpent, l.dailyLimit!);
+    } else {
+      say = p.todayLeft(l.dailyLeft!, l.todaySpent);
+    }
+    return AwaazTurn(dropped ? '${p.droppedPending} $say' : say,
+        suggestBudget: suggestBudget);
+  }
+}
+
+/// Everything Awaaz says, in the user's language.
+class AwaazPhrases {
+  const AwaazPhrases(this.lang);
+  final AwaazLanguage lang;
+
+  String _t(String hi, String gu, String en) => switch (lang) {
+        AwaazLanguage.hindi => hi,
+        AwaazLanguage.gujarati => gu,
+        AwaazLanguage.english => en,
+      };
+
+  static String amount(double v) =>
+      v == v.truncateToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
+
+  String get _rs => _t('रुपये', 'રૂપિયા', 'rupees');
+
+  String get greeting => _t(
+        'बोलिए, क्या खर्च किया? या पूछिए, आज कितना बचा?',
+        'બોલો, શું ખર્ચ કર્યો? અથવા પૂછો, આજે કેટલા બચ્યા?',
+        'Tell me what you spent, or ask how much is left today.',
+      );
+
+  String get whatDidYouSpend =>
+      _t('बोलिए, क्या खर्च किया?', 'બોલો, શું ખર્ચ કર્યો?', 'Tell me what you spent.');
+
+  String get retry => _t(
+        'माफ़ कीजिए, फिर से बोलिए।',
+        'માફ કરજો, ફરીથી બોલો.',
+        'Sorry, please say it again.',
+      );
+
+  String get needYesNo => _t(
+        'सेव करना है? हाँ या नहीं बोलिए।',
+        'સેવ કરું? હા કે ના બોલો.',
+        'Should I save it? Please say yes or no.',
+      );
+
+  String get saved =>
+      _t('ठीक है, सेव कर दिया।', 'બરાબર, સેવ કરી દીધું.', 'Done, saved.');
+
+  String get notSaved => _t(
+        'ठीक है, सेव नहीं किया। फिर से बोलिए।',
+        'ઠીક છે, સેવ નથી કર્યું. ફરીથી બોલો.',
+        'Okay, not saved. Please say it again.',
+      );
+
+  String get droppedPending => _t(
+        'पिछली एंट्री सेव नहीं की।',
+        'પાછલી એન્ટ્રી સેવ નથી કરી.',
+        'I did not save the last entry.',
+      );
+
+  String get saveFailed => _t(
+        'सेव नहीं हो पाया। फिर से कोशिश कीजिए।',
+        'સેવ ન થયું. ફરી પ્રયત્ન કરો.',
+        'Could not save. Please try again.',
+      );
+
+  String get listening => _t('सुन रहे हैं…', 'સાંભળીએ છીએ…', 'Listening…');
+
+  String get tapToSpeak => _t('बोलने के लिए दबाइए', 'બોલવા માટે દબાવો', 'Tap to speak');
+
+  String get yesLabel => _t('हाँ, सेव करो', 'હા, સેવ કરો', 'Yes, save');
+
+  String get noLabel => _t('नहीं', 'ના', 'No');
+
+  String get trySaying => _t('ऐसे बोलकर देखिए:', 'આ રીતે બોલી જુઓ:', 'Try saying:');
+
+  List<String> get examples => switch (lang) {
+        AwaazLanguage.hindi => ['500 रमेश को दिए', 'चाय 20', 'आज कितना बचा?'],
+        AwaazLanguage.gujarati => ['રમેશને 500 આપ્યા', 'ચા 20', 'આજે કેટલા બચ્યા?'],
+        AwaazLanguage.english => ['Gave 500 to Ramesh', 'Chai 20', 'How much is left today?'],
+      };
+
+  String _who(ParsedVoiceItem i) => i.merchant.replaceAll(' / ', ' ').trim();
+
+  String confirm(List<ParsedVoiceItem> items) {
+    final q = _t('सही है?', 'સાચું છે?', 'Is that right?');
+    if (items.length == 1) {
+      final i = items.single;
+      final amt = amount(i.amount);
+      final who = _who(i);
+      if (i.type == TransactionType.income) {
+        if (who == 'Monthly Salary') {
+          return _t('$amt रुपये पगार मिली। $q', '$amt રૂપિયા પગાર મળ્યો. $q', 'Salary of $amt rupees received. $q');
+        }
+        if (who.isEmpty) return _t('$amt रुपये मिले। $q', '$amt રૂપિયા મળ્યા. $q', 'Received $amt rupees. $q');
+        return _t('$amt रुपये मिले, $who से। $q', '$amt રૂપિયા મળ્યા, $who પાસેથી. $q',
+            'Received $amt rupees from $who. $q');
+      }
+      if (who.isEmpty) return _t('$amt रुपये खर्च। $q', '$amt રૂપિયા ખર્ચ. $q', 'Spent $amt rupees. $q');
+      return _t('$amt रुपये, $who। $q', '$amt રૂપિયા, $who. $q', '$amt rupees, $who. $q');
+    }
+    final list = items.map((i) => '${amount(i.amount)} ${_who(i)}'.trim()).join(', ');
+    final total = amount(items.fold(0.0, (s, i) => s + i.amount));
+    return _t('${items.length} एंट्री: $list। कुल $total रुपये। $q',
+        '${items.length} એન્ટ્રી: $list. કુલ $total રૂપિયા. $q',
+        '${items.length} entries: $list. Total $total rupees. $q');
+  }
+
+  String todayLeft(double left, double spent) => _t(
+        'आज ${amount(left)} रुपये बचे हैं। आज ${amount(spent)} रुपये खर्च हुए।',
+        'આજે ${amount(left)} રૂપિયા બચ્યા છે. આજે ${amount(spent)} રૂપિયા ખર્ચ થયા.',
+        'You have ${amount(left)} rupees left today. You spent ${amount(spent)} rupees today.',
+      );
+
+  String overBudget(double spent, double limit) => _t(
+        'आज का बजट पूरा हो गया। आज ${amount(spent)} रुपये खर्च हुए, आज की सीमा ${amount(limit)} रुपये थी।',
+        'આજનું બજેટ પૂરું થઈ ગયું. આજે ${amount(spent)} રૂપિયા ખર્ચ થયા, આજની મર્યાદા ${amount(limit)} રૂપિયા હતી.',
+        "Today's budget is used up. You spent ${amount(spent)} rupees; today's limit was ${amount(limit)}.",
+      );
+
+  String noBudget(double spent) => _t(
+        'बजट सेट नहीं है, इसलिए बचत नहीं बता सकते। आज ${amount(spent)} रुपये खर्च हुए।',
+        'બજેટ સેટ નથી, એટલે બચત કહી શકતા નથી. આજે ${amount(spent)} રૂપિયા ખર્ચ થયા.',
+        'No budget is set, so I cannot tell what is left. You spent ${amount(spent)} rupees today.',
+      );
+
+  String monthLeft(double left) => _t(
+        'इस महीने ${amount(left)} रुपये बचे हैं।',
+        'આ મહિને ${amount(left)} રૂપિયા બચ્યા છે.',
+        'You have ${amount(left)} rupees left this month.',
+      );
+
+  String _period(AwaazPeriod period) => switch (period) {
+        AwaazPeriod.today => _t('आज', 'આજે', 'today'),
+        AwaazPeriod.week => _t('इस हफ्ते', 'આ અઠવાડિયે', 'this week'),
+        AwaazPeriod.month => _t('इस महीने', 'આ મહિને', 'this month'),
+      };
+
+  static const _hiCategory = {
+    'Food & Dining': 'खाने', 'Groceries': 'राशन', 'Transportation': 'आने-जाने',
+    'Shopping': 'खरीदारी', 'Bills & Utilities': 'बिलों', 'Healthcare': 'दवा',
+    'Rent & Housing': 'किराये', 'Entertainment': 'मनोरंजन', 'Education': 'पढ़ाई',
+    'Travel': 'यात्रा',
+  };
+  static const _guCategory = {
+    'Food & Dining': 'જમવા', 'Groceries': 'કરિયાણા', 'Transportation': 'આવવા-જવા',
+    'Shopping': 'ખરીદી', 'Bills & Utilities': 'બિલ', 'Healthcare': 'દવા',
+    'Rent & Housing': 'ભાડા', 'Entertainment': 'મનોરંજન', 'Education': 'ભણતર',
+    'Travel': 'પ્રવાસ',
+  };
+
+  String spent(AwaazPeriod period, String? category, double amt) {
+    final when = _period(period);
+    if (lang == AwaazLanguage.english) {
+      final on = category == null ? '' : ' on $category';
+      if (amt <= 0) return 'Nothing spent$on $when.';
+      return 'You spent ${amount(amt)} rupees$on $when.';
+    }
+    final label = category == null
+        ? ''
+        : (lang == AwaazLanguage.hindi ? _hiCategory : _guCategory)[category] ?? category;
+    final on = label.isEmpty ? '' : _t(' $label पर', ' $label પાછળ', '');
+    if (amt <= 0) return _t('$when$on कोई खर्च नहीं हुआ।', '$when$on કોઈ ખર્ચ નથી થયો.', '');
+    return _t('$when$on ${amount(amt)} $_rs खर्च हुए।', '$when$on ${amount(amt)} $_rs ખર્ચ થયા.', '');
+  }
+
+  String scam(ScamKind kind) {
+    final specific = switch (kind) {
+      ScamKind.pinToReceive => _t(
+          'पैसे लेने के लिए कभी UPI पिन नहीं डालना पड़ता। पिन सिर्फ पैसे भेजने के लिए होता है।',
+          'પૈસા મેળવવા માટે ક્યારેય UPI પિન નાખવો પડતો નથી. પિન ફક્ત પૈસા મોકલવા માટે છે.',
+          'You never need your UPI PIN to receive money. The PIN is only for sending.'),
+      ScamKind.otp => _t(
+          'बैंक कभी ओटीपी नहीं माँगता। किसी को ओटीपी मत बताइए।',
+          'બેંક ક્યારેય ઓટીપી માંગતી નથી. કોઈને ઓટીપી ન કહો.',
+          'Banks never ask for your OTP. Do not share it with anyone.'),
+      ScamKind.kyc => _t(
+          'केवाईसी के नाम पर आए लिंक पर क्लिक मत कीजिए। सीधे अपने बैंक से पूछिए।',
+          'કેવાયસીના નામે આવેલી લિંક પર ક્લિક ન કરો. સીધા તમારી બેંકમાં પૂછો.',
+          'Do not open KYC links sent to you. Check with your bank directly.'),
+      ScamKind.prize => _t(
+          'इनाम या लॉटरी के लिए पैसे या पिन माँगना धोखा होता है।',
+          'ઇનામ કે લોટરી માટે પૈસા કે પિન માંગે તો તે છેતરપિંડી છે.',
+          'A prize or lottery that asks for money or your PIN is a fraud.'),
+      ScamKind.remoteApp => _t(
+          'किसी के कहने पर स्क्रीन शेयर वाला ऐप मत डालिए।',
+          'કોઈના કહેવાથી સ્ક્રીન શેર કરતી એપ ન નાખો.',
+          'Do not install a screen-sharing app because someone asked you to.'),
+      ScamKind.collectRequest => _t(
+          'कलेक्ट रिक्वेस्ट मंज़ूर करने से पैसे आपके खाते से जाते हैं, आते नहीं।',
+          'કલેક્ટ રિક્વેસ્ટ સ્વીકારવાથી પૈસા તમારા ખાતામાંથી જાય છે, આવતા નથી.',
+          'Approving a collect request sends money out of your account, it does not bring money in.'),
+    };
+    return _t(
+      'सावधान। $specific यह धोखा हो सकता है। शक हो तो 1930 पर कॉल कीजिए।',
+      'સાવધાન. $specific આ છેતરપિંડી હોઈ શકે. શંકા હોય તો 1930 પર ફોન કરો.',
+      'Careful. $specific This may be a fraud. If in doubt, call 1930.',
+    );
+  }
+}
