@@ -73,22 +73,26 @@ class BillReminderParser {
   }
 
   static String _detectBillCategory(String sms, String lower) {
-    if (lower.contains('electricity') || lower.contains('electric'))
+    if (lower.contains('electricity') || lower.contains('electric')) {
       return 'electricity';
+    }
     if (lower.contains('water')) return 'water';
     if (lower.contains('gas')) return 'gas';
     if (lower.contains('internet') ||
         lower.contains('broadband') ||
-        lower.contains('wifi'))
+        lower.contains('wifi')) {
       return 'internet';
+    }
     if (lower.contains('mobile') ||
         lower.contains('recharge') ||
-        lower.contains('phone'))
+        lower.contains('phone')) {
       return 'mobile';
+    }
     if (lower.contains('netflix') ||
         lower.contains('prime') ||
-        lower.contains('spotify'))
+        lower.contains('spotify')) {
       return 'subscription';
+    }
     if (lower.contains('insurance')) return 'insurance';
     if (lower.contains('rent')) return 'rent';
     return 'other';

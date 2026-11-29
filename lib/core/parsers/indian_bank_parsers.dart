@@ -55,9 +55,26 @@ class SBIBankParser extends BankParser {
     return super.extractMerchant(message, sender);
   }
 
+  /// "Your A/C XX1234 has credit for MREF ... of Rs 2,000.00" (CBS credit).
+  static final _hasCreditFor = RegExp(
+    r'has\s+credit\s+for',
+    caseSensitive: false,
+  );
+
+  @override
+  bool isTransactionMessage(String message) {
+    if (super.isTransactionMessage(message)) return true;
+    // Same OTP/spam/promo filters as the base, with the CBS phrase treated
+    // as a credit keyword.
+    return _hasCreditFor.hasMatch(message) &&
+        super.isTransactionMessage('$message credited');
+  }
+
   @override
   TransactionType? extractTransactionType(String message) {
     final lowerMessage = message.toLowerCase();
+
+    if (_hasCreditFor.hasMatch(message)) return TransactionType.income;
 
     // Credit card transactions
     if (lowerMessage.contains('sbi card') && lowerMessage.contains('spent')) {

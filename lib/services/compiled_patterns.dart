@@ -1,5 +1,6 @@
 /// Compiled regex patterns for SMS parsing
 /// Ported from Kotlin parser-core/CompiledPatterns.kt
+library;
 
 class CompiledPatterns {
   // =====================================

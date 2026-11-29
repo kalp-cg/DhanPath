@@ -74,15 +74,18 @@ class SplitBillParser {
   static String _extractBillName(String sms, String lower) {
     if (lower.contains('food') ||
         lower.contains('dinner') ||
-        lower.contains('lunch'))
+        lower.contains('lunch')) {
       return 'Food/Dinner';
+    }
     if (lower.contains('movie') || lower.contains('cinema')) return 'Movie';
     if (lower.contains('uber') ||
         lower.contains('ola') ||
-        lower.contains('ride'))
+        lower.contains('ride')) {
       return 'Ride';
-    if (lower.contains('hotel') || lower.contains('restaurant'))
+    }
+    if (lower.contains('hotel') || lower.contains('restaurant')) {
       return 'Restaurant';
+    }
     if (lower.contains('trip') || lower.contains('travel')) return 'Trip';
     if (lower.contains('party')) return 'Party';
     return 'Shared Expense';

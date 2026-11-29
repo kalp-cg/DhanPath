@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart' hide Transaction;
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import '../models/transaction_model.dart';
 import 'database_helper.dart';
+import '../core/categories.dart';
 
 class PdfStatementParser {
   static final PdfStatementParser _instance = PdfStatementParser._internal();
@@ -105,15 +106,11 @@ class PdfStatementParser {
           }
           if (merchantName.length > 30) merchantName = merchantName.substring(0, 30);
 
-          String category = "Other";
-          final mLower = merchantName.toLowerCase();
-          if (mLower.contains("zomato") || mLower.contains("swiggy")) {
-            category = "Food";
-          } else if (mLower.contains("amazon") || mLower.contains("flipkart")) {
-            category = "Shopping";
-          } else {
-            category = type == TransactionType.income ? "Income" : "Transfer";
-          }
+          final category = Categories.resolve(
+            current: Categories.uncategorized,
+            merchant: merchantName,
+            type: type,
+          );
 
             final rawHashData =
               "$bankName|${txnDate.toIso8601String().substring(0, 10)}|$amount|$fullDesc|$balance";
@@ -266,15 +263,11 @@ class PdfStatementParser {
         }
         if (merchantName.length > 30) merchantName = merchantName.substring(0, 30);
 
-        String category = "Other";
-        final mLower = merchantName.toLowerCase();
-        if (mLower.contains("zomato") || mLower.contains("swiggy")) {
-          category = "Food";
-        } else if (mLower.contains("amazon") || mLower.contains("flipkart")) {
-          category = "Shopping";
-        } else {
-          category = type == TransactionType.income ? "Income" : "Transfer";
-        }
+        final category = Categories.resolve(
+          current: Categories.uncategorized,
+          merchant: merchantName,
+          type: type,
+        );
 
         final DateTime parsedDate = _parseAnyDate(dateStr) ?? DateTime.now();
 

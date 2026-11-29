@@ -224,8 +224,9 @@ class CanaraBankParser extends BankParser {
       r'VPA\s+([^\s@]+)@',
       caseSensitive: false,
     ).firstMatch(message);
-    if (vpa != null)
+    if (vpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa('${vpa.group(1)!}@x'));
+    }
 
     // "NEFT from KUMAR RAHUL"
     final from = RegExp(
@@ -308,16 +309,18 @@ class UnionBankParser extends BankParser {
       r'VPA\s+([^\s@]+)@',
       caseSensitive: false,
     ).firstMatch(message);
-    if (vpa != null)
+    if (vpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa('${vpa.group(1)!}@x'));
+    }
 
     // "to merchant@upi" (without VPA prefix)
     final toVpa = RegExp(
       r'to\s+([^\s@]+@[^\s.]+)',
       caseSensitive: false,
     ).firstMatch(message);
-    if (toVpa != null)
+    if (toVpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa(toVpa.group(1)!));
+    }
 
     // "NEFT from SURESH PATEL Ref"
     final from = RegExp(
@@ -418,8 +421,9 @@ class BOBBankParser extends BankParser {
       r'VPA\s+([^\s@]+)@',
       caseSensitive: false,
     ).firstMatch(message);
-    if (vpa != null)
+    if (vpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa('${vpa.group(1)!}@x'));
+    }
 
     // "Cr. to gsrtc111@icici" or "Cr. to RAVI KUMAR" (Dr./Cr. format)
     final crTo = RegExp(
@@ -511,8 +515,9 @@ class YesBankParser extends BankParser {
       r'VPA\s+([^\s@]+)@',
       caseSensitive: false,
     ).firstMatch(message);
-    if (vpa != null)
+    if (vpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa('${vpa.group(1)!}@x'));
+    }
 
     // "to NAME (UPI Ref"
     final toUpi = RegExp(
@@ -775,8 +780,9 @@ class BandhanBankParser extends BankParser {
       r'to\s+([^\s@]+@[^\s\.]+)',
       caseSensitive: false,
     ).firstMatch(message);
-    if (vpa != null)
+    if (vpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa(vpa.group(1)!));
+    }
 
     // "towards UPI to NAME"
     final towards = RegExp(
@@ -844,8 +850,9 @@ class FederalBankParser extends BankParser {
       r'to\s+([^\s@]+@[^\s\.]+)',
       caseSensitive: false,
     ).firstMatch(message);
-    if (vpa != null)
+    if (vpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa(vpa.group(1)!));
+    }
 
     // "txn to NAME on" (name without @ sign)
     final toName = RegExp(
@@ -918,8 +925,9 @@ class IDBIBankParser extends BankParser {
       r'to\s+([^\s@]+@[^\s\.]+)',
       caseSensitive: false,
     ).firstMatch(message);
-    if (vpa != null)
+    if (vpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa(vpa.group(1)!));
+    }
 
     // "UPI to NAME Ref"
     final toName = RegExp(
@@ -987,8 +995,9 @@ class IOBBankParser extends BankParser {
       r'to\s+([^\s@]+@[^\s\.]+)',
       caseSensitive: false,
     ).firstMatch(message);
-    if (vpa != null)
+    if (vpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa(vpa.group(1)!));
+    }
 
     // "to NAME Ref/on"
     final toName = RegExp(
@@ -1054,8 +1063,9 @@ class UCOBankParser extends BankParser {
       r'to\s+([^\s@]+@[^\s\.]+)',
       caseSensitive: false,
     ).firstMatch(message);
-    if (vpa != null)
+    if (vpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa(vpa.group(1)!));
+    }
 
     // "transfer to NAME . Ref"
     final toName = RegExp(
@@ -1117,8 +1127,9 @@ class CentralBankParser extends BankParser {
       r'to\s+([^\s@]+@[^\s\.]+)',
       caseSensitive: false,
     ).firstMatch(message);
-    if (vpa != null)
+    if (vpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa(vpa.group(1)!));
+    }
 
     // "to NAME Ref"
     final toName = RegExp(
@@ -1185,8 +1196,9 @@ class BankOfMaharashtraParser extends BankParser {
       r'to\s+([^\s@]+@[^\s\.]+)',
       caseSensitive: false,
     ).firstMatch(message);
-    if (vpa != null)
+    if (vpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa(vpa.group(1)!));
+    }
 
     // "to NAME . Ref"
     final toName = RegExp(
@@ -1251,8 +1263,9 @@ class PunjabSindBankParser extends BankParser {
       r'to\s+([^\s@]+@[^\s\.]+)',
       caseSensitive: false,
     ).firstMatch(message);
-    if (vpa != null)
+    if (vpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa(vpa.group(1)!));
+    }
 
     if (lower.contains('atm')) return 'ATM';
     return super.extractMerchant(message, sender);
@@ -1311,8 +1324,9 @@ class RBLBankParser extends BankParser {
       r'to\s+([^\s@]+@[^\s\.]+)',
       caseSensitive: false,
     ).firstMatch(message);
-    if (vpa != null)
+    if (vpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa(vpa.group(1)!));
+    }
 
     // "to NAME . Ref"
     final toName = RegExp(
@@ -1466,8 +1480,9 @@ class IndianBankParser extends BankParser {
       r'to\s+([^\s@]+@[^\s\.]+)',
       caseSensitive: false,
     ).firstMatch(message);
-    if (vpa != null)
+    if (vpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa(vpa.group(1)!));
+    }
 
     // "to NAME Ref"
     final toName = RegExp(
@@ -1514,6 +1529,48 @@ class IndianBankParser extends BankParser {
 // Payment: Rs.99 paid to NETFLIX using Paytm UPI on 14-02-2026.
 //          Ref 640412345678. Bal Rs.1251
 // ────────────────────────────────────────────────────────────
+/// FamPay and FamApp by Trio (prepaid wallet for teens/young adults).
+/// "Rs 250 was credited to your account with transaction ID FMPIB..."
+/// "You received Rs.150 from NAME.. with txn ID FMPIB..."
+class FamPayParser extends BankParser {
+  @override
+  String getBankName() => 'FamPay';
+
+  @override
+  bool canHandle(String sender) {
+    final s = sender.toUpperCase();
+    return s.contains('FAMPAY') || s.contains('TRIOTK') || s.contains('FAMAPP');
+  }
+
+  @override
+  String? extractMerchant(String message, String sender) {
+    final from = RegExp(
+      r'from\s+([A-Za-z][A-Za-z\s]+?)(?:\.{1,}|\s+with|\s+via|\s+on|$)',
+      caseSensitive: false,
+    ).firstMatch(message);
+    if (from != null) return cleanMerchantName(from.group(1)!.trim());
+    final to = RegExp(
+      r'(?:paid|sent)\s+(?:rs\.?\s*[\d,.]+\s+)?to\s+([A-Za-z][A-Za-z0-9\s&\.]+?)(?:\.{2,}|\s+with|\s+via|\s+on|$)',
+      caseSensitive: false,
+    ).firstMatch(message);
+    if (to != null) return cleanMerchantName(to.group(1)!.trim());
+    return 'FamPay';
+  }
+
+  @override
+  String? extractReference(String message) =>
+      RegExp(r'\bID\s+([A-Z0-9]{8,})').firstMatch(message)?.group(1);
+
+  @override
+  double? extractBalance(String message) {
+    final m = RegExp(
+      r'balance\s+is\s+rs\.?\s*([\d,]+(?:\.\d{1,2})?)',
+      caseSensitive: false,
+    ).firstMatch(message);
+    return m == null ? null : double.tryParse(m.group(1)!.replaceAll(',', ''));
+  }
+}
+
 class PaytmBankParser extends BankParser {
   @override
   String getBankName() => 'Paytm Payments Bank';
@@ -1609,8 +1666,9 @@ class AirtelBankParser extends BankParser {
       r'to\s+([^\s@]+@[^\s\.]+)',
       caseSensitive: false,
     ).firstMatch(message);
-    if (vpa != null)
+    if (vpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa(vpa.group(1)!));
+    }
 
     // "to NAME on"
     final toName = RegExp(
@@ -1671,8 +1729,9 @@ class IPPBParser extends BankParser {
       r'to\s+([^\s@]+@[^\s\.]+)',
       caseSensitive: false,
     ).firstMatch(message);
-    if (vpa != null)
+    if (vpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa(vpa.group(1)!));
+    }
 
     if (message.toLowerCase().contains('atm')) return 'ATM';
     return super.extractMerchant(message, sender);
@@ -1725,8 +1784,9 @@ class KVBBankParser extends BankParser {
       r'to\s+([^\s@]+@[^\s\.]+)',
       caseSensitive: false,
     ).firstMatch(message);
-    if (vpa != null)
+    if (vpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa(vpa.group(1)!));
+    }
 
     // "to NAME . Ref"
     final toName = RegExp(
@@ -1789,8 +1849,9 @@ class SouthIndianBankParser extends BankParser {
       r'to\s+([^\s@]+@[^\s\.]+)',
       caseSensitive: false,
     ).firstMatch(message);
-    if (vpa != null)
+    if (vpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa(vpa.group(1)!));
+    }
 
     if (message.toLowerCase().contains('atm')) return 'ATM';
     return super.extractMerchant(message, sender);
@@ -1845,8 +1906,9 @@ class KarnatakaBankParser extends BankParser {
       r'to\s+([^\s@]+@[^\s\.]+)',
       caseSensitive: false,
     ).firstMatch(message);
-    if (vpa != null)
+    if (vpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa(vpa.group(1)!));
+    }
 
     if (message.toLowerCase().contains('atm')) return 'ATM';
     return super.extractMerchant(message, sender);
@@ -1896,8 +1958,9 @@ class CSBBankParser extends BankParser {
       r'to\s+([^\s@]+@[^\s\.]+)',
       caseSensitive: false,
     ).firstMatch(message);
-    if (vpa != null)
+    if (vpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa(vpa.group(1)!));
+    }
 
     if (message.toLowerCase().contains('atm')) return 'ATM';
     return super.extractMerchant(message, sender);
@@ -1946,8 +2009,9 @@ class DCBBankParser extends BankParser {
       r'to\s+([^\s@]+@[^\s\.]+)',
       caseSensitive: false,
     ).firstMatch(message);
-    if (vpa != null)
+    if (vpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa(vpa.group(1)!));
+    }
 
     if (message.toLowerCase().contains('atm')) return 'ATM';
     return super.extractMerchant(message, sender);
@@ -1996,8 +2060,9 @@ class TMBBankParser extends BankParser {
       r'to\s+([^\s@]+@[^\s\.]+)',
       caseSensitive: false,
     ).firstMatch(message);
-    if (vpa != null)
+    if (vpa != null) {
       return cleanMerchantName(extractMerchantFromUpiVpa(vpa.group(1)!));
+    }
 
     if (message.toLowerCase().contains('atm')) return 'ATM';
     return super.extractMerchant(message, sender);

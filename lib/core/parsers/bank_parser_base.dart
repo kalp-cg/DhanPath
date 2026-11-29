@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import '../../models/transaction_model.dart';
 import '../../services/compiled_patterns.dart';
+import '../categories.dart';
+import '../promo_detector.dart';
 
 /// Parsed transaction data before converting to Transaction model
 class ParsedTransaction {
@@ -68,13 +70,10 @@ class ParsedTransaction {
   String _categorizeByType(TransactionType type) {
     switch (type) {
       case TransactionType.income:
-        return 'Income';
-      case TransactionType.credit:
-        return 'Credit Card';
-      case TransactionType.expense:
-        return 'Expense';
+        return Categories.income;
       default:
-        return 'Expense';
+        // Resolved from the merchant at ingestion (RuleService.applyRules).
+        return Categories.uncategorized;
     }
   }
 
@@ -148,11 +147,21 @@ abstract class BankParser {
       return false;
     }
 
+    // Skip adverts that mention amounts ("get Rs.100 CashBack", "T&C").
+    if (PromoDetector.isPromotional(message)) {
+      return false;
+    }
+
     // Skip promotional messages
     if (lowerMessage.contains('offer') ||
         lowerMessage.contains('discount') ||
         lowerMessage.contains('cashback offer') ||
         lowerMessage.contains('win ')) {
+      return false;
+    }
+
+    // Failed, declined, pending or upcoming: no money moved.
+    if (PromoDetector.isNotMoved(message)) {
       return false;
     }
 
@@ -530,6 +539,11 @@ abstract class BankParser {
   /// Extract account last 4 digits
   String? extractAccountLast4(String message) {
     final patterns = [
+      // Explicit ending format: a/c ending 1234 or A/c ending in 1234
+      RegExp(
+        r'a/c\s*(?:no\.?\s*)?(?:ending|ends|end)\s*(?:in\s+)?(?:x+|\*+)?(\d{3,4})',
+        caseSensitive: false,
+      ),
       // Standard masked: a/c XX1234 or a/c XXXX1234 or a/c no. XXXXXXXXXXX0693
       RegExp(r'a/c\s*(?:no\.?\s*)?(?:x+|\*+)(\d{3,4})', caseSensitive: false),
       // Ellipsis format: A/c ...3 or A/c ....0693

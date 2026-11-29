@@ -124,15 +124,18 @@ class EmiParser {
   }
 
   static EmiType _detectEmiType(String lower) {
-    if (lower.contains('home') || lower.contains('property'))
+    if (lower.contains('home') || lower.contains('property')) {
       return EmiType.homeLoan;
+    }
     if (lower.contains('car') ||
         lower.contains('vehicle') ||
-        lower.contains('auto'))
+        lower.contains('auto')) {
       return EmiType.carLoan;
+    }
     if (lower.contains('personal')) return EmiType.personalLoan;
-    if (lower.contains('education') || lower.contains('student'))
+    if (lower.contains('education') || lower.contains('student')) {
       return EmiType.education;
+    }
     if (lower.contains('credit card')) return EmiType.creditCard;
     return EmiType.other;
   }

@@ -1,4 +1,6 @@
+import 'dart:ffi';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/open.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:dhanpath/services/pdf_statement_parser.dart';
 import 'package:dhanpath/services/database_helper.dart';
@@ -7,8 +9,12 @@ import 'package:dhanpath/services/database_helper.dart';
 /// bypassing PDF creation/extraction (which varies per PDF library layout).
 void main() {
   setUpAll(() {
+    try {
+      open.overrideFor(OperatingSystem.linux, () => DynamicLibrary.open('libsqlite3.so.0'));
+    } catch (_) {}
     sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    // No isolate: the open.overrideFor above only applies to this isolate.
+    databaseFactory = databaseFactoryFfiNoIsolate;
   });
 
   group('SBI Parser', () {
@@ -55,7 +61,7 @@ void main() {
       final zomato = txns.firstWhere((t) => t.merchantName.toLowerCase().contains('zomato'));
       expect(zomato.amount, 299.0);
       expect(zomato.type.name, 'expense');
-      expect(zomato.category, 'Food');
+      expect(zomato.category, 'Food & Dining');
       expect(zomato.date, DateTime(2026, 3, 13));
 
       final transfer = txns.firstWhere((t) => t.type.name == 'income');
@@ -140,7 +146,7 @@ void main() {
       expect(dates[6], DateTime(2026, 3, 31));
 
       // Verify categories
-      expect(txns[3].category, 'Food', reason: 'Swiggy should be Food');
+      expect(txns[3].category, 'Food & Dining', reason: 'Swiggy should be Food');
       expect(txns[5].category, 'Shopping', reason: 'Amazon should be Shopping');
       expect(txns[6].category, 'Shopping', reason: 'Flipkart should be Shopping');
 
@@ -199,7 +205,7 @@ void main() {
       expect(txns[2].type.name, 'expense');
 
       // Category auto-detection
-      expect(txns[0].category, 'Food', reason: 'Zomato should be categorized as Food');
+      expect(txns[0].category, 'Food & Dining', reason: 'Zomato should be categorized as Food');
     });
 
     test('SBI: handles large amounts with comma formatting (lakhs/crores)', () {

@@ -126,6 +126,15 @@ class BarclaysBankParser extends BankParser {
     }
     return super.extractAmount(message);
   }
+
+  @override
+  String? extractMerchant(String message, String sender) {
+    final m = RegExp(r'to\s+([A-Za-z0-9\s]+?)\s+(?:was|on|\.)', caseSensitive: false).firstMatch(message);
+    if (m != null) {
+      return m.group(1)?.trim();
+    }
+    return super.extractMerchant(message, sender);
+  }
 }
 
 // =====================================

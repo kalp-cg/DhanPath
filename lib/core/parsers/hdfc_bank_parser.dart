@@ -170,7 +170,10 @@ class HDFCBankParser extends BankParser {
     // Pattern 11: HDFC Multi-line "To [Name] On [Date]"
     final toOnMatch = CompiledPatterns.hdfcToOn.firstMatch(message);
     if (toOnMatch != null) {
-      return cleanMerchantName(toOnMatch.group(1)!);
+      final name = cleanMerchantName(toOnMatch.group(1)!);
+      if (isValidMerchant(name)) {
+        return name;
+      }
     }
 
     // Fallback to base class

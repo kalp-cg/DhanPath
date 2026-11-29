@@ -47,6 +47,7 @@ class BankParserFactory {
 
     // Extended Indian Bank Parsers (Batch 4 — Payments Banks)
     PaytmBankParser(),
+    FamPayParser(),
     AirtelBankParser(),
     IPPBParser(),
 
@@ -79,6 +80,8 @@ class BankParserFactory {
     String sender,
     int timestamp,
   ) {
+    if (!isPlausibleBankSender(sender)) return null;
+
     // Reject blacklisted (spam/scam) senders early
     final senderUpper = sender
         .replaceAll(RegExp(r'[^A-Za-z0-9]'), '')
@@ -93,6 +96,16 @@ class BankParserFactory {
     }
 
     return parser.parse(smsBody, sender, timestamp);
+  }
+
+  /// Banks send from registered alphanumeric headers ("VM-HDFCBK-S"). A
+  /// message from a phone number is a person, often a scammer forwarding a
+  /// fake "debited" text; a "-P" suffix is TRAI's marker for promotions.
+  static bool isPlausibleBankSender(String sender) {
+    final s = sender.trim();
+    if (RegExp(r'^\+?[\d\s-]{8,}$').hasMatch(s)) return false;
+    if (RegExp(r'-P$', caseSensitive: false).hasMatch(s)) return false;
+    return true;
   }
 
   /// Get all registered parsers
