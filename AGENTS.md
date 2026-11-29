@@ -1,6 +1,5 @@
 # DhanPath
 
-<!-- Global rules: ~/dev-skills/AGENTS.md (auto-loaded, don't duplicate here) -->
 
 ## What this is
 Offline-first daily budget, automated SMS & UPI notification tracking, and natural voice logging for Indian personal finance.
