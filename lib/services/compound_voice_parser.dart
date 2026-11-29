@@ -291,12 +291,24 @@ class CompoundVoiceParser {
     'दिए', 'दिये', 'दिया', 'दी', 'भेजे', 'भेजा', 'diye', 'diya', 'dia', 'bheje', 'bheja',
   };
 
+  /// Indian English as phones transcribe it: "Sujal give me Rs 20",
+  /// "Jatin gave me 100", "sent 100 to me" (in) and "I gave Sujal 500" (out).
+  static final RegExp _englishToMe = RegExp(
+    r' (?:give|gives|gave|given|giving|pay|pays|paid|send|sends|sent|transfer|transferred|return|returned)(?: back)? (?:me|us) | to (?:me|us) ',
+  );
+  static final RegExp _englishIGave = RegExp(
+    r' (?:i|we) (?:have |had )?(?:give|gave|given|pay|paid|send|sent|transfer|transferred|spent|spend|lent) ',
+  );
+
   /// +1 money in, -1 money out, 0 when the words do not say.
   static int _direction(String lower) {
     final tokens = lower.split(_tokenSplit).where((t) => t.isNotEmpty).toList();
     bool any(Set<String> words) => tokens.any(words.contains);
     if (any(_toMe)) return 1;
     if (any(_iGave)) return -1;
+    final spaced = ' ${tokens.join(' ')} ';
+    if (_englishToMe.hasMatch(spaced)) return 1;
+    if (_englishIGave.hasMatch(spaced)) return -1;
     // Hindi ergative "X ने दिए" with nobody marked as receiver ("को").
     final hindiAgent = (tokens.contains('ने') || tokens.contains('ne')) &&
         any(_hindiGive) &&
@@ -378,7 +390,9 @@ class CompoundVoiceParser {
 
     // "દોસ્તે મને આપ્યા", "मने मारा client आप्या": the giver, in the words
     // that were spoken ("દોસ્તે" is "દોસ્ત" + the agent ending -e).
-    if (_indicScript.hasMatch(clause) || _toMe.any(lower.split(_tokenSplit).contains)) {
+    if (_indicScript.hasMatch(clause) ||
+        _toMe.any(lower.split(_tokenSplit).contains) ||
+        _englishToMe.hasMatch(' ${lower.split(_tokenSplit).join(' ')} ')) {
       final name = _cleanName(clause)
           .split(' ')
           .map((w) => w.length > 2 && w.endsWith('ે') && !w.endsWith('ને')
@@ -656,7 +670,10 @@ class CompoundVoiceParser {
     'मारा', 'मारी', 'मारो', 'mara', 'mari', 'maro', 'कोई', 'કોઈ', 'koi', 'e',
     'आप्या', 'आप्यो', 'आपी', 'आप्यां', 'आपया', 'दीधा', 'मोकल्या', 'aapyo', 'didha',
     'mokalya', 'આપ્યાં', 'દીધા', 'દિધા',
-    'रूपिया', 'रुपिया', 'रूपिये', 'gave', 'paid', 'sent', 'got',
+    'रूपिया', 'रुपिया', 'रूपिये', 'gave', 'paid', 'sent', 'got', 'give', 'gives',
+    'given', 'giving', 'pay', 'pays', 'send', 'sends', 'transfer', 'transferred',
+    'return', 'returned', 'back', 'us', 'we', 'i', 'to', 'from', 'have', 'has',
+    'lent',
     'को', 'ने', 'दिए', 'दिये', 'दिया', 'दी', 'दे', 'दो', 'खर्च', 'खर्चे', 'किए',
     'किये', 'किया', 'रुपये', 'रुपए', 'रुपया', 'पर', 'पे', 'के', 'का', 'की',
     'लिए', 'में', 'भेजे', 'भेजा', 'चुकाए',

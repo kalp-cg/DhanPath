@@ -63,4 +63,24 @@ void main() {
     );
     expect(turn.say, '2 એન્ટ્રી: 100 દોસ્ત, 200 મળ્યા દોસ્ત પાસેથી. સાચું છે?');
   });
+
+  test('Indian English as a phone heard it (real transcripts)', () {
+    expect(p('Sujal give me Rs 20').single, (20.0, _in, 'Sujal'));
+    expect(p('are you give me Rs 100').single.$2, _in); // "Arya" misheard
+    expect(p('Jatin gave me 100').single, (100.0, _in, 'Jatin'));
+    expect(p('Sujal paid me 500').single.$2, _in);
+    expect(p('Jatin sent 100 to me').single.$2, _in);
+    expect(p('I gave Sujal 500').single, (500.0, _out, 'Sujal'));
+    expect(p('I paid 20 for chai').single.$2, _out);
+    expect(p('give 20 to Sujal').single.$2, _out);
+  });
+
+  test('any language, mixed in one breath', () {
+    final items = p('I gave Sujal 500, Jatin gave me 100, chai 20');
+    expect(items.map((i) => (i.$1, i.$2)).toList(), [(500.0, _out), (100.0, _in), (20.0, _out)]);
+    expect(p('Sujal ne mujhe 500 diye').single.$2, _in);
+    expect(p('maine Jatin ko 100 diye').single.$2, _out);
+    expect(p('Jatin e mane 100 aapya').single.$2, _in);
+    expect(p('Sujal ne 500 aapya').single.$2, _out);
+  });
 }
