@@ -8,8 +8,7 @@
 - [ ] "Friend test": someone else clones the repo and runs `docker compose up`. (A fresh clone already worked on this laptop.)
 
 ## 2. Demo video on YouTube
-- [ ] 3 minutes or less, public or unlisted, showing the product working with real voice. Script: [DEMO_SCRIPT.md](DEMO_SCRIPT.md).
-- [ ] Plays in a private window.
+- [x] https://youtube.com/shorts/DMbmN2cU_HQ (2:56, real voice, private screens blurred).
 
 ## 3. Pitch deck (PDF), read as text
 - [x] [pitch-deck.pdf](pitch-deck.pdf) covers problem and solution, who it is for and how many, what it depends on and what happens if that gets costly or stops, and the launch plan. Numbers cite their sources.

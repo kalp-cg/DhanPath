@@ -25,6 +25,8 @@ For people who find banking screens hard, **Awaaz** (आवाज़, "voice") i
 
 There is no account, no server and no analytics SDK. Financial data never leaves the device.
 
+**▶ [Watch the 3-minute demo](https://youtube.com/shorts/DMbmN2cU_HQ)** · **[Try Awaaz in your browser](https://kalp-cg.github.io/dhanpath-awaaz/)**
+
 <p align="center">
   <img src="docs/design/home.png" width="23%" alt="Home: you can spend ₹840 today">
   <img src="docs/design/activity.png" width="23%" alt="Activity">
@@ -44,6 +46,7 @@ docker compose up        # then open http://localhost:8080 in Chrome or Edge
 ```
 
 - The browser version of Awaaz opens with no API keys and no `.env` file (`.env.example` lists the one optional setting). If port 8080 is busy, run `AWAAZ_PORT=8091 docker compose up`.
+- **Demo video (2:56):** https://youtube.com/shorts/DMbmN2cU_HQ
 - **Live link:** https://kalp-cg.github.io/dhanpath-awaaz/ · **Pitch deck:** [awaaz-web/docs/pitch-deck.pdf](awaaz-web/docs/pitch-deck.pdf)
 - **Built during the hackathon** (commits dated 29 Nov 2026): `awaaz-web/` (browser app and tests), `lib/services/awaaz/` and `lib/screens/awaaz_screen.dart` (Awaaz in the Android app), the money-direction and Hindi/Gujarati parsing in `lib/services/compound_voice_parser.dart`, and `test/awaaz/`.
 - No microphone? Tap the example sentences, or the keyboard icon.
