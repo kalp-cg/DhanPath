@@ -48,3 +48,16 @@ app.*.map.json
 /android/key.properties
 *.jks
 *.keystore
+.agents/skills
+.claude/skills
+CLAUDE.md
+
+# Never publish: code archives (one held android/key.properties), private
+# plans and specs, bank statements, local agent and tool folders.
+*.zip
+/DhanPath*.pdf
+*_statement.pdf
+graphify-out/
+.sixth/
+.claude/
+.agents/
