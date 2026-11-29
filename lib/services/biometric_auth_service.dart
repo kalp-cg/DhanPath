@@ -1,4 +1,5 @@
 import 'package:local_auth/local_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Service for handling biometric authentication (fingerprint/face)
@@ -62,7 +63,7 @@ class BiometricAuthService {
         ),
       );
     } on PlatformException catch (e) {
-      print('Biometric authentication error: ${e.message}');
+      debugPrint('Biometric authentication error: ${e.message}');
       return false;
     }
   }

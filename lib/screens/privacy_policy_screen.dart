@@ -1,325 +1,185 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
-import '../theme/app_theme.dart';
 
 class PrivacyPolicyScreen extends StatelessWidget {
   const PrivacyPolicyScreen({super.key});
 
-  static const String privacyPolicyUrl =
-      'https://github.com/kalp-cg/DhanPath/blob/main/PRIVACY.md';
-
-  Future<void> _launchUrl(String url) async {
-    final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
-  }
+  static const canvasBg = Color(0xFFF5F2EB);
+  static const cardBg = Color(0xFFFBFAF6);
+  static const heroGreen = Color(0xFF14532D);
+  static const textDark = Color(0xFF1C1917);
+  static const textMuted = Color(0xFF66605B);
+  static const borderColor = Color(0xFFD9D3C5);
+  static const sageTint = Color(0xFFDEE7DF);
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
+      backgroundColor: canvasBg,
       appBar: AppBar(
-        backgroundColor: theme.scaffoldBackgroundColor,
+        backgroundColor: canvasBg,
         elevation: 0,
-        title: Text('Privacy Policy', style: theme.appBarTheme.titleTextStyle),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.open_in_browser_rounded),
-            tooltip: 'Open in browser',
-            onPressed: () => _launchUrl(privacyPolicyUrl),
-          ),
-        ],
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    cs.primary.withOpacity(0.15),
-                    cs.primary.withOpacity(0.05),
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-                border: Border.all(color: cs.primary.withOpacity(0.2)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: cs.primary.withOpacity(0.2),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.shield_rounded,
-                      color: cs.primary,
-                      size: 28,
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Your Privacy Matters',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'All data stays on your device. Period.',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: cs.onSurface.withOpacity(0.6),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
-            // Key Points
-            _buildSection(
-              context,
-              icon: Icons.devices_rounded,
-              title: '100% On-Device Processing',
-              items: [
-                'No cloud servers — your data never leaves your phone',
-                'No data collection, tracking, or telemetry',
-                'No ads or advertising networks',
-                'Works completely offline after setup',
-              ],
-            ),
-
-            _buildSection(
-              context,
-              icon: Icons.storage_rounded,
-              title: 'Data Storage',
-              items: [
-                'All data stored in local SQLite database',
-                'Protected by Android\'s app sandboxing',
-                'Uninstalling the app removes all data',
-                'You can delete individual transactions anytime',
-                'Export your data before uninstalling',
-              ],
-            ),
-
-            _buildSection(
-              context,
-              icon: Icons.sms_rounded,
-              title: 'SMS Permission',
-              items: [
-                'Read-only access to bank transaction SMS',
-                'We cannot send or modify messages',
-                'SMS parsing happens entirely on-device',
-                'Only transaction data is extracted, not full messages',
-              ],
-            ),
-
-            _buildSection(
-              context,
-              icon: Icons.block_rounded,
-              title: 'What We DON\'T Use',
-              items: [
-                'No cloud APIs or external services',
-                'No analytics (Google Analytics, Firebase, etc.)',
-                'No crash reporting services',
-                'No social media SDKs',
-                'No payment processors',
-              ],
-            ),
-
-            _buildSection(
-              context,
-              icon: Icons.lock_rounded,
-              title: 'Document Vault Security',
-              items: [
-                'PIN-protected with SHA-256 hashing',
-                'Documents stored in app\'s private directory',
-                'Not accessible to other apps',
-                'Security question for PIN recovery',
-              ],
-            ),
-
-            _buildSection(
-              context,
-              icon: Icons.child_care_rounded,
-              title: 'Children\'s Privacy',
-              items: [
-                'DhanPath is not directed at children under 13',
-                'We do not knowingly collect information from children',
-              ],
-            ),
-
-            const SizedBox(height: 16),
-
-            // Open Source
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? cs.surface
-                    : cs.surfaceContainerHighest.withOpacity(0.3),
-                borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                border: Border.all(
-                  color: isDark
-                      ? Colors.white.withOpacity(0.06)
-                      : cs.outlineVariant.withOpacity(0.3),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.code_rounded, color: cs.secondary, size: 20),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Open Source',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'DhanPath is fully open source. Review our code and verify our privacy claims yourself.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: cs.onSurface.withOpacity(0.7),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  GestureDetector(
-                    onTap: () =>
-                        _launchUrl('https://github.com/kalp-cg/DhanPath'),
-                    child: Text(
-                      'View on GitHub →',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: cs.primary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
-            // Last updated + contact
-            Center(
-              child: Column(
-                children: [
-                  Text(
-                    'Last Updated: February 2026',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: cs.onSurface.withOpacity(0.4),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  GestureDetector(
-                    onTap: () => _launchUrl(
-                      'https://github.com/kalp-cg/DhanPath/issues',
-                    ),
-                    child: Text(
-                      'Questions? Open an issue on GitHub',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: cs.primary.withOpacity(0.7),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 32),
-          ],
+        scrolledUnderElevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: textDark),
+          onPressed: () => Navigator.pop(context),
         ),
+        title: const Text(
+          'Privacy Policy',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            color: textDark,
+          ),
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(18),
+            color: heroGreen,
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'LOCAL FINANCE DATA',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.white,
+                    letterSpacing: 0.8,
+                  ),
+                ),
+                SizedBox(height: 6),
+                Text(
+                  'DhanPath does not operate a cloud account or backend for your financial records.',
+                  style: TextStyle(fontSize: 13, color: Colors.white70),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          _buildSection(
+            icon: Icons.storage_rounded,
+            title: 'Data stored in DhanPath',
+            items: [
+              'Transactions, categories, budgets, preferences, and app-lock settings are stored in app-local storage.',
+              'DhanPath does not upload financial records to a DhanPath server. Android cloud backup is disabled; iOS app storage is excluded from device backup.',
+              'Settings > Erase All DhanPath Data permanently deletes every transaction, account, budget, rule, saved message, your PIN and all settings from this phone. Clear All Transactions removes only transaction history.',
+            ],
+          ),
+          _buildSection(
+            icon: Icons.sms_rounded,
+            title: 'SMS and notification access',
+            items: [
+              'On Android, SMS access is used to find and parse financial messages on the device. DhanPath does not send or modify SMS messages.',
+              'OTPs and messages from personal phone numbers are never stored. A message the parsers cannot read is kept for your review only if it comes from a bank or service and mentions an amount, and at most 500 are kept.',
+              'If you enable notification access, transaction details from payment and banking app notifications are parsed on the device. Chat, SMS and email apps are always ignored.',
+              'Message and notification content is never written to the device log.',
+              'These permissions are optional; you can enter transactions manually.',
+            ],
+          ),
+          _buildSection(
+            icon: Icons.mic_rounded,
+            title: 'Voice input',
+            items: [
+              'Voice recognition is requested in on-device mode. If the device cannot recognize speech locally, voice input stops and you can type instead.',
+              'The notification shortcut does not listen for a wake word. Microphone access is requested only after you open voice entry.',
+              'DhanPath does not send voice recordings to its own servers.',
+            ],
+          ),
+          _buildSection(
+            icon: Icons.ios_share_rounded,
+            title: 'Backups and exports',
+            items: [
+              'DhanPath database backups are encrypted on your device with a password you choose before they are shared. DhanPath cannot recover a forgotten backup password.',
+              'Older .db backups can be restored after confirmation, but those files are not encrypted. CSV and PDF exports are also readable files.',
+              'When you share or save a file, the destination you choose may store or transmit it under its own terms. DhanPath does not receive a copy.',
+              'The copy DhanPath creates for sharing, and copies of statements or backups you import, are deleted from the app\'s storage the next time the app starts (shared files after 30 minutes).',
+            ],
+          ),
+          _buildSection(
+            icon: Icons.shopping_bag_outlined,
+            title: 'In-app purchases and network use',
+            items: [
+              'Google Play or Apple processes Pro purchases and restorations. The store handles payment details; DhanPath receives the product purchase status and stores the Pro entitlement on the device.',
+              'The app has no DhanPath account service, analytics, or advertising SDK. The only built-in component that connects to the internet is Google Play Billing, used for Pro purchases; it reports purchase activity to Google.',
+              'Opening an external link or choosing a share destination connects to the service you choose.',
+            ],
+          ),
+          _buildSection(
+            icon: Icons.lock_outline_rounded,
+            title: 'Security and contact',
+            items: [
+              'App data is stored in the operating system app sandbox. The optional app lock controls access inside DhanPath; it does not encrypt the SQLite database.',
+              'While app lock is on, DhanPath is hidden in the recent apps screen and screenshots are blocked. Repeated wrong PINs lock entry for increasing periods, up to one hour.',
+              'Notifications are marked private: if your phone is set to hide sensitive notification content, amounts and payees are hidden on the lock screen.',
+              'For privacy questions, contact the developer using the support contact shown on the app store listing.',
+            ],
+          ),
+          const SizedBox(height: 24),
+        ],
       ),
     );
   }
 
-  Widget _buildSection(
-    BuildContext context, {
+  Widget _buildSection({
     required IconData icon,
     required String title,
     required List<String> items,
   }) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: cardBg,
+        border: Border.all(color: borderColor),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(icon, color: cs.primary, size: 20),
-              const SizedBox(width: 8),
-              Text(
-                title,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+              Container(
+                width: 32,
+                height: 32,
+                color: sageTint,
+                child: Icon(icon, color: heroGreen, size: 16),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: heroGreen,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
-          ...items.map(
-            (item) => Padding(
-              padding: const EdgeInsets.only(bottom: 6, left: 4),
+          for (final item in items)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 7),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: cs.primary.withOpacity(0.5),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
+                  const Text('•  ', style: TextStyle(color: heroGreen)),
                   Expanded(
                     child: Text(
                       item,
-                      style: TextStyle(
-                        fontSize: 13,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: textMuted,
                         height: 1.4,
-                        color: cs.onSurface.withOpacity(0.7),
                       ),
                     ),
                   ),
                 ],
               ),
             ),
-          ),
         ],
       ),
     );
