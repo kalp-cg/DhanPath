@@ -48,7 +48,7 @@ class HelpFaqScreen extends StatelessWidget {
           _buildSection('VOICE & TRANSACTIONS'),
           _buildFaqItem(
             'How does "Yes Boss" Voice Logging work?',
-            'Tap the Voice button and speak naturally in Hinglish. DhanPath requests on-device speech recognition, shows the parsed entries for review, and saves only when you tap Save. You can type instead if local speech recognition is unavailable.',
+            'Tap Awaaz on the home screen, pick Hindi, Gujarati or English, and speak (for example "chai 20" or "500 रमेश को दिए"). DhanPath reads the entry back and saves only after you say yes or tap Yes. Ask "aaj kitna bacha?" to hear what is left today. Recognition is on-device by default; online recognition is used only if you allow it.',
           ),
           _buildFaqItem(
             'Why is a transaction showing the wrong category?',

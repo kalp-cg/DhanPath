@@ -1,6 +1,6 @@
 # DhanPath Privacy Policy
 
-**Last updated: November 18, 2026**
+**Last updated: November 29, 2026**
 
 DhanPath is an offline-first personal finance app. The app does not operate a
 cloud account or backend for financial records.
@@ -16,13 +16,19 @@ not uploaded to a DhanPath server.
 OTPs and messages from personal phone numbers are never stored. A message the
 parsers cannot read is kept for your review only if it comes from a bank or
 service and mentions an amount; at most 500 such messages are kept. With
-notification access, only payment and banking app notifications are parsed;
-chat, SMS and email apps are always ignored. Message and notification content
-is never written to the device log.
+notification access, only notifications from a fixed list of known payment
+and bank apps are parsed; every other app, including chat, SMS and email
+apps, is ignored. Message and notification content is never written to the
+device log.
 
-Voice recognition is requested in on-device mode. If the device cannot
-recognize speech locally, voice recognition fails and typed entry remains
-available. DhanPath does not send voice recordings to its own servers.
+Voice recognition (voice entry and Awaaz) runs in on-device mode by default.
+If the phone has no offline speech pack for the chosen language (often the
+case for Gujarati or Hindi), DhanPath asks before switching to the phone's
+online recognition. If you agree, the phone's speech service (usually Google)
+receives that audio to turn it into text, under that provider's privacy
+policy. You can decline and type instead. Spoken replies use the phone's
+on-device text-to-speech. DhanPath never sends voice recordings or
+transcripts to its own servers, and has none.
 The optional notification shortcut does not listen for a wake word. Microphone
 access is requested only after you open voice entry.
 

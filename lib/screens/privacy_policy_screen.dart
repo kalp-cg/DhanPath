@@ -74,7 +74,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
             items: [
               'On Android, SMS access is used to find and parse financial messages on the device. DhanPath does not send or modify SMS messages.',
               'OTPs and messages from personal phone numbers are never stored. A message the parsers cannot read is kept for your review only if it comes from a bank or service and mentions an amount, and at most 500 are kept.',
-              'If you enable notification access, transaction details from payment and banking app notifications are parsed on the device. Chat, SMS and email apps are always ignored.',
+              'If you enable notification access, only notifications from a fixed list of known payment and bank apps are parsed on the device. Every other app, including chat, SMS and email apps, is ignored.',
               'Message and notification content is never written to the device log.',
               'These permissions are optional; you can enter transactions manually.',
             ],
@@ -83,7 +83,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
             icon: Icons.mic_rounded,
             title: 'Voice input',
             items: [
-              'Voice recognition is requested in on-device mode. If the device cannot recognize speech locally, voice input stops and you can type instead.',
+              'Voice recognition runs in on-device mode by default. If the phone has no offline speech pack for your language, DhanPath asks before using the phone\'s online recognition, which sends that audio to the phone\'s speech provider (usually Google). You can decline and type instead.',
               'The notification shortcut does not listen for a wake word. Microphone access is requested only after you open voice entry.',
               'DhanPath does not send voice recordings to its own servers.',
             ],
