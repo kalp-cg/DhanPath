@@ -5,9 +5,18 @@ import 'package:share_plus/share_plus.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:intl/intl.dart';
+import 'package:flutter/services.dart';
 import '../models/transaction_model.dart';
 import '../services/database_helper.dart';
-import 'package:printing/printing.dart';
+
+bool isDateWithinInclusiveRange(
+  DateTime date,
+  DateTime startDate,
+  DateTime endDate,
+) {
+  return !date.isBefore(startDate) &&
+      date.isBefore(endDate.add(const Duration(days: 1)));
+}
 
 class ExportService {
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
@@ -19,11 +28,7 @@ class ExportService {
   }) async {
     final transactions = await _dbHelper.readAllTransactions();
     final filtered = transactions
-        .where(
-          (t) =>
-              t.date.isAfter(startDate) &&
-              t.date.isBefore(endDate.add(const Duration(days: 1))),
-        )
+        .where((t) => isDateWithinInclusiveRange(t.date, startDate, endDate))
         .toList();
 
     if (filtered.isEmpty) {
@@ -85,8 +90,12 @@ class ExportService {
     DateTime end,
   ) async {
     final pdf = pw.Document();
-    final font = await PdfGoogleFonts.interRegular();
-    final boldFont = await PdfGoogleFonts.interBold();
+    final font = pw.Font.ttf(
+      await rootBundle.load('assets/fonts/Inter-Regular.ttf'),
+    );
+    final boldFont = pw.Font.ttf(
+      await rootBundle.load('assets/fonts/Inter-Bold.ttf'),
+    );
 
     final totalIncome = transactions
         .where((t) => t.type == TransactionType.income)
@@ -155,7 +164,7 @@ class ExportService {
             ),
             pw.SizedBox(height: 10),
 
-            pw.Table.fromTextArray(
+            pw.TableHelper.fromTextArray(
               headers: ['Date', 'Merchant', 'Category', 'Amount'],
               data: transactions
                   .map(
@@ -163,7 +172,7 @@ class ExportService {
                       DateFormat('dd/MM').format(t.date),
                       t.merchantName,
                       t.category,
-                      '${t.type == TransactionType.income ? '+' : '-'}${t.amount.toStringAsFixed(2)}',
+                      '₹${t.type == TransactionType.income ? '+' : '-'}${t.amount.toStringAsFixed(2)}',
                     ],
                   )
                   .toList(),
@@ -206,7 +215,7 @@ class ExportService {
           style: const pw.TextStyle(color: PdfColors.grey700, fontSize: 10),
         ),
         pw.Text(
-          '${amount.toStringAsFixed(0)}',
+          '₹${amount.toStringAsFixed(0)}',
           style: pw.TextStyle(
             color: color,
             fontSize: 18,
