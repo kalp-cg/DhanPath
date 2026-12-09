@@ -112,10 +112,15 @@ abstract class BankParser {
       return null;
     }
 
-    // Extract available limit for credit card transactions
-    final availableLimit = type == TransactionType.credit
-        ? extractAvailableLimit(smsBody)
-        : null;
+    final isCard = detectIsCard(smsBody);
+    // Extract available limit for credit card or card transactions without
+    // polluting bank account checking balance.
+    final availableLimit =
+        (type == TransactionType.credit || isCard)
+            ? extractAvailableLimit(smsBody)
+            : null;
+    final balance =
+        type == TransactionType.credit ? null : extractBalance(smsBody);
 
     return ParsedTransaction(
       amount: amount,
@@ -123,13 +128,13 @@ abstract class BankParser {
       merchant: extractMerchant(smsBody, sender),
       reference: extractReference(smsBody),
       accountLast4: extractAccountLast4(smsBody),
-      balance: extractBalance(smsBody),
+      balance: balance,
       creditLimit: availableLimit,
       smsBody: smsBody,
       sender: sender,
       timestamp: timestamp,
       bankName: getBankName(),
-      isFromCard: detectIsCard(smsBody),
+      isFromCard: isCard,
       currency: getCurrency(),
     );
   }
@@ -571,7 +576,7 @@ abstract class BankParser {
         caseSensitive: false,
       ),
       RegExp(
-        r'(?:balance|bal|avl\s*bal|clear\s*bal)[:\s]*(?:rs[.:]?|inr|₹)?\s*([0-9,]+(?:\.[0-9]{2})?)',
+        r'(?:balance|bal|avl\s*bal|clear\s*bal)(?!\s*(?:limit|lmt))[:\s]*(?:rs[.:]?|inr|₹)?\s*([0-9,]+(?:\.[0-9]{1,2})?)',
         caseSensitive: false,
       ),
     ];
@@ -591,7 +596,15 @@ abstract class BankParser {
   double? extractAvailableLimit(String message) {
     final patterns = [
       RegExp(
-        r'(?:available|avl)\s*(?:limit|bal)[:\s]*(?:rs\.?|inr|₹)?\s*([0-9,]+(?:\.[0-9]{2})?)',
+        r'(?:available|avl\.?|curr(?:ent)?\s*avl\.?)\s*(?:cr\.?\s*|credit\s*|bal\s*/?\s*)?(?:limit|lmt)(?:\s+is)?[:\s]*(?:rs\.?|inr|₹)?\s*([0-9,]+(?:\.[0-9]{1,2})?)',
+        caseSensitive: false,
+      ),
+      RegExp(
+        r'(?:credit\s*)?limit\s+avail(?:able)?(?:\s+is)?[:\s]*(?:rs\.?|inr|₹)?\s*([0-9,]+(?:\.[0-9]{1,2})?)',
+        caseSensitive: false,
+      ),
+      RegExp(
+        r'(?:available|avl\.?)\s*(?:bal\s*/?\s*limit|balance\s*/?\s*limit)[:\s]*(?:rs\.?|inr|₹)?\s*([0-9,]+(?:\.[0-9]{1,2})?)',
         caseSensitive: false,
       ),
     ];

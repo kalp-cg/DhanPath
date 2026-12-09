@@ -2,6 +2,7 @@ import 'bank_parser_base.dart';
 import 'hdfc_bank_parser.dart';
 import 'indian_bank_parsers.dart';
 import 'indian_bank_parsers_extended.dart';
+import 'indian_fintech_parsers.dart';
 import 'international_bank_parsers.dart';
 import '../../services/compiled_patterns.dart';
 
@@ -9,6 +10,13 @@ import '../../services/compiled_patterns.dart';
 /// Registry of 5+ bank parsers with easy extensibility
 class BankParserFactory {
   static final List<BankParser> _parsers = [
+    // Specific Fintech / Co-branded / Sub-brand parsers before parent banks
+    PayZappParser(),
+    HDFCMFParser(),
+    AmazonPayParser(),
+    JioPaymentsBankParser(),
+    JioPayParser(),
+
     // Specific Indian Bank Parsers (High Priority)
     HDFCBankParser(),
     SBIBankParser(),
@@ -45,11 +53,37 @@ class BankParserFactory {
     DCBBankParser(),
     TMBBankParser(),
 
-    // Extended Indian Bank Parsers (Batch 4 — Payments Banks)
+    // Extended Indian Bank Parsers (Batch 4 — Payments Banks & Fintechs / Cards / MF)
     PaytmBankParser(),
     FamPayParser(),
     AirtelBankParser(),
     IPPBParser(),
+    IndiaPostParser(),
+    NSDLPBParser(),
+    JupiterParser(),
+    SliceParser(),
+    CREDParser(),
+    OneCardParser(),
+    LazyPayParser(),
+    CashfreeParser(),
+    PhonePeWalletParser(),
+    PluxeeParser(),
+    AmexIndiaParser(),
+    StandardCharteredParser(),
+    DBSBankParser(),
+    EquitasBankParser(),
+    JanaBankParser(),
+    SuryodayBankParser(),
+    UtkarshBankParser(),
+    CityUnionBankParser(),
+    DhanlaxmiBankParser(),
+    JKBankParser(),
+    KeralaGraminBankParser(),
+    KeralaBankParser(),
+    SVCBankParser(),
+    SaraswatBankParser(),
+    GreaterBankParser(),
+    NaviMFParser(),
 
     // International Parsers
     ChaseBankParser(),
