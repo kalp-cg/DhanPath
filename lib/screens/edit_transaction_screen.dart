@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../models/transaction_model.dart';
 import '../providers/transaction_provider.dart';
+import '../services/smart_ledger_service.dart';
 import '../utils/transaction_edit.dart';
 import '../widgets/merchant_rule_prompt.dart';
 
@@ -31,6 +32,10 @@ class _EditTransactionScreenState extends State<EditTransactionScreen> {
   late final TextEditingController _descriptionController;
   late DateTime _date;
   late TransactionType _type;
+  String? _reimbursementStatus;
+  int? _groupId;
+  late bool _excludedFromAnalytics;
+  List<TransactionGroup> _groups = [];
   bool _isSaving = false;
 
   @override
@@ -47,6 +52,17 @@ class _EditTransactionScreenState extends State<EditTransactionScreen> {
     );
     _date = transaction.date;
     _type = transaction.type;
+    _reimbursementStatus = transaction.reimbursementStatus;
+    _groupId = transaction.groupId;
+    _excludedFromAnalytics = transaction.excludedFromAnalytics;
+    _loadGroups();
+  }
+
+  Future<void> _loadGroups() async {
+    try {
+      final groups = await SmartLedgerService().getTransactionGroups();
+      if (mounted) setState(() => _groups = groups);
+    } catch (_) {}
   }
 
   @override
@@ -90,15 +106,22 @@ class _EditTransactionScreenState extends State<EditTransactionScreen> {
 
     late final Transaction updated;
     try {
-      updated = applyTransactionEdits(
-        original: widget.transaction,
-        amountText: _amountController.text,
-        merchantName: _merchantController.text,
-        category: _categoryController.text,
-        type: _type,
-        date: _date,
-        description: _descriptionController.text,
-      );
+      updated =
+          applyTransactionEdits(
+            original: widget.transaction,
+            amountText: _amountController.text,
+            merchantName: _merchantController.text,
+            category: _categoryController.text,
+            type: _type,
+            date: _date,
+            description: _descriptionController.text,
+          ).copyWith(
+            reimbursementStatus: _reimbursementStatus,
+            clearReimbursementStatus: _reimbursementStatus == null,
+            groupId: _groupId,
+            clearGroupId: _groupId == null,
+            excludedFromAnalytics: _excludedFromAnalytics,
+          );
     } on FormatException catch (error) {
       _showMessage(error.message);
       return;
@@ -260,18 +283,18 @@ class _EditTransactionScreenState extends State<EditTransactionScreen> {
             ),
             const SizedBox(height: 12),
             Container(
-              decoration: BoxDecoration(
+              decoration: BoxDecoration(border: Border.all(color: borderColor)),
+              child: Material(
                 color: cardBg,
-                border: Border.all(color: borderColor),
-              ),
-              child: ListTile(
-                title: const Text('Date'),
-                subtitle: Text(
-                  '${_date.day.toString().padLeft(2, '0')}/'
-                  '${_date.month.toString().padLeft(2, '0')}/${_date.year}',
+                child: ListTile(
+                  title: const Text('Date'),
+                  subtitle: Text(
+                    '${_date.day.toString().padLeft(2, '0')}/'
+                    '${_date.month.toString().padLeft(2, '0')}/${_date.year}',
+                  ),
+                  trailing: const Icon(Icons.calendar_today_outlined),
+                  onTap: _isSaving ? null : _selectDate,
                 ),
-                trailing: const Icon(Icons.calendar_today_outlined),
-                onTap: _isSaving ? null : _selectDate,
               ),
             ),
             const SizedBox(height: 12),
@@ -281,6 +304,80 @@ class _EditTransactionScreenState extends State<EditTransactionScreen> {
               minLines: 2,
               maxLines: 4,
               textCapitalization: TextCapitalization.sentences,
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String?>(
+              initialValue: _reimbursementStatus,
+              isExpanded: true,
+              decoration: _decoration('Reimbursement Status'),
+              items: const [
+                DropdownMenuItem<String?>(
+                  value: null,
+                  child: Text('Not reimbursable'),
+                ),
+                DropdownMenuItem<String?>(
+                  value: 'pending',
+                  child: Text('Pending claim'),
+                ),
+                DropdownMenuItem<String?>(
+                  value: 'submitted',
+                  child: Text('Submitted claim'),
+                ),
+                DropdownMenuItem<String?>(
+                  value: 'reimbursed',
+                  child: Text('Reimbursed'),
+                ),
+              ],
+              onChanged: _isSaving
+                  ? null
+                  : (v) => setState(() => _reimbursementStatus = v),
+            ),
+            if (_groups.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<int?>(
+                initialValue: _groups.any((g) => g.id == _groupId)
+                    ? _groupId
+                    : null,
+                isExpanded: true,
+                decoration: _decoration('Trip / Event Group'),
+                items: [
+                  const DropdownMenuItem<int?>(
+                    value: null,
+                    child: Text('None'),
+                  ),
+                  ..._groups.map(
+                    (g) => DropdownMenuItem<int?>(
+                      value: g.id,
+                      child: Text(g.name, overflow: TextOverflow.ellipsis),
+                    ),
+                  ),
+                ],
+                onChanged: _isSaving
+                    ? null
+                    : (v) => setState(() => _groupId = v),
+              ),
+            ],
+            const SizedBox(height: 12),
+            Material(
+              color: cardBg,
+              shape: const Border.fromBorderSide(
+                BorderSide(color: borderColor),
+              ),
+              child: SwitchListTile(
+                value: _excludedFromAnalytics,
+                activeThumbColor: heroGreen,
+                title: const Text(
+                  'Exclude from reports & budgets',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text(
+                  'Keeps balance history without affecting spending totals',
+                  style: TextStyle(fontSize: 11, color: textMuted),
+                ),
+                onChanged: _isSaving
+                    ? null
+                    : (v) => setState(() => _excludedFromAnalytics = v),
+              ),
             ),
             const SizedBox(height: 12),
             Text(
