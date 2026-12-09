@@ -79,7 +79,10 @@ class _AwaazScreenState extends State<AwaazScreen>
   // until real silence after the last word, a tap on the mic, or a limit.
   static const _silenceToFinish = Duration(milliseconds: 1900);
   static const _waitForFirstWord = Duration(seconds: 7);
-  static const _maxListen = Duration(seconds: 30);
+  static const _maxListen = Duration(seconds: 20);
+  // While words are still arriving: if the recognizer then dies without a
+  // final result, answer what was heard instead of hanging.
+  static const _partialSilence = Duration(seconds: 3);
 
   int _session = 0; // bumped when a session starts or ends
   String _said = ''; // finished phrases of the current session
@@ -223,6 +226,13 @@ class _AwaazScreenState extends State<AwaazScreen>
       return;
     }
     if (!mounted) return;
+    // A recognizer still closing from the last turn answers 'busy'; give it
+    // a moment instead of failing.
+    if (_speech.isListening) {
+      await _speech.cancel();
+      await Future.delayed(const Duration(milliseconds: 300));
+      if (!mounted) return;
+    }
     HapticFeedback.lightImpact();
     setState(() {
       _phase = _Phase.listening;
@@ -244,7 +254,17 @@ class _AwaazScreenState extends State<AwaazScreen>
     if (!mounted || lang == null || !_isListening || session != _session) {
       return;
     }
-    if (_speech.isListening) return;
+    if (_speech.isListening) {
+      // The last pass has not reported its end yet. Try again shortly
+      // rather than never restarting.
+      if (_stuckRetries++ < 6) {
+        Future.delayed(
+          const Duration(milliseconds: 300),
+          () => _startPass(session),
+        );
+      }
+      return;
+    }
     try {
       await _speech.listen(
         onResult: (r) => _onResult(r, session),
@@ -260,6 +280,9 @@ class _AwaazScreenState extends State<AwaazScreen>
       );
     } catch (e) {
       debugPrint('Awaaz listen failed: $e');
+      // The mic could not open: end the session instead of showing a mic
+      // that is not listening.
+      if (session == _session && _isListening) await _finishSession();
     }
   }
 
@@ -293,7 +316,7 @@ class _AwaazScreenState extends State<AwaazScreen>
             : const Duration(milliseconds: 1000),
       );
     } else {
-      _endTimer?.cancel(); // still talking
+      _armEnd(_partialSilence); // still talking
     }
   }
 
@@ -471,7 +494,12 @@ class _AwaazScreenState extends State<AwaazScreen>
     // big buttons and examples take over instead of a talking loop.
     final listenAgain =
         (turn.awaitsConfirmation || turn.retry) && _failures < 2;
-    if (listenAgain && _phase == _Phase.idle) await _listen();
+    if (listenAgain && _phase == _Phase.idle) {
+      // Let the recognizer close fully after the last session and the
+      // spoken reply, or the next start fails as 'busy'.
+      await Future.delayed(const Duration(milliseconds: 400));
+      if (mounted && _phase == _Phase.idle) await _listen();
+    }
   }
 
   Future<bool> _save(List<ParsedVoiceItem> items) async {
