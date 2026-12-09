@@ -385,7 +385,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   fontWeight: FontWeight.w600,
                 );
                 final recentTxns = provider.transactions.take(5).toList();
-                String maskAmt(String val) => privacy.maskText(val);
+                // Until the ledger has loaded, show a dash, not a false ₹0.
+                String maskAmt(String val) => provider.hasLoadedOnce
+                    ? privacy.maskText(val)
+                    : '₹—';
 
                 return RefreshIndicator(
                   color: heroGreen,
