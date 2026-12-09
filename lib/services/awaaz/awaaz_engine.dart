@@ -1,6 +1,7 @@
 import '../../core/categories.dart';
 import '../../models/transaction_model.dart';
 import '../compound_voice_parser.dart';
+import '../smart_ledger_service.dart';
 import 'awaaz_intent.dart';
 import 'awaaz_language.dart';
 
@@ -15,6 +16,13 @@ class AwaazLedger {
     this.todaySpent = 0,
     this.monthlyBudget,
     this.monthSpent = 0,
+    this.safeToSpend,
+    this.safeAccountsConfigured = false,
+    this.receivableLoans = 0,
+    this.payableLoans = 0,
+    this.activeLoanCount = 0,
+    this.cardDuesTotal = 0,
+    this.activeCardCount = 0,
   });
 
   final List<Transaction> transactions;
@@ -24,6 +32,13 @@ class AwaazLedger {
   final double todaySpent;
   final double? monthlyBudget;
   final double monthSpent;
+  final double? safeToSpend;
+  final bool safeAccountsConfigured;
+  final double receivableLoans;
+  final double payableLoans;
+  final int activeLoanCount;
+  final double cardDuesTotal;
+  final int activeCardCount;
 
   static DateTime periodStart(AwaazPeriod period, DateTime now) {
     final today = DateTime(now.year, now.month, now.day);
@@ -42,7 +57,7 @@ class AwaazLedger {
     final end = DateTime(now.year, now.month, now.day + 1);
     return transactions
         .where((t) =>
-            !t.isDeleted &&
+            SmartLedgerService.countsInAnalytics(t) &&
             t.type == TransactionType.expense &&
             !t.date.isBefore(start) &&
             t.date.isBefore(end) &&
@@ -107,7 +122,10 @@ class AwaazEngine {
         final start = AwaazLedger.periodStart(intent.period, ledger.now);
         final end = DateTime(ledger.now.year, ledger.now.month, ledger.now.day + 1);
         final inPeriod = ledger.transactions
-            .where((t) => !t.isDeleted && !t.date.isBefore(start) && t.date.isBefore(end))
+            .where((t) =>
+                SmartLedgerService.countsInAnalytics(t) &&
+                !t.date.isBefore(start) &&
+                t.date.isBefore(end))
             .toList()
           ..sort((a, b) => a.date.compareTo(b.date));
         final answer = p.summary(intent.period, inPeriod);
@@ -115,7 +133,7 @@ class AwaazEngine {
       case AwaazIntentKind.person:
         final key = intent.name!.toLowerCase();
         final mine = ledger.transactions.where((t) {
-          if (t.isDeleted) return false;
+          if (!SmartLedgerService.countsInAnalytics(t)) return false;
           final who = t.merchantName.toLowerCase();
           return who == key || who.split(RegExp(r'\s+')).contains(key);
         });
@@ -144,6 +162,25 @@ class AwaazEngine {
       case AwaazIntentKind.askSpent:
         final amount = ledger.spentIn(intent.period, intent.category);
         final answer = p.spent(intent.period, intent.category, amount);
+        return AwaazTurn(pending.isEmpty ? answer : '${p.droppedPending} $answer');
+      case AwaazIntentKind.askSafeToSpend:
+        final answer = p.safeToSpendReply(
+          configured: ledger.safeAccountsConfigured,
+          safe: ledger.safeToSpend ?? 0,
+        );
+        return AwaazTurn(pending.isEmpty ? answer : '${p.droppedPending} $answer');
+      case AwaazIntentKind.askLoans:
+        final answer = p.loansReply(
+          activeCount: ledger.activeLoanCount,
+          receivable: ledger.receivableLoans,
+          payable: ledger.payableLoans,
+        );
+        return AwaazTurn(pending.isEmpty ? answer : '${p.droppedPending} $answer');
+      case AwaazIntentKind.askCardBills:
+        final answer = p.cardBillsReply(
+          cardCount: ledger.activeCardCount,
+          dues: ledger.cardDuesTotal,
+        );
         return AwaazTurn(pending.isEmpty ? answer : '${p.droppedPending} $answer');
       case AwaazIntentKind.unknown:
         if (pending.isNotEmpty) {
@@ -363,7 +400,10 @@ class AwaazPhrases {
       return _t('$when कोई एंट्री नहीं है।', '$when કોઈ એન્ટ્રી નથી.', 'No entries $when.');
     }
     double total(bool income) => entries
-        .where((t) => (t.type == TransactionType.income) == income)
+        .where((t) => income
+            ? t.type == TransactionType.income
+            : (t.type == TransactionType.expense ||
+                t.type == TransactionType.credit))
         .fold(0.0, (s, t) => s + t.amount);
     final out = total(false);
     final got = total(true);
@@ -452,6 +492,76 @@ class AwaazPhrases {
       'सावधान। $specific यह धोखा हो सकता है। शक हो तो 1930 पर कॉल कीजिए।',
       'સાવધાન. $specific આ છેતરપિંડી હોઈ શકે. શંકા હોય તો 1930 પર ફોન કરો.',
       'Careful. $specific This may be a fraud. If in doubt, call 1930.',
+    );
+  }
+
+  String safeToSpendReply({
+    required bool configured,
+    required double safe,
+  }) {
+    if (!configured) {
+      return _t(
+        'पहले खातों का बैलेंस डालें, तब सुरक्षित खर्च बता सकूँगा।',
+        'પહેલા ખાતાઓનું બેલેન્સ નાખો, પછી સેફ ટુ સ્પેન્ડ જણાવી શકાશે.',
+        'Add account balances first so I can calculate Safe-to-Spend.',
+      );
+    }
+    final amt = amount(safe.abs());
+    if (safe <= 0) {
+      return _t(
+        'कार्ड और बिल काटकर अभी सुरक्षित खर्च शून्य है ($amt रुपये कम)।',
+        'કાર્ડ અને બિલ કાપીને હાલ સુરક્ષિત ખર્ચ શૂન્ય છે ($amt રૂપિયા ઓછા).',
+        'After card dues and bills, Safe-to-Spend is short by $amt rupees.',
+      );
+    }
+    return _t(
+      'कार्ड और आने वाले बिल काटकर अभी $amt रुपये सुरक्षित खर्च के लिए हैं।',
+      'કાર્ડ અને આવનાર બિલ કાપીને હાલ $amt રૂપિયા સુરક્ષિત રીતે ખર્ચી શકાય.',
+      'After unpaid card dues and bills, $amt rupees are safe to spend.',
+    );
+  }
+
+  String loansReply({
+    required int activeCount,
+    required double receivable,
+    required double payable,
+  }) {
+    if (activeCount == 0) {
+      return _t(
+        'अभी कोई बकाया लोन या उधार नहीं है।',
+        'હાલ કોઈ બાકી લોન કે ઉધાર નથી.',
+        'No active loans or udhaar entries pending.',
+      );
+    }
+    return _t(
+      '$activeCount सक्रिय उधार में ${amount(receivable)} रुपये लेने हैं और ${amount(payable)} रुपये देने हैं।',
+      '$activeCount ચાલુ ઉધારમાં ${amount(receivable)} રૂપિયા લેવાના છે અને ${amount(payable)} રૂપિયા આપવાના છે.',
+      'Across $activeCount active loans, ${amount(receivable)} rupees receivable and ${amount(payable)} rupees payable.',
+    );
+  }
+
+  String cardBillsReply({
+    required int cardCount,
+    required double dues,
+  }) {
+    if (cardCount == 0) {
+      return _t(
+        'कोई सक्रिय क्रेडिट कार्ड दर्ज नहीं है।',
+        'કોઈ સક્રિય ક્રેડિટ કાર્ડ નોંધાયેલ નથી.',
+        'No active credit cards configured.',
+      );
+    }
+    if (dues <= 0) {
+      return _t(
+        'आपके सभी $cardCount क्रेडिट कार्ड का बकाया शून्य है।',
+        'તમારા બધા $cardCount ક્રેડિટ કાર્ડનું બાકી બિલ શૂન્ય છે.',
+        'All $cardCount tracked credit cards have zero unpaid dues.',
+      );
+    }
+    return _t(
+      '$cardCount कार्ड पर कुल ${amount(dues)} रुपये बकाया बिल हैं।',
+      '$cardCount કાર્ડ પર કુલ ${amount(dues)} રૂપિયા બિલ બાકી છે.',
+      'Total unpaid dues across $cardCount cards: ${amount(dues)} rupees.',
     );
   }
 }
