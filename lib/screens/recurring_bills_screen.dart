@@ -203,7 +203,7 @@ class _BillCard extends StatelessWidget {
                       : (isDueSoon
                             ? theme.colorScheme.error.withValues(alpha: 0.1)
                             : cs.surfaceContainerHighest),
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.zero,
                 ),
                 child: Text(
                   isPaid
@@ -285,16 +285,15 @@ class _BillDetailSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
     final categoryColor = _getCategoryColor(bill.category);
 
     return Container(
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom,
       ),
-      decoration: BoxDecoration(
-        color: isDark ? cs.surface : Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      decoration: const BoxDecoration(
+        color: Color(0xFFFBFAF6),
+        border: Border(top: BorderSide(color: Color(0xFFD9D3C5))),
       ),
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -305,10 +304,7 @@ class _BillDetailSheet extends StatelessWidget {
               child: Container(
                 width: 48,
                 height: 4,
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.white24 : Colors.black12,
-                  borderRadius: BorderRadius.circular(4),
-                ),
+                color: const Color(0xFFD9D3C5),
               ),
             ),
             const SizedBox(height: 24),
@@ -348,9 +344,9 @@ class _BillDetailSheet extends StatelessWidget {
                     label: const Text('Mark Paid'),
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 16),
-                      backgroundColor: AppTheme.budgetSuccess,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                      backgroundColor: const Color(0xFF14532D),
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.zero,
                       ),
                     ),
                   ),
@@ -371,8 +367,8 @@ class _BillDetailSheet extends StatelessWidget {
                     label: const Text('Edit Bill'),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.zero,
                       ),
                     ),
                   ),
@@ -441,16 +437,14 @@ class _AddEditBillSheetState extends State<_AddEditBillSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
 
     return Container(
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom,
       ),
-      decoration: BoxDecoration(
-        color: isDark ? cs.surface : Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      decoration: const BoxDecoration(
+        color: Color(0xFFFBFAF6),
+        border: Border(top: BorderSide(color: Color(0xFFD9D3C5))),
       ),
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -462,10 +456,7 @@ class _AddEditBillSheetState extends State<_AddEditBillSheet> {
               child: Container(
                 width: 48,
                 height: 4,
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.white24 : Colors.black12,
-                  borderRadius: BorderRadius.circular(4),
-                ),
+                color: const Color(0xFFD9D3C5),
               ),
             ),
             const SizedBox(height: 24),
@@ -482,11 +473,11 @@ class _AddEditBillSheetState extends State<_AddEditBillSheet> {
                   flex: 2,
                   child: TextField(
                     controller: _nameController,
-                    decoration: InputDecoration(
+                    decoration: const InputDecoration(
                       labelText: 'Bill Name',
                       hintText: 'Netflix, Rent, etc.',
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.zero,
                       ),
                     ),
                   ),
@@ -502,8 +493,8 @@ class _AddEditBillSheetState extends State<_AddEditBillSheet> {
                     decoration: InputDecoration(
                       labelText: 'Amount',
                       prefixText: CurrencyHelper.symbol,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
+                      border: const OutlineInputBorder(
+                        borderRadius: BorderRadius.zero,
                       ),
                     ),
                   ),
@@ -512,12 +503,10 @@ class _AddEditBillSheetState extends State<_AddEditBillSheet> {
             ),
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
-              value: _category,
-              decoration: InputDecoration(
+              initialValue: _category,
+              decoration: const InputDecoration(
                 labelText: 'Category',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
+                border: OutlineInputBorder(borderRadius: BorderRadius.zero),
               ),
               items: _categories
                   .map((c) => DropdownMenuItem(value: c, child: Text(c)))
@@ -537,10 +526,7 @@ class _AddEditBillSheetState extends State<_AddEditBillSheet> {
                     horizontal: 16,
                     vertical: 4,
                   ),
-                  decoration: BoxDecoration(
-                    color: cs.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
+                  color: const Color(0xFFF5F2EB),
                   child: DropdownButton<int>(
                     value: _dayOfMonth,
                     underline: const SizedBox(),
@@ -566,8 +552,9 @@ class _AddEditBillSheetState extends State<_AddEditBillSheet> {
               child: FilledButton(
                 onPressed: _saveBill,
                 style: FilledButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+                  backgroundColor: const Color(0xFF14532D),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.zero,
                   ),
                 ),
                 child: Text(
