@@ -6,23 +6,35 @@ import 'package:sqflite/sqflite.dart' hide Transaction;
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import '../models/transaction_model.dart';
 import 'database_helper.dart';
+import 'rule_service.dart';
 import '../core/categories.dart';
+
+class PdfPasswordRequiredException implements Exception {
+  final String message;
+  const PdfPasswordRequiredException([
+    this.message = 'This PDF is password-protected or the password is incorrect.',
+  ]);
+  @override
+  String toString() => message;
+}
 
 class PdfStatementParser {
   static final PdfStatementParser _instance = PdfStatementParser._internal();
   factory PdfStatementParser() => _instance;
   PdfStatementParser._internal();
 
-  /// Parses an offline PDF bank statement and inserts unique transactions.
-  Future<int> parseAndImportStatement(String filePath, String bankName) async {
+  /// Parses an offline PDF bank statement (supporting password-protected PDFs)
+  /// and inserts unique transactions.
+  Future<int> parseAndImportStatement(
+    String filePath,
+    String bankName, {
+    String? password,
+  }) async {
     int insertedCount = 0;
     try {
       final File file = File(filePath);
       final List<int> bytes = await file.readAsBytes();
-      final PdfDocument document = PdfDocument(inputBytes: bytes);
-
-      final String extractedText = PdfTextExtractor(document).extractText();
-      document.dispose();
+      final extractedText = extractTextFromPdfBytes(bytes, password: password);
 
       if (extractedText.trim().isEmpty) {
         debugPrint(
@@ -31,12 +43,15 @@ class PdfStatementParser {
         return 0;
       }
 
-      final List<Transaction> transactions = extractTransactionsFromText(extractedText, bankName);
+      final List<Transaction> transactions = extractTransactionsFromText(
+        extractedText,
+        bankName,
+      );
 
       for (var txn in transactions) {
         try {
           final db = await DatabaseHelper.instance.database;
-          
+
           final existingList = await db.query(
             'transactions',
             where: 'transaction_hash = ?',
@@ -45,8 +60,25 @@ class PdfStatementParser {
           );
 
           if (existingList.isEmpty) {
-            await db.insert('transactions', txn.toMap(), conflictAlgorithm: ConflictAlgorithm.ignore);
-            insertedCount++;
+            final eval = await RuleService().evaluateTransaction(
+              txn,
+              allowBlock: true,
+              resolveCategory: true,
+            );
+            if (eval.isBlocked) continue;
+            final insertedId = await db.insert(
+              'transactions',
+              eval.transaction.toMap(),
+              conflictAlgorithm: ConflictAlgorithm.ignore,
+            );
+            if (insertedId > 0) {
+              await RuleService().persistPostSaveEffects(
+                insertedId,
+                eval,
+                executor: db,
+              );
+              insertedCount++;
+            }
           }
         } catch (e) {
           debugPrint("Error inserting transaction: $e");
@@ -54,9 +86,36 @@ class PdfStatementParser {
       }
 
       return insertedCount;
+    } on PdfPasswordRequiredException {
+      rethrow;
     } catch (e) {
       debugPrint("Error reading PDF: $e");
       return 0;
+    }
+  }
+
+  /// Extracts text from PDF bytes, throwing [PdfPasswordRequiredException]
+  /// if encrypted and missing/wrong [password].
+  String extractTextFromPdfBytes(List<int> bytes, {String? password}) {
+    late final PdfDocument document;
+    try {
+      document = PdfDocument(
+        inputBytes: bytes,
+        password: (password != null && password.isNotEmpty) ? password : null,
+      );
+    } catch (e) {
+      final msg = e.toString().toLowerCase();
+      if (msg.contains('password') ||
+          msg.contains('encrypt') ||
+          msg.contains('invalid key')) {
+        throw const PdfPasswordRequiredException();
+      }
+      rethrow;
+    }
+    try {
+      return PdfTextExtractor(document).extractText();
+    } finally {
+      document.dispose();
     }
   }
 
