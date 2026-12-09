@@ -241,8 +241,9 @@ class _AwaazScreenState extends State<AwaazScreen>
 
   Future<void> _startPass(int session) async {
     final lang = _lang;
-    if (!mounted || lang == null || !_isListening || session != _session)
+    if (!mounted || lang == null || !_isListening || session != _session) {
       return;
+    }
     if (_speech.isListening) return;
     try {
       await _speech.listen(
