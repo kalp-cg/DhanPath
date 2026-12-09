@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../models/transaction_model.dart';
 import '../core/di/service_locator.dart';
@@ -7,9 +9,12 @@ import '../domain/usecases/delete_transaction_usecase.dart';
 import '../domain/usecases/search_transactions_usecase.dart';
 import '../services/database_helper.dart';
 import '../services/budget_service.dart';
+import '../services/smart_ledger_service.dart';
+import '../services/user_preferences_service.dart';
 import '../core/parsers/bank_parser_factory.dart';
 import '../core/utils/result.dart';
 import '../services/sms_service.dart';
+import '../services/split_bill_service.dart';
 
 /// Monthly breakdown model matching Kotlin implementation
 class MonthlyBreakdown {
@@ -72,6 +77,8 @@ class TransactionProvider extends ChangeNotifier {
   List<Transaction> _filteredTransactions = [];
   bool _isLoading = false;
   bool _hasLoadedOnce = false;
+  Future<void>? _inFlightLoad;
+  bool _reloadQueued = false;
   String _searchQuery = '';
   bool _isSearchActive = false;
   String? _errorMessage;
@@ -116,24 +123,28 @@ class TransactionProvider extends ChangeNotifier {
   /// Returns ALL transactions regardless of search filter state.
   List<Transaction> get allTransactions => _transactions;
   bool get isLoading => _isLoading;
+  bool get hasLoadedOnce => _hasLoadedOnce;
   String get searchQuery => _searchQuery;
   String? get errorMessage => _errorMessage;
 
-  // Advanced getters matching Kotlin version
-  double get totalIncome => _getEffectiveTransactions()
+  // Advanced getters excluding paired transfers, excluded rows & balance snapshots
+  double get totalIncome => _getAnalyticsTransactions()
       .where((t) => t.type == TransactionType.income)
       .fold(0.0, (sum, t) => sum + t.amount);
 
-  double get totalExpense => _getEffectiveTransactions()
+  double get totalExpense => _getAnalyticsTransactions()
       .where((t) => t.type == TransactionType.expense)
       .fold(0.0, (sum, t) => sum + t.amount);
 
-  double get totalCredit => _getEffectiveTransactions()
+  double get totalCredit => _getAnalyticsTransactions()
       .where((t) => t.type == TransactionType.credit)
       .fold(0.0, (sum, t) => sum + t.amount);
 
+  double get totalTransfers =>
+      SmartLedgerService.uniqueTransferVolume(_getEffectiveTransactions());
+
   List<Transaction> get recurringTransactions =>
-      _getEffectiveTransactions().where((t) {
+      _getAnalyticsTransactions().where((t) {
         final body = (t.smsBody ?? '').toLowerCase();
         final merchant = t.merchantName.toLowerCase();
         return t.isRecurring ||
@@ -194,7 +205,11 @@ class TransactionProvider extends ChangeNotifier {
   /// Today's total expenses
   double get todaySpent {
     return todayTransactions
-        .where((t) => t.type == TransactionType.expense)
+        .where(
+          (t) =>
+              t.type == TransactionType.expense &&
+              SmartLedgerService.countsInAnalytics(t),
+        )
         .fold(0.0, (sum, t) => sum + t.amount);
   }
 
@@ -257,6 +272,12 @@ class TransactionProvider extends ChangeNotifier {
     return _cachedEffective!;
   }
 
+  List<Transaction> _getAnalyticsTransactions() {
+    return _getEffectiveTransactions()
+        .where(SmartLedgerService.countsInAnalytics)
+        .toList();
+  }
+
   static int _dayKey(DateTime d) => d.year * 10000 + d.month * 100 + d.day;
 
   /// Calculate current month breakdown (cached, invalidated on data change)
@@ -275,7 +296,9 @@ class TransactionProvider extends ChangeNotifier {
     final endDate = DateTime(now.year, now.month + 1, 1);
 
     final monthTransactions = effective.where((t) {
-      return !t.date.isBefore(startDate) && t.date.isBefore(endDate);
+      return SmartLedgerService.countsInAnalytics(t) &&
+          !t.date.isBefore(startDate) &&
+          t.date.isBefore(endDate);
     });
 
     final income = monthTransactions
@@ -308,9 +331,12 @@ class TransactionProvider extends ChangeNotifier {
 
     final lastMonth = DateTime(now.year, now.month - 1, 1);
     final dayOfMonth = now.day;
-    final lastMonthMaxDay = dayOfMonth < lastMonth.day
+    // Same days as this month so far, so "vs last month" compares like
+    // with like (on the 9th, 1-9 Nov against 1-9 Dec).
+    final lastMonthDays = DateTime(lastMonth.year, lastMonth.month + 1, 0).day;
+    final lastMonthMaxDay = dayOfMonth < lastMonthDays
         ? dayOfMonth
-        : DateTime(lastMonth.year, lastMonth.month + 1, 0).day;
+        : lastMonthDays;
 
     final startDate = DateTime(lastMonth.year, lastMonth.month, 1);
     final endDate = DateTime(
@@ -320,7 +346,9 @@ class TransactionProvider extends ChangeNotifier {
     );
 
     final monthTransactions = effective.where((t) {
-      return !t.date.isBefore(startDate) && t.date.isBefore(endDate);
+      return SmartLedgerService.countsInAnalytics(t) &&
+          !t.date.isBefore(startDate) &&
+          t.date.isBefore(endDate);
     });
 
     final income = monthTransactions
@@ -339,9 +367,40 @@ class TransactionProvider extends ChangeNotifier {
     return _cachedLastMonthBreakdown!;
   }
 
+  /// Awaits the initial load without triggering a redundant reload if one is already running.
+  Future<void> ensureLoaded() async {
+    if (_hasLoadedOnce) return;
+    await (_inFlightLoad ?? loadTransactions());
+  }
+
   /// Load all transactions using use case.
   /// Shows loading spinner only on first load. Subsequent loads are silent.
+  /// If called while a load is already in flight, queues one follow-up pass so
+  /// writes performed concurrently with an earlier read are never dropped.
   Future<void> loadTransactions() async {
+    if (_inFlightLoad != null) {
+      _reloadQueued = true;
+      return _inFlightLoad!;
+    }
+    Future<void> runLoop() async {
+      do {
+        _reloadQueued = false;
+        await _performLoadTransactions();
+      } while (_reloadQueued);
+    }
+
+    final loadFuture = runLoop();
+    _inFlightLoad = loadFuture;
+    try {
+      await loadFuture;
+    } finally {
+      if (identical(_inFlightLoad, loadFuture)) {
+        _inFlightLoad = null;
+      }
+    }
+  }
+
+  Future<void> _performLoadTransactions() async {
     // Only show loading spinner on first load — no flicker on revisits
     if (!_hasLoadedOnce) {
       _isLoading = true;
@@ -367,6 +426,7 @@ class TransactionProvider extends ChangeNotifier {
     _isLoading = false;
     _hasLoadedOnce = true;
     notifyListeners();
+    unawaited(WidgetBridge.syncFromDatabase());
   }
 
   /// Add a new transaction using use case
@@ -417,6 +477,7 @@ class TransactionProvider extends ChangeNotifier {
       },
       (_) async {
         await loadTransactions();
+        SplitBillService.notifyChanged();
         return true;
       },
     );
@@ -460,6 +521,7 @@ class TransactionProvider extends ChangeNotifier {
       await db.delete('transactions');
       _transactions = [];
       _filteredTransactions = [];
+      SplitBillService.notifyChanged();
       notifyListeners();
       debugPrint('All transactions cleared');
     } catch (e) {

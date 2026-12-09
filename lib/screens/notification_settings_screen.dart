@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/notification_service.dart';
 import '../services/smart_notification_engine.dart';
+import '../services/upi_push_notification_service.dart';
 
 /// Full-featured notification settings screen.
 /// Paper theme: #F5F2EB Canvas, #FBFAF6 Card, #14532D Forest Green, 0px sharp corners.
@@ -13,8 +14,8 @@ class NotificationSettingsScreen extends StatefulWidget {
       _NotificationSettingsScreenState();
 }
 
-class _NotificationSettingsScreenState
-    extends State<NotificationSettingsScreen> {
+class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
+    with WidgetsBindingObserver {
   bool _masterEnabled = true;
   bool _transactions = true;
   bool _budgetAlerts = true;
@@ -23,6 +24,7 @@ class _NotificationSettingsScreenState
   bool _largeExpense = true;
   bool _smartTips = true;
   bool _quietHours = true;
+  bool _batteryUnrestricted = true;
 
   int _reminderHour = 20;
   int _reminderMinute = 0;
@@ -41,12 +43,38 @@ class _NotificationSettingsScreenState
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadPrefs();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshBatteryStatus();
+    }
+  }
+
+  Future<void> _refreshBatteryStatus() async {
+    final ignored = await UpiPushNotificationService()
+        .isBatteryOptimizationIgnored();
+    if (mounted) {
+      setState(() => _batteryUnrestricted = ignored);
+    }
   }
 
   Future<void> _loadPrefs() async {
     final prefs = await SharedPreferences.getInstance();
+    final batteryOk = await UpiPushNotificationService()
+        .isBatteryOptimizationIgnored();
+    if (!mounted) return;
     setState(() {
+      _batteryUnrestricted = batteryOk;
       _masterEnabled = prefs.getBool('notifications_enabled') ?? true;
       _transactions = prefs.getBool('notify_transactions') ?? true;
       _budgetAlerts = prefs.getBool('notify_budget') ?? true;
@@ -54,8 +82,7 @@ class _NotificationSettingsScreenState
       _weeklySummary = prefs.getBool('notify_weekly_summary') ?? true;
       _largeExpense = prefs.getBool('notify_large_expense') ?? true;
       _smartTips = prefs.getBool('notify_smart_tips') ?? true;
-      _quietHours =
-          prefs.getBool(NotificationService.prefQuietHours) ?? true;
+      _quietHours = prefs.getBool(NotificationService.prefQuietHours) ?? true;
       _reminderHour = prefs.getInt('daily_reminder_hour') ?? 20;
       _reminderMinute = prefs.getInt('daily_reminder_minute') ?? 0;
       _largeExpenseThreshold =
@@ -202,7 +229,8 @@ class _NotificationSettingsScreenState
                 _buildToggle(
                   icon: Icons.warning_amber_rounded,
                   title: 'Large Expense Alert',
-                  subtitle: 'Warn when expense exceeds ₹${_largeExpenseThreshold.toStringAsFixed(0)}',
+                  subtitle:
+                      'Warn when expense exceeds ₹${_largeExpenseThreshold.toStringAsFixed(0)}',
                   value: _largeExpense,
                   onChanged: (val) {
                     setState(() => _largeExpense = val);
@@ -230,7 +258,8 @@ class _NotificationSettingsScreenState
                           divisions: 99,
                           activeColor: heroGreen,
                           inactiveColor: borderColor,
-                          label: '₹${_largeExpenseThreshold.toStringAsFixed(0)}',
+                          label:
+                              '₹${_largeExpenseThreshold.toStringAsFixed(0)}',
                           onChanged: (val) {
                             setState(() => _largeExpenseThreshold = val);
                           },
@@ -287,7 +316,11 @@ class _NotificationSettingsScreenState
                       padding: const EdgeInsets.fromLTRB(54, 0, 16, 12),
                       child: Row(
                         children: [
-                          const Icon(Icons.access_time_rounded, size: 16, color: heroGreen),
+                          const Icon(
+                            Icons.access_time_rounded,
+                            size: 16,
+                            color: heroGreen,
+                          ),
                           const SizedBox(width: 8),
                           Text(
                             'Reminder at ${_formatTime(_reminderHour, _reminderMinute)}',
@@ -357,6 +390,68 @@ class _NotificationSettingsScreenState
               ],
             ),
 
+            const SizedBox(height: 18),
+
+            // ── Background Reliability ──
+            _buildSectionLabel('BACKGROUND RELIABILITY'),
+            _buildCard(
+              children: [
+                InkWell(
+                  onTap: () =>
+                      UpiPushNotificationService().openBatterySettings(),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          _batteryUnrestricted
+                              ? Icons.battery_charging_full_rounded
+                              : Icons.battery_alert_rounded,
+                          size: 20,
+                          color: _batteryUnrestricted
+                              ? heroGreen
+                              : const Color(0xFFD97706),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Background battery access',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: textDark,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _batteryUnrestricted
+                                    ? 'Unrestricted — alerts work when closed'
+                                    : 'Restricted — set Battery to Unrestricted for instant SMS & UPI alerts',
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: textMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: textMuted,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
             const SizedBox(height: 24),
 
             // ── Test button ──
@@ -366,7 +461,8 @@ class _NotificationSettingsScreenState
                   await NotificationService().showNotification(
                     id: 99999,
                     title: 'DhanPath Test Alert',
-                    body: 'Offline notification system is active & functioning.',
+                    body:
+                        'Offline notification system is active & functioning.',
                     payload: 'test',
                   );
                   if (context.mounted) {
@@ -375,15 +471,28 @@ class _NotificationSettingsScreenState
                     );
                   }
                 },
-                icon: const Icon(Icons.send_rounded, size: 16, color: heroGreen),
+                icon: const Icon(
+                  Icons.send_rounded,
+                  size: 16,
+                  color: heroGreen,
+                ),
                 label: const Text(
                   'SEND TEST NOTIFICATION',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: heroGreen),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                    color: heroGreen,
+                  ),
                 ),
                 style: OutlinedButton.styleFrom(
                   side: const BorderSide(color: borderColor),
-                  shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.zero,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
                 ),
               ),
             ),
@@ -453,19 +562,12 @@ class _NotificationSettingsScreenState
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: const TextStyle(
-                    color: textMuted,
-                    fontSize: 12,
-                  ),
+                  style: const TextStyle(color: textMuted, fontSize: 12),
                 ),
               ],
             ),
           ),
-          Switch(
-            value: value,
-            activeColor: heroGreen,
-            onChanged: onChanged,
-          ),
+          Switch(value: value, activeColor: heroGreen, onChanged: onChanged),
         ],
       ),
     );
@@ -475,8 +577,6 @@ class _NotificationSettingsScreenState
 class _Divider extends StatelessWidget {
   const _Divider();
   @override
-  Widget build(BuildContext context) => const Divider(
-    height: 1,
-    color: Color(0xFFD9D3C5),
-  );
+  Widget build(BuildContext context) =>
+      const Divider(height: 1, color: Color(0xFFD9D3C5));
 }

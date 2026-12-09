@@ -29,6 +29,7 @@ import 'daily_boss_wrap_up_screen.dart';
 import 'tax_export_screen.dart';
 import 'savings_goals_screen.dart';
 import 'recurring_bills_screen.dart';
+import 'split_bills_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -518,8 +519,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _buildSettingsTile(
               icon: Icons.record_voice_over_outlined,
               title: 'Voice Audio Greeting',
-              subtitle:
-                  'Speaks "What did you spend?" when voice entry opens',
+              subtitle: 'Speaks "What did you spend?" when voice entry opens',
               trailing: Switch(
                 value: _audioGreetingEnabled,
                 activeColor: heroGreen,
@@ -777,6 +777,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const MonthlyBudgetScreen()),
+              ),
+            ),
+            const _CardDivider(),
+            _buildSettingsTile(
+              icon: Icons.call_split_rounded,
+              title: 'Splits & Udhaar',
+              subtitle: 'Track shared bills, who owes you & settlements',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SplitBillsScreen()),
               ),
             ),
             const _CardDivider(),

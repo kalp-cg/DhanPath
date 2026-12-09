@@ -1,4 +1,13 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/transaction_model.dart';
+import 'budget_service.dart';
+import 'database_helper.dart';
+import 'smart_ledger_service.dart';
 
 /// Stores user profile & currency preferences locally
 class UserPreferencesService {
@@ -632,4 +641,157 @@ class CountryCurrency {
       flag: '🇿🇼',
     ),
   ];
+}
+
+/// Parsed payload from `dhanpath://add?...` deep links or QS Tile launches.
+class DeepLinkAddData {
+  final double? amount;
+  final String? merchant;
+  final String? category;
+  final TransactionType? type;
+  final String? bank;
+  final String? description;
+
+  const DeepLinkAddData({
+    this.amount,
+    this.merchant,
+    this.category,
+    this.type,
+    this.bank,
+    this.description,
+  });
+
+  static DeepLinkAddData? tryParse(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null || uri.scheme != 'dhanpath' || uri.host != 'add') {
+      return null;
+    }
+    final qp = uri.queryParameters;
+    final amtStr = qp['amount']?.trim();
+    final parsedAmt = (amtStr != null && amtStr.isNotEmpty)
+        ? double.tryParse(amtStr.replaceAll(',', ''))
+        : null;
+    final typeRaw = qp['type']?.trim().toLowerCase();
+    TransactionType? txnType;
+    if (typeRaw == 'income') {
+      txnType = TransactionType.income;
+    } else if (typeRaw == 'expense') {
+      txnType = TransactionType.expense;
+    }
+
+    return DeepLinkAddData(
+      amount: (parsedAmt != null && parsedAmt > 0) ? parsedAmt : null,
+      merchant: qp['merchant']?.trim(),
+      category: qp['category']?.trim(),
+      type: txnType,
+      bank: qp['bank']?.trim() ?? qp['mode']?.trim(),
+      description: qp['note']?.trim() ?? qp['description']?.trim(),
+    );
+  }
+}
+
+/// Syncs lightweight summary payloads into SharedPreferences so Android Home
+/// Screen AppWidgets render accurate Khadi data offline & respect privacy mode.
+class WidgetBridge {
+  static const _channel = MethodChannel('com.dhanpath.tracker/widgets');
+
+  static String _fmtInr(double value) =>
+      '₹${NumberFormat('#,##,##0', 'en_IN').format(value.round())}';
+
+  static Future<void> notifyWidgets() async {
+    try {
+      await _channel.invokeMethod<bool>('refreshWidgets');
+    } catch (_) {
+      // Headless / test environments without Android channel safely ignore.
+    }
+  }
+
+  static Future<void> syncFromDatabase({DateTime? now}) async {
+    try {
+      final refNow = now ?? DateTime.now();
+      final prefs = await SharedPreferences.getInstance();
+      final db = await DatabaseHelper.instance.database;
+
+      final monthKey = DateFormat('yyyy-MM').format(refNow);
+      final budgetSummary = await BudgetService().getTotalBudgetVsSpending(
+        monthKey,
+      );
+      final budget = budgetSummary['budget'] ?? 0.0;
+      final spent = budgetSummary['spent'] ?? 0.0;
+      final safe = await BudgetService().calculateSafeToSpend(now: refNow);
+
+      late final Map<String, dynamic> budgetPayload;
+      if (budget > 0) {
+        final left = (budget - spent);
+        final pct = ((spent / budget) * 100).round().clamp(0, 100);
+        budgetPayload = {
+          'title': safe.hasConfiguredAccounts
+              ? 'CYCLE BUDGET · SAFE ${_fmtInr(safe.safeToSpend)}'
+              : 'CYCLE BUDGET',
+          'headline': left >= 0
+              ? '${_fmtInr(left)} left'
+              : '${_fmtInr(left.abs())} over',
+          'progress': pct,
+          'subtitle': 'Spent ${_fmtInr(spent)} of ${_fmtInr(budget)}',
+        };
+      } else if (safe.hasConfiguredAccounts) {
+        budgetPayload = {
+          'title': 'SAFE-TO-SPEND',
+          'headline': _fmtInr(safe.safeToSpend),
+          'progress': 0,
+          'subtitle':
+              'Liquid ${_fmtInr(safe.liquidTotal)} · Dues ${_fmtInr(safe.unpaidCardDues + safe.upcomingBills)}',
+        };
+      } else {
+        budgetPayload = {
+          'title': 'CYCLE BUDGET · SAFE-TO-SPEND',
+          'headline': 'No budget set',
+          'progress': 0,
+          'subtitle': 'Set monthly limits in Plan tab',
+        };
+      }
+      await prefs.setString('widget_budget_payload', jsonEncode(budgetPayload));
+
+      final bills = await db.query(
+        'recurring_bills',
+        where: 'is_active = 1',
+        orderBy: 'day_of_month ASC',
+      );
+      final unpaidBills = bills.where((b) {
+        final lp = b['last_paid'] as String?;
+        final parsed = lp != null ? DateTime.tryParse(lp) : null;
+        return !(parsed != null &&
+            parsed.year == refNow.year &&
+            parsed.month == refNow.month);
+      }).toList();
+      final billLines = unpaidBills
+          .take(3)
+          .map((b) {
+            final name = (b['name'] ?? 'Bill').toString();
+            final amt = (b['amount'] as num?)?.toDouble() ?? 0.0;
+            final day = (b['day_of_month'] as num?)?.toInt() ?? 1;
+            return '$name · Day $day · ${_fmtInr(amt)}';
+          })
+          .toList();
+      await prefs.setString(
+        'widget_bills_payload',
+        jsonEncode({'count': unpaidBills.length, 'lines': billLines}),
+      );
+
+      final txns = await DatabaseHelper.instance.readAllTransactions();
+      final recentLines = txns
+          .where((t) => SmartLedgerService.countsInAnalytics(t))
+          .take(3)
+          .map((t) {
+            final sign = t.type == TransactionType.income ? '+' : '-';
+            final label = t.merchantName.isNotEmpty ? t.merchantName : t.category;
+            return '$sign${_fmtInr(t.amount)} · $label';
+          })
+          .toList();
+      await prefs.setString('widget_recent_payload', jsonEncode(recentLines));
+
+      await notifyWidgets();
+    } catch (_) {}
+  }
 }

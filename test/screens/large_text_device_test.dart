@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dhanpath/core/utils/result.dart';
@@ -55,6 +56,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
     SharedPreferences.setMockInitialValues({'awaaz_language': 'gu'});
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(
@@ -81,6 +83,24 @@ void main() {
     phoneSize(tester);
     await tester.pumpWidget(_app(await _provider(), const HomeScreen()));
     await tester.pump(const Duration(milliseconds: 200));
+    await tester.runAsync(() => GoogleFonts.pendingFonts());
+    await tester.pump();
+    expect(tester.takeException(), isNull, reason: 'no layout overflow');
+  });
+
+  testWidgets('home fits 320dp at font scale 1.3 with budget set', (tester) async {
+    tester.view.physicalSize = const Size(320 * 3, 720 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    final p = await _provider();
+    p.setMonthlyBudget(31000);
+    await tester.pumpWidget(_app(p, const HomeScreen()));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.runAsync(() => GoogleFonts.pendingFonts());
+    await tester.pump();
+
+    expect(find.textContaining('You can spend ₹'), findsOneWidget);
     expect(tester.takeException(), isNull, reason: 'no layout overflow');
   });
 

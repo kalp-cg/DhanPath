@@ -5,6 +5,8 @@ import 'package:intl/intl.dart';
 
 import '../providers/transaction_provider.dart';
 import '../models/transaction_model.dart';
+import '../services/amount_privacy_service.dart';
+import '../services/database_helper.dart';
 import '../services/sms_service.dart';
 import '../utils/category_icons.dart';
 import 'transaction_detail_screen.dart';
@@ -24,6 +26,81 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   String _searchQuery = '';
   int _activeFilter = 0; // 0: All, 1: Spent, 2: Income, 3: Cash
   bool _isSyncing = false;
+  bool _selectionMode = false;
+  final Set<int> _selectedIds = <int>{};
+
+  Future<void> _bulkUpdateCategory(TransactionProvider provider) async {
+    if (_selectedIds.isEmpty) return;
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFFFBFAF6),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: Categories.expense
+              .map(
+                (c) => ListTile(
+                  title: Text(
+                    c,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  onTap: () => Navigator.pop(ctx, c),
+                ),
+              )
+              .toList(),
+        ),
+      ),
+    );
+    if (picked == null) return;
+    final db = await DatabaseHelper.instance.database;
+    final ids = _selectedIds.toList();
+    final placeholders = List.filled(ids.length, '?').join(',');
+    await db.rawUpdate(
+      'UPDATE transactions SET category = ? WHERE id IN ($placeholders)',
+      [picked, ...ids],
+    );
+    setState(() {
+      _selectionMode = false;
+      _selectedIds.clear();
+    });
+    await provider.loadTransactions();
+  }
+
+  Future<void> _bulkSetExcluded(
+    TransactionProvider provider,
+    bool exclude,
+  ) async {
+    if (_selectedIds.isEmpty) return;
+    final db = await DatabaseHelper.instance.database;
+    final ids = _selectedIds.toList();
+    final placeholders = List.filled(ids.length, '?').join(',');
+    await db.rawUpdate(
+      'UPDATE transactions SET excluded_from_analytics = ? WHERE id IN ($placeholders)',
+      [exclude ? 1 : 0, ...ids],
+    );
+    setState(() {
+      _selectionMode = false;
+      _selectedIds.clear();
+    });
+    await provider.loadTransactions();
+  }
+
+  Future<void> _bulkDelete(TransactionProvider provider) async {
+    if (_selectedIds.isEmpty) return;
+    final db = await DatabaseHelper.instance.database;
+    final ids = _selectedIds.toList();
+    final placeholders = List.filled(ids.length, '?').join(',');
+    await db.rawUpdate(
+      'UPDATE transactions SET is_deleted = 1 WHERE id IN ($placeholders)',
+      ids,
+    );
+    setState(() {
+      _selectionMode = false;
+      _selectedIds.clear();
+    });
+    await provider.loadTransactions();
+  }
 
   Future<void> _syncSms() async {
     if (_isSyncing) return;
@@ -185,7 +262,27 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     final accountStr = t.bankName ?? 'UPI';
 
     return InkWell(
+      onLongPress: t.id == null
+          ? null
+          : () {
+              HapticFeedback.selectionClick();
+              setState(() {
+                _selectionMode = true;
+                _selectedIds.add(t.id!);
+              });
+            },
       onTap: () {
+        if (_selectionMode && t.id != null) {
+          setState(() {
+            if (_selectedIds.contains(t.id!)) {
+              _selectedIds.remove(t.id!);
+              if (_selectedIds.isEmpty) _selectionMode = false;
+            } else {
+              _selectedIds.add(t.id!);
+            }
+          });
+          return;
+        }
         Navigator.push(
           context,
           MaterialPageRoute(
@@ -197,6 +294,16 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
           children: [
+            if (_selectionMode && t.id != null) ...[
+              Icon(
+                _selectedIds.contains(t.id!)
+                    ? Icons.check_box_rounded
+                    : Icons.check_box_outline_blank_rounded,
+                color: _selectedIds.contains(t.id!) ? heroGreen : textMuted,
+                size: 20,
+              ),
+              const SizedBox(width: 10),
+            ],
             // Square Sage Icon Box
             Container(
               width: 42,
@@ -280,7 +387,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               )
             else
               Text(
-                '${isIncome ? '+ ' : '- '}₹${_formatAmount(t.amount)}',
+                '${isIncome ? '+ ' : '- '}${AmountPrivacyService.instance.maskText('₹${_formatAmount(t.amount)}')}',
                 style: TextStyle(
                   fontSize: 14.5,
                   fontWeight: FontWeight.w800,
@@ -390,47 +497,115 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     return Scaffold(
       backgroundColor: canvasBg,
       body: SafeArea(
-        child: Consumer<TransactionProvider>(
-          builder: (context, provider, child) {
-            final items = _listItems(provider.transactions);
+        child: ListenableBuilder(
+          listenable: AmountPrivacyService.instance,
+          builder: (context, _) => Consumer<TransactionProvider>(
+            builder: (context, provider, child) {
+              final items = _listItems(provider.transactions);
 
-            return RefreshIndicator(
-              color: heroGreen,
-              backgroundColor: cardBg,
-              onRefresh: _syncSms,
-              child: CustomScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                    sliver: SliverToBoxAdapter(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // ─── 1. TOP BAR ───
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              const Expanded(
-                                child: Text(
-                                  'Activity',
-                                  style: TextStyle(
-                                    fontSize: 26,
-                                    fontWeight: FontWeight.w800,
-                                    color: textDark,
-                                    letterSpacing: -0.5,
+              return RefreshIndicator(
+                color: heroGreen,
+                backgroundColor: cardBg,
+                onRefresh: _syncSms,
+                child: CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                      sliver: SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // ─── 1. TOP BAR ───
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                const Expanded(
+                                  child: Text(
+                                    'Activity',
+                                    style: TextStyle(
+                                      fontSize: 26,
+                                      fontWeight: FontWeight.w800,
+                                      color: textDark,
+                                      letterSpacing: -0.5,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  GestureDetector(
-                                    onTap: _isSyncing ? null : _syncSms,
-                                    child: Container(
+                                const SizedBox(width: 8),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      tooltip: _selectionMode
+                                          ? 'Cancel selection'
+                                          : 'Select multiple',
+                                      icon: Icon(
+                                        _selectionMode
+                                            ? Icons.close_rounded
+                                            : Icons.checklist_rounded,
+                                        size: 20,
+                                        color: _selectionMode
+                                            ? const Color(0xFFD97706)
+                                            : textDark,
+                                      ),
+                                      onPressed: () {
+                                        setState(() {
+                                          _selectionMode = !_selectionMode;
+                                          if (!_selectionMode) {
+                                            _selectedIds.clear();
+                                          }
+                                        });
+                                      },
+                                    ),
+                                    GestureDetector(
+                                      onTap: _isSyncing ? null : _syncSms,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 6,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: cardBg,
+                                          border: Border.all(
+                                            color: borderColor,
+                                            width: 1.0,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            _isSyncing
+                                                ? const SizedBox(
+                                                    width: 13,
+                                                    height: 13,
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                          strokeWidth: 2,
+                                                          color: heroGreen,
+                                                        ),
+                                                  )
+                                                : const Icon(
+                                                    Icons.sync_rounded,
+                                                    size: 15,
+                                                    color: heroGreen,
+                                                  ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              _isSyncing ? '...' : 'Sync',
+                                              style: const TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: heroGreen,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Container(
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
+                                        horizontal: 10,
                                         vertical: 6,
                                       ),
                                       decoration: BoxDecoration(
@@ -440,231 +615,264 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                                           width: 1.0,
                                         ),
                                       ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          _isSyncing
-                                              ? const SizedBox(
-                                                  width: 13,
-                                                  height: 13,
-                                                  child:
-                                                      CircularProgressIndicator(
-                                                        strokeWidth: 2,
-                                                        color: heroGreen,
-                                                      ),
-                                                )
-                                              : const Icon(
-                                                  Icons.sync_rounded,
-                                                  size: 15,
-                                                  color: heroGreen,
-                                                ),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            _isSyncing ? '...' : 'Sync',
-                                            style: const TextStyle(
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w700,
-                                              color: heroGreen,
-                                            ),
-                                          ),
-                                        ],
+                                      child: Text(
+                                        monthBadge,
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: textDark,
+                                          letterSpacing: 0.5,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 6,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: cardBg,
-                                      border: Border.all(
-                                        color: borderColor,
-                                        width: 1.0,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      monthBadge,
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: textDark,
-                                        letterSpacing: 0.5,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-
-                          const SizedBox(height: 16),
-
-                          // ─── 2. SEARCH INPUT ───
-                          Container(
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: cardBg,
-                              border: Border.all(
-                                color: borderColor,
-                                width: 1.0,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                const Padding(
-                                  padding: EdgeInsets.symmetric(horizontal: 12),
-                                  child: Icon(
-                                    Icons.search,
-                                    color: textMuted,
-                                    size: 20,
-                                  ),
+                                  ],
                                 ),
-                                Expanded(
-                                  child: TextField(
-                                    controller: _searchController,
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      color: textDark,
-                                    ),
-                                    decoration: const InputDecoration(
-                                      hintText: 'Search merchant or amount',
-                                      hintStyle: TextStyle(
-                                        color: textMuted,
-                                        fontSize: 14,
-                                      ),
-                                      border: InputBorder.none,
-                                      enabledBorder: InputBorder.none,
-                                      focusedBorder: InputBorder.none,
-                                      contentPadding: EdgeInsets.symmetric(
-                                        vertical: 12,
-                                      ),
-                                    ),
-                                    onChanged: (val) =>
-                                        setState(() => _searchQuery = val),
-                                  ),
-                                ),
-                                if (_searchQuery.isNotEmpty)
-                                  IconButton(
-                                    icon: const Icon(
-                                      Icons.close,
-                                      size: 18,
-                                      color: textMuted,
-                                    ),
-                                    onPressed: () {
-                                      _searchController.clear();
-                                      setState(() => _searchQuery = '');
-                                    },
-                                  ),
                               ],
                             ),
-                          ),
 
-                          const SizedBox(height: 14),
+                            const SizedBox(height: 16),
 
-                          // ─── 3. FILTER TABS (All / Spent / Income / Cash) ───
-                          Row(
-                            children: [
-                              _buildFilterButton('All', index: 0),
-                              const SizedBox(width: 8),
-                              _buildFilterButton('Spent', index: 1),
-                              const SizedBox(width: 8),
-                              _buildFilterButton('Income', index: 2),
-                              const SizedBox(width: 8),
-                              _buildFilterButton('Cash', index: 3),
+                            // ─── 2. SEARCH INPUT ───
+                            Container(
+                              height: 48,
+                              decoration: BoxDecoration(
+                                color: cardBg,
+                                border: Border.all(
+                                  color: borderColor,
+                                  width: 1.0,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    child: Icon(
+                                      Icons.search,
+                                      color: textMuted,
+                                      size: 20,
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: TextField(
+                                      controller: _searchController,
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        color: textDark,
+                                      ),
+                                      decoration: const InputDecoration(
+                                        hintText: 'Search merchant or amount',
+                                        hintStyle: TextStyle(
+                                          color: textMuted,
+                                          fontSize: 14,
+                                        ),
+                                        border: InputBorder.none,
+                                        enabledBorder: InputBorder.none,
+                                        focusedBorder: InputBorder.none,
+                                        contentPadding: EdgeInsets.symmetric(
+                                          vertical: 12,
+                                        ),
+                                      ),
+                                      onChanged: (val) =>
+                                          setState(() => _searchQuery = val),
+                                    ),
+                                  ),
+                                  if (_searchQuery.isNotEmpty)
+                                    IconButton(
+                                      icon: const Icon(
+                                        Icons.close,
+                                        size: 18,
+                                        color: textMuted,
+                                      ),
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        setState(() => _searchQuery = '');
+                                      },
+                                    ),
+                                ],
+                              ),
+                            ),
+
+                            const SizedBox(height: 14),
+
+                            // ─── 3. FILTER TABS (All / Spent / Income / Cash) ───
+                            Row(
+                              children: [
+                                _buildFilterButton('All', index: 0),
+                                const SizedBox(width: 8),
+                                _buildFilterButton('Spent', index: 1),
+                                const SizedBox(width: 8),
+                                _buildFilterButton('Income', index: 2),
+                                const SizedBox(width: 8),
+                                _buildFilterButton('Cash', index: 3),
+                              ],
+                            ),
+
+                            if (_selectionMode) ...[
+                              const SizedBox(height: 12),
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: cardBg,
+                                  border: Border.all(color: heroGreen),
+                                ),
+                                child: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      '${_selectedIds.length} SELECTED',
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        color: heroGreen,
+                                      ),
+                                    ),
+                                    OutlinedButton(
+                                      onPressed: () =>
+                                          _bulkUpdateCategory(provider),
+                                      style: OutlinedButton.styleFrom(
+                                        shape: const RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.zero,
+                                        ),
+                                      ),
+                                      child: const Text(
+                                        'CATEGORY',
+                                        style: TextStyle(fontSize: 11),
+                                      ),
+                                    ),
+                                    OutlinedButton(
+                                      onPressed: () =>
+                                          _bulkSetExcluded(provider, true),
+                                      style: OutlinedButton.styleFrom(
+                                        shape: const RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.zero,
+                                        ),
+                                      ),
+                                      child: const Text(
+                                        'EXCLUDE',
+                                        style: TextStyle(fontSize: 11),
+                                      ),
+                                    ),
+                                    OutlinedButton(
+                                      onPressed: () => _bulkDelete(provider),
+                                      style: OutlinedButton.styleFrom(
+                                        side: const BorderSide(
+                                          color: Color(0xFFDC2626),
+                                        ),
+                                        shape: const RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.zero,
+                                        ),
+                                      ),
+                                      child: const Text(
+                                        'DELETE',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: Color(0xFFDC2626),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ],
-                          ),
 
-                          const SizedBox(height: 20),
-                        ],
+                            const SizedBox(height: 20),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  if (items.isEmpty)
-                    SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      sliver: SliverToBoxAdapter(
-                        child: Container(
-                          padding: const EdgeInsets.all(32),
-                          color: cardBg,
-                          child: const Center(
-                            child: Text(
-                              'No transactions found',
-                              style: TextStyle(
-                                color: textMuted,
-                                fontWeight: FontWeight.w600,
+                    if (items.isEmpty)
+                      SliverPadding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        sliver: SliverToBoxAdapter(
+                          child: Container(
+                            padding: const EdgeInsets.all(32),
+                            color: cardBg,
+                            child: const Center(
+                              child: Text(
+                                'No transactions found',
+                                style: TextStyle(
+                                  color: textMuted,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    )
-                  else
-                    // Lazy: only rows on screen are built, so history size
-                    // does not affect frame time.
-                    SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      sliver: SliverList.builder(
-                        itemCount: items.length,
-                        itemBuilder: (context, i) {
-                          final item = items[i];
-                          if (item.header != null) {
-                            return Padding(
-                              padding: EdgeInsets.only(
-                                bottom: 8,
-                                top: i == 0 ? 0 : 18,
-                              ),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    item.header!,
-                                    style: const TextStyle(
-                                      color: textMuted,
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: 0.8,
-                                    ),
-                                  ),
-                                  if (item.dayTotal > 0)
+                      )
+                    else
+                      // Lazy: only rows on screen are built, so history size
+                      // does not affect frame time.
+                      SliverPadding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        sliver: SliverList.builder(
+                          itemCount: items.length,
+                          itemBuilder: (context, i) {
+                            final item = items[i];
+                            if (item.header != null) {
+                              return Padding(
+                                padding: EdgeInsets.only(
+                                  bottom: 8,
+                                  top: i == 0 ? 0 : 18,
+                                ),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
                                     Text(
-                                      '₹${_formatAmount(item.dayTotal)}',
+                                      item.header!,
                                       style: const TextStyle(
-                                        color: textDark,
-                                        fontSize: 13,
+                                        color: textMuted,
+                                        fontSize: 11.5,
                                         fontWeight: FontWeight.w700,
+                                        letterSpacing: 0.8,
                                       ),
                                     ),
-                                ],
-                              ),
+                                    if (item.dayTotal > 0)
+                                      Text(
+                                        AmountPrivacyService.instance.maskText(
+                                          '₹${_formatAmount(item.dayTotal)}',
+                                        ),
+                                        style: const TextStyle(
+                                          color: textDark,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              );
+                            }
+                            const side = BorderSide(
+                              color: borderColor,
+                              width: 1.0,
                             );
-                          }
-                          const side = BorderSide(
-                            color: borderColor,
-                            width: 1.0,
-                          );
-                          return DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: cardBg,
-                              border: Border(
-                                left: side,
-                                right: side,
-                                top: item.firstInGroup ? side : BorderSide.none,
-                                bottom: side,
+                            return DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: cardBg,
+                                border: Border(
+                                  left: side,
+                                  right: side,
+                                  top: item.firstInGroup
+                                      ? side
+                                      : BorderSide.none,
+                                  bottom: side,
+                                ),
                               ),
-                            ),
-                            child: _buildTxnRow(item.txn!),
-                          );
-                        },
+                              child: _buildTxnRow(item.txn!),
+                            );
+                          },
+                        ),
                       ),
-                    ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 40)),
-                ],
-              ),
-            );
-          },
+                    const SliverToBoxAdapter(child: SizedBox(height: 40)),
+                  ],
+                ),
+              );
+            },
+          ),
         ),
       ),
     );
