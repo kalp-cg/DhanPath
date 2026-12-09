@@ -139,7 +139,11 @@ class AppTheme {
         fontSize: 14,
       ),
       bodyLarge: GoogleFonts.inter(color: primary, fontSize: 16, height: 1.5),
-      bodyMedium: GoogleFonts.inter(color: secondary, fontSize: 14, height: 1.4),
+      bodyMedium: GoogleFonts.inter(
+        color: secondary,
+        fontSize: 14,
+        height: 1.4,
+      ),
       bodySmall: GoogleFonts.inter(color: secondary, fontSize: 12, height: 1.3),
       labelLarge: GoogleFonts.inter(
         color: primary,
@@ -216,9 +220,7 @@ class AppTheme {
             horizontal: spacingLg,
             vertical: spacingMd,
           ),
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.zero,
-          ),
+          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
           textStyle: GoogleFonts.inter(
             fontSize: 15,
             fontWeight: FontWeight.w700,
@@ -231,9 +233,7 @@ class AppTheme {
           backgroundColor: brandGreen,
           foregroundColor: Colors.white,
           elevation: 0,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.zero,
-          ),
+          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -241,9 +241,7 @@ class AppTheme {
           foregroundColor: brandDark,
           elevation: 0,
           side: const BorderSide(color: brandBorder, width: 1),
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.zero,
-          ),
+          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -294,71 +292,6 @@ class AppTheme {
       dialogTheme: const DialogThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
         backgroundColor: brandCard,
-      ),
-    );
-  }
-
-  // ━━━━━━━━━━ DARK THEME (Forest Night) ━━━━━━━━━━
-  static ThemeData get darkTheme {
-    const darkBg = Color(0xFF10281C); // Deep Forest Dark
-    const darkSurface = Color(0xFF163E2B);
-    const darkBorder = Color(0xFF23553C);
-
-    return ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.dark,
-      colorScheme: const ColorScheme.dark(
-        primary: brandGreen,
-        onPrimary: Colors.white,
-        primaryContainer: darkSurface,
-        onPrimaryContainer: Colors.white,
-        secondary: brandOrange,
-        onSecondary: Colors.white,
-        surface: darkSurface,
-        onSurface: Colors.white,
-        error: Color(0xFFEF4444),
-        outline: darkBorder,
-        surfaceContainerHighest: darkBg,
-      ),
-      scaffoldBackgroundColor: darkBg,
-      textTheme: _buildTextTheme(Colors.white, const Color(0xFFA7C2B4)),
-      cardTheme: const CardThemeData(
-        color: darkSurface,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.zero,
-          side: BorderSide(color: darkBorder, width: 1),
-        ),
-        margin: EdgeInsets.zero,
-      ),
-      appBarTheme: AppBarTheme(
-        backgroundColor: darkBg,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: false,
-        iconTheme: const IconThemeData(color: Colors.white),
-        titleTextStyle: GoogleFonts.inter(
-          color: Colors.white,
-          fontSize: 22,
-          fontWeight: FontWeight.w700,
-        ),
-        systemOverlayStyle: SystemUiOverlayStyle.light,
-      ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: brandOrange,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-        ),
-      ),
-      dialogTheme: const DialogThemeData(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-        backgroundColor: darkSurface,
-      ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-        backgroundColor: darkSurface,
       ),
     );
   }
