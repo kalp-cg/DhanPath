@@ -48,7 +48,9 @@ class _QuickExpenseScreenState extends State<QuickExpenseScreen> {
       type: TransactionType.expense,
       date: DateTime.now(),
       bankName: 'Cash',
-      description: _noteController.text.isNotEmpty ? _noteController.text : null,
+      description: _noteController.text.isNotEmpty
+          ? _noteController.text
+          : null,
     );
 
     final provider = context.read<TransactionProvider>();
@@ -67,8 +69,9 @@ class _QuickExpenseScreenState extends State<QuickExpenseScreen> {
           ),
         );
       } else {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Failed to save expense')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Failed to save expense')));
       }
       setState(() => _isSaving = false);
     }
@@ -144,7 +147,9 @@ class _QuickExpenseScreenState extends State<QuickExpenseScreen> {
                         IntrinsicWidth(
                           child: TextField(
                             controller: _amountController,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
                             autofocus: true,
                             style: const TextStyle(
                               fontSize: 48,
@@ -232,7 +237,10 @@ class _QuickExpenseScreenState extends State<QuickExpenseScreen> {
                       setState(() => _selectedCategory = cat);
                     },
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
                       decoration: BoxDecoration(
                         color: isSelected ? heroGreen : cardBg,
                         border: Border.all(
@@ -289,7 +297,10 @@ class _QuickExpenseScreenState extends State<QuickExpenseScreen> {
                         ? const SizedBox(
                             width: 20,
                             height: 20,
-                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
                           )
                         : const Text(
                             'Save Cash Expense',
