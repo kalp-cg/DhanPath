@@ -1,8 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
 import '../services/backup_service.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 import '../providers/transaction_provider.dart';
 
 class BackupSettingsScreen extends StatefulWidget {
@@ -15,6 +18,63 @@ class BackupSettingsScreen extends StatefulWidget {
 class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
   final _backupService = BackupService();
   bool _isLoading = false;
+  AutoBackupSchedule _schedule = AutoBackupSchedule.off;
+  bool _hasAutoPass = false;
+  DateTime? _lastAutoRun;
+  List<File> _snapshots = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadScheduleState();
+  }
+
+  Future<void> _loadScheduleState() async {
+    try {
+      final schedule = await _backupService.getAutoBackupSchedule();
+      final hasPass = await _backupService.hasAutoBackupPassphrase();
+      final lastRun = await _backupService.getLastAutoBackupTime();
+      final snaps = await _backupService.listLocalAutoBackups();
+      if (!mounted) return;
+      setState(() {
+        _schedule = schedule;
+        _hasAutoPass = hasPass;
+        _lastAutoRun = lastRun;
+        _snapshots = snaps;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _changeSchedule(AutoBackupSchedule next) async {
+    if (next == _schedule) return;
+    if (next != AutoBackupSchedule.off && !_hasAutoPass) {
+      final pwd = await _requestBackupPassphrase(confirm: true);
+      if (pwd == null || !mounted) return;
+      await _backupService.setAutoBackupPassphrase(pwd);
+    }
+    await _backupService.setAutoBackupSchedule(next);
+    await _loadScheduleState();
+  }
+
+  Future<void> _runSnapshotNow() async {
+    if (!_hasAutoPass) {
+      final pwd = await _requestBackupPassphrase(confirm: true);
+      if (pwd == null || !mounted) return;
+      await _backupService.setAutoBackupPassphrase(pwd);
+    }
+    _showLoading('Creating encrypted local snapshot...');
+    try {
+      await _backupService.createLocalAutoBackupSnapshot();
+      await _loadScheduleState();
+      if (mounted) {
+        _showBackupMessage('Encrypted local snapshot saved (last 5 retained).');
+      }
+    } catch (e) {
+      if (mounted) _showBackupMessage('Snapshot failed: $e');
+    } finally {
+      _hideLoading();
+    }
+  }
 
   static const canvasBg = Color(0xFFF5F2EB);
   static const cardBg = Color(0xFFFBFAF6);
@@ -428,6 +488,131 @@ class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
                 subtitle: 'Restore .dhanpath files or older .db backups',
                 onTap: _restoreBackup,
               ),
+
+              const SizedBox(height: 20),
+
+              const Text(
+                'SCHEDULED LOCAL SNAPSHOTS',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: textMuted,
+                  letterSpacing: 0.8,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  border: Border.all(color: borderColor, width: 1.0),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: AutoBackupSchedule.values.map((opt) {
+                        final selected = opt == _schedule;
+                        final label = switch (opt) {
+                          AutoBackupSchedule.off => 'OFF',
+                          AutoBackupSchedule.daily => 'DAILY',
+                          AutoBackupSchedule.weekly => 'WEEKLY',
+                        };
+                        return Expanded(
+                          child: InkWell(
+                            onTap: () => _changeSchedule(opt),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              color: selected ? heroGreen : canvasBg,
+                              alignment: Alignment.center,
+                              child: Text(
+                                label,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: selected ? Colors.white : textDark,
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      _schedule == AutoBackupSchedule.off
+                          ? 'Turn on Daily or Weekly encrypted local snapshots stored inside app private files (last 5 kept).'
+                          : _lastAutoRun != null
+                          ? 'Last auto-snapshot: ${DateFormat('dd MMM yyyy, HH:mm').format(_lastAutoRun!)}'
+                          : 'Scheduled ${_schedule.name} backup ready on next launch.',
+                      style: const TextStyle(fontSize: 12, color: textMuted),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: heroGreen,
+                          side: const BorderSide(color: heroGreen),
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: BorderRadius.zero,
+                          ),
+                        ),
+                        onPressed: _runSnapshotNow,
+                        icon: const Icon(Icons.bolt_rounded, size: 17),
+                        label: const Text(
+                          'RUN LOCAL SNAPSHOT NOW',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (_snapshots.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                ..._snapshots.map((snap) {
+                  final stat = snap.statSync();
+                  final kb = (stat.size / 1024).toStringAsFixed(1);
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Material(
+                      color: cardBg,
+                      shape: const Border.fromBorderSide(
+                        BorderSide(color: borderColor),
+                      ),
+                      child: ListTile(
+                        dense: true,
+                        title: Text(
+                          p.basename(snap.path),
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: textDark,
+                          ),
+                        ),
+                        subtitle: Text(
+                          '$kb KB · ${DateFormat('dd MMM, HH:mm').format(stat.modified)}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: textMuted,
+                          ),
+                        ),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.share_outlined, size: 18),
+                          color: heroGreen,
+                          onPressed: () =>
+                              Share.shareXFiles([XFile(snap.path)]),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ],
             ],
           ),
           if (_isLoading)
@@ -448,10 +633,10 @@ class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
     required String subtitle,
     required VoidCallback onTap,
   }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: cardBg,
-        border: Border.all(color: borderColor, width: 1.0),
+    return Material(
+      color: cardBg,
+      shape: const Border.fromBorderSide(
+        BorderSide(color: borderColor, width: 1.0),
       ),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),

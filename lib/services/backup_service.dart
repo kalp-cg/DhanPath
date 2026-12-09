@@ -1,11 +1,14 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'backup_cipher.dart';
@@ -13,11 +16,20 @@ import 'backup_snapshot.dart';
 import 'database_helper.dart';
 import 'export_service.dart';
 
+enum AutoBackupSchedule { off, daily, weekly }
+
 class BackupService {
+  static const _prefAutoSchedule = 'auto_backup_schedule';
+  static const _prefAutoLastRun = 'auto_backup_last_run';
+  static const _secureAutoPassphraseKey = 'auto_backup_passphrase_v1';
+
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
   final BackupCipher _cipher = BackupCipher();
+  final FlutterSecureStorage _secureStorage = const FlutterSecureStorage(
+    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+  );
 
-  Future<void> createDatabaseBackup(String passphrase) async {
+  Future<Uint8List> _buildEncryptedSnapshotBytes(String passphrase) async {
     if (passphrase.runes.length < BackupCipher.minimumPassphraseLength) {
       throw ArgumentError('Use at least 12 characters for a backup password.');
     }
@@ -47,10 +59,77 @@ class BackupService {
       final walBytes = await walFile.exists()
           ? await walFile.readAsBytes()
           : const <int>[];
-      return BackupSnapshot.encode(databaseBytes, walBytes);
+      final attachments = await _collectReceiptAttachments(
+        transaction,
+        baseUsedBytes: databaseBytes.length + walBytes.length + 128,
+      );
+      return BackupSnapshot.encode(databaseBytes, walBytes, attachments);
     }, exclusive: true);
 
-    final encrypted = await _cipher.encrypt(snapshot, passphrase);
+    return _cipher.encrypt(snapshot, passphrase);
+  }
+
+  static const _receiptManifestKey = '__receipt_manifest.json';
+
+  Future<Map<String, List<int>>> _collectReceiptAttachments(
+    DatabaseExecutor db, {
+    required int baseUsedBytes,
+  }) async {
+    final paths = <String>{};
+    try {
+      final txnRows = await db.rawQuery(
+        "SELECT receipt_path FROM transactions WHERE is_deleted = 0 AND receipt_path IS NOT NULL AND receipt_path != ''",
+      );
+      for (final row in txnRows) {
+        final p = (row['receipt_path'] ?? '').toString().trim();
+        if (p.isNotEmpty) paths.add(p);
+      }
+    } catch (_) {}
+    try {
+      final rcptRows = await db.rawQuery(
+        "SELECT image_path FROM receipts WHERE image_path IS NOT NULL AND image_path != ''",
+      );
+      for (final row in rcptRows) {
+        final p = (row['image_path'] ?? '').toString().trim();
+        if (p.isNotEmpty) paths.add(p);
+      }
+    } catch (_) {}
+
+    if (paths.isEmpty) return const {};
+
+    final attachments = <String, List<int>>{};
+    final manifest = <String, String>{};
+    final usedNames = <String>{};
+    var remainingBudget = BackupCipher.maxPlaintextBytes - baseUsedBytes - 4096;
+    var index = 0;
+
+    for (final originalPath in paths) {
+      final file = File(originalPath);
+      if (!await file.exists()) continue;
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty) continue;
+      var archiveName = basename(originalPath);
+      if (archiveName.isEmpty ||
+          archiveName == _receiptManifestKey ||
+          usedNames.contains(archiveName)) {
+        archiveName = '${index}_$archiveName';
+      }
+      index++;
+      final entryOverhead = 2 + utf8.encode(archiveName).length + 8 + bytes.length;
+      if (entryOverhead > remainingBudget) continue;
+      remainingBudget -= entryOverhead;
+      usedNames.add(archiveName);
+      attachments[archiveName] = bytes;
+      manifest[originalPath] = archiveName;
+    }
+
+    if (manifest.isEmpty) return const {};
+    attachments[_receiptManifestKey] = utf8.encode(jsonEncode(manifest));
+    return attachments;
+  }
+
+  Future<void> createDatabaseBackup(String passphrase) async {
+    final encrypted = await _buildEncryptedSnapshotBytes(passphrase);
     final temporaryDirectory = await getTemporaryDirectory();
     final timestamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
     final output = File(
@@ -65,6 +144,151 @@ class BackupService {
       [XFile(output.path, mimeType: 'application/vnd.dhanpath.backup')],
       text: 'Password-protected DhanPath backup. Keep the password separately.',
     );
+  }
+
+  static AutoBackupSchedule parseSchedule(String? raw) => switch (raw) {
+    'daily' => AutoBackupSchedule.daily,
+    'weekly' => AutoBackupSchedule.weekly,
+    _ => AutoBackupSchedule.off,
+  };
+
+  static bool isBackupDue(
+    AutoBackupSchedule schedule,
+    DateTime? lastRun,
+    DateTime now,
+  ) {
+    if (schedule == AutoBackupSchedule.off) return false;
+    if (lastRun == null) return true;
+    final elapsed = now.difference(lastRun);
+    return switch (schedule) {
+      AutoBackupSchedule.daily => elapsed >= const Duration(hours: 24),
+      AutoBackupSchedule.weekly => elapsed >= const Duration(days: 7),
+      AutoBackupSchedule.off => false,
+    };
+  }
+
+  Future<AutoBackupSchedule> getAutoBackupSchedule() async {
+    final prefs = await SharedPreferences.getInstance();
+    return parseSchedule(prefs.getString(_prefAutoSchedule));
+  }
+
+  Future<void> setAutoBackupSchedule(AutoBackupSchedule schedule) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefAutoSchedule, schedule.name);
+  }
+
+  Future<DateTime?> getLastAutoBackupTime() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_prefAutoLastRun);
+    return raw != null ? DateTime.tryParse(raw) : null;
+  }
+
+  Future<bool> hasAutoBackupPassphrase() async {
+    try {
+      final v = await _secureStorage.read(key: _secureAutoPassphraseKey);
+      return v != null && v.runes.length >= BackupCipher.minimumPassphraseLength;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> setAutoBackupPassphrase(String passphrase) async {
+    if (passphrase.runes.length < BackupCipher.minimumPassphraseLength) {
+      throw ArgumentError('Use at least 12 characters for a backup password.');
+    }
+    await _secureStorage.write(
+      key: _secureAutoPassphraseKey,
+      value: passphrase,
+    );
+  }
+
+  Future<void> clearAutoBackupPassphrase() async {
+    try {
+      await _secureStorage.delete(key: _secureAutoPassphraseKey);
+    } catch (_) {}
+  }
+
+  Future<Directory> _autoBackupDir(Directory? override) async {
+    final dir = override ??
+        Directory(join((await getApplicationDocumentsDirectory()).path, 'auto_backups'));
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    return dir;
+  }
+
+  Future<List<File>> listLocalAutoBackups({Directory? directoryOverride}) async {
+    final dir = directoryOverride ??
+        Directory(join((await getApplicationDocumentsDirectory()).path, 'auto_backups'));
+    if (!await dir.exists()) return const [];
+    final files = dir
+        .listSync()
+        .whereType<File>()
+        .where((f) => extension(f.path).toLowerCase() == '.dhanpath')
+        .toList();
+    files.sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
+    return files;
+  }
+
+  Future<File> createLocalAutoBackupSnapshot({
+    String? passphraseOverride,
+    Directory? directoryOverride,
+    DateTime? now,
+    int retainCount = 5,
+  }) async {
+    final pass = passphraseOverride ??
+        await _secureStorage.read(key: _secureAutoPassphraseKey);
+    if (pass == null || pass.runes.length < BackupCipher.minimumPassphraseLength) {
+      throw StateError('Auto-backup password is not configured.');
+    }
+
+    final refNow = now ?? DateTime.now();
+    final encrypted = await _buildEncryptedSnapshotBytes(pass);
+    final dir = await _autoBackupDir(directoryOverride);
+    final ts = DateFormat('yyyyMMdd_HHmmss').format(refNow);
+    final file = File(
+      join(dir.path, 'dhanpath_auto_${ts}_${refNow.microsecondsSinceEpoch}.dhanpath'),
+    );
+    await file.writeAsBytes(encrypted, flush: true);
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefAutoLastRun, refNow.toIso8601String());
+
+    final all = await listLocalAutoBackups(directoryOverride: dir);
+    if (all.length > retainCount) {
+      for (final stale in all.skip(retainCount)) {
+        try {
+          if (await stale.exists()) await stale.delete();
+        } catch (_) {}
+      }
+    }
+    return file;
+  }
+
+  Future<bool> runScheduledBackupIfDue({
+    String? passphraseOverride,
+    Directory? directoryOverride,
+    DateTime? now,
+  }) async {
+    try {
+      final refNow = now ?? DateTime.now();
+      final schedule = await getAutoBackupSchedule();
+      final lastRun = await getLastAutoBackupTime();
+      if (!isBackupDue(schedule, lastRun, refNow)) return false;
+
+      if (passphraseOverride == null && !await hasAutoBackupPassphrase()) {
+        return false;
+      }
+      await createLocalAutoBackupSnapshot(
+        passphraseOverride: passphraseOverride,
+        directoryOverride: directoryOverride,
+        now: refNow,
+      );
+      return true;
+    } catch (e) {
+      debugPrint('Scheduled local auto-backup skipped: $e');
+      return false;
+    }
   }
 
   Future<File?> pickDatabaseBackup() async {
@@ -91,6 +315,7 @@ class BackupService {
   Future<bool> restoreDatabaseBackup(
     File backupFile, {
     String? passphrase,
+    Directory? receiptsDirOverride,
   }) async {
     File? candidateFile;
     File? candidateWalFile;
@@ -103,16 +328,18 @@ class BackupService {
       }
 
       final contents = await backupFile.readAsBytes();
-      late final Uint8List databaseBytes;
+      late Uint8List databaseBytes;
       Uint8List? walBytes;
+      Map<String, Uint8List> attachments = const {};
 
       if (_cipher.hasHeader(contents)) {
         if (passphrase == null) return false;
         final snapshotBytes = await _cipher.decrypt(contents, passphrase);
         if (!BackupSnapshot.hasHeader(snapshotBytes)) return false;
-        final snapshot = BackupSnapshot.decode(snapshotBytes);
+        final snapshot = BackupSnapshot.decodeBundle(snapshotBytes);
         databaseBytes = snapshot.database;
         walBytes = snapshot.wal;
+        attachments = snapshot.attachments;
       } else if (_isSqliteDatabase(contents)) {
         // Earlier DhanPath versions created plain .db backup files.
         databaseBytes = Uint8List.fromList(contents);
@@ -138,6 +365,16 @@ class BackupService {
       }
       if (!await _isValidDatabase(candidateBase)) return false;
 
+      if (attachments.isNotEmpty) {
+        final restoredDb = await _restoreReceiptsAndRewriteCandidate(
+          candidateBase,
+          attachments: attachments,
+          receiptsDirOverride: receiptsDirOverride,
+        );
+        databaseBytes = restoredDb.$1;
+        walBytes = restoredDb.$2;
+      }
+
       return await _replaceDatabase(
         databaseBytes: databaseBytes,
         walBytes: walBytes,
@@ -153,6 +390,93 @@ class BackupService {
         await _deleteIfExists(File('${candidateFile.path}-journal'));
       }
     }
+  }
+
+  Future<(Uint8List, Uint8List?)> _restoreReceiptsAndRewriteCandidate(
+    String candidatePath, {
+    required Map<String, Uint8List> attachments,
+    Directory? receiptsDirOverride,
+  }) async {
+    final receiptsDir = receiptsDirOverride ??
+        Directory(join((await getApplicationDocumentsDirectory()).path, 'receipts'));
+    if (!await receiptsDir.exists()) {
+      await receiptsDir.create(recursive: true);
+    }
+
+    final restoredByArchive = <String, String>{};
+    for (final entry in attachments.entries) {
+      if (entry.key == _receiptManifestKey) continue;
+      final safeName = basename(entry.key);
+      if (safeName.isEmpty) continue;
+      final dest = File(join(receiptsDir.path, safeName));
+      await dest.writeAsBytes(entry.value, flush: true);
+      restoredByArchive[entry.key] = dest.path;
+      restoredByArchive[safeName] = dest.path;
+    }
+
+    final pathMap = <String, String>{};
+    final manifestBytes = attachments[_receiptManifestKey];
+    if (manifestBytes != null) {
+      try {
+        final decoded = jsonDecode(utf8.decode(manifestBytes));
+        if (decoded is Map) {
+          for (final entry in decoded.entries) {
+            final newPath = restoredByArchive[entry.value.toString()];
+            if (newPath != null) {
+              pathMap[entry.key.toString()] = newPath;
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    Database? candidate;
+    try {
+      candidate = await openDatabase(candidatePath, singleInstance: false);
+      try {
+        final txnRows = await candidate.rawQuery(
+          "SELECT id, receipt_path FROM transactions WHERE receipt_path IS NOT NULL AND receipt_path != ''",
+        );
+        for (final row in txnRows) {
+          final oldPath = (row['receipt_path'] ?? '').toString();
+          final newPath = pathMap[oldPath] ?? restoredByArchive[basename(oldPath)];
+          if (newPath != null && newPath != oldPath) {
+            await candidate.update(
+              'transactions',
+              {'receipt_path': newPath},
+              where: 'id = ?',
+              whereArgs: [row['id']],
+            );
+          }
+        }
+      } catch (_) {}
+      try {
+        final rcptRows = await candidate.rawQuery(
+          "SELECT id, image_path FROM receipts WHERE image_path IS NOT NULL AND image_path != ''",
+        );
+        for (final row in rcptRows) {
+          final oldPath = (row['image_path'] ?? '').toString();
+          final newPath = pathMap[oldPath] ?? restoredByArchive[basename(oldPath)];
+          if (newPath != null && newPath != oldPath) {
+            await candidate.update(
+              'receipts',
+              {'image_path': newPath},
+              where: 'id = ?',
+              whereArgs: [row['id']],
+            );
+          }
+        }
+      } catch (_) {}
+    } finally {
+      await candidate?.close();
+    }
+
+    final candidateFile = File(candidatePath);
+    final candidateWalFile = File('$candidatePath-wal');
+    final dbBytes = await candidateFile.readAsBytes();
+    final walBytes =
+        await candidateWalFile.exists() ? await candidateWalFile.readAsBytes() : null;
+    return (dbBytes, walBytes);
   }
 
   Future<bool> _isValidDatabase(String path) async {
