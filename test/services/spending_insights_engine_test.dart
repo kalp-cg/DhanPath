@@ -38,6 +38,14 @@ void main() {
     expect(w.body, contains('₹2,200 less'));
   });
 
+  test('win: catch-all categories are never a win', () {
+    final txns = [
+      _exp(3000, DateTime(2026, 11, 5), category: 'Uncategorized'),
+      _exp(3000, DateTime(2026, 11, 5), category: 'Others'),
+    ];
+    expect(SpendingInsightsEngine.win(txns, symbol: '₹', now: now), isNull);
+  });
+
   test('win: small drops are not reported', () {
     final txns = [
       _exp(1000, DateTime(2026, 11, 5)),

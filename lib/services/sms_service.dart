@@ -374,9 +374,17 @@ class SmsService {
     if (resetScan) {
       await prefs.remove('last_sms_scan_timestamp');
     }
-    var lastScanMs = prefs.getInt('last_sms_scan_timestamp') ?? 0;
-    // A watermark in the future (clock changed) would hide every new SMS.
-    if (lastScanMs > DateTime.now().millisecondsSinceEpoch) lastScanMs = 0;
+    final db = await DatabaseHelper.instance.database;
+    final txnCount =
+        Sqflite.firstIntValue(
+          await db.rawQuery('SELECT COUNT(*) FROM transactions'),
+        ) ??
+        0;
+    var lastScanMs = effectiveScanWatermark(
+      stored: prefs.getInt('last_sms_scan_timestamp') ?? 0,
+      nowMs: DateTime.now().millisecondsSinceEpoch,
+      hasTransactions: txnCount > 0,
+    );
 
     // Incremental: only messages newer than the last scan. No new messages
     // means nothing to do (a full re-scan here used to re-parse the whole
@@ -388,7 +396,6 @@ class SmsService {
     );
 
     int count = 0;
-    final db = await DatabaseHelper.instance.database;
     int newestTimestamp = lastScanMs;
 
     // In-memory dedup: stores (amount, typeName, tsMs) of transactions
@@ -526,6 +533,24 @@ class SmsService {
 
     return ScanResult(totalSmsRead: messages.length, transactionsFound: count);
   }
+}
+
+/// Where an incremental inbox scan starts. 0 means read the whole inbox.
+///
+/// A watermark in the future (clock changed) would hide every new SMS. An
+/// empty ledger with a watermark means the records were cleared or lost
+/// while the watermark survived; scanning only newer SMS would then never
+/// bring the older ones back, so the whole inbox is read again. Duplicate
+/// checks make a full read safe.
+@visibleForTesting
+int effectiveScanWatermark({
+  required int stored,
+  required int nowMs,
+  required bool hasTransactions,
+}) {
+  if (stored > nowMs) return 0;
+  if (!hasTransactions) return 0;
+  return stored;
 }
 
 /// Result of an SMS inbox scan

@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:dhanpath/providers/transaction_provider.dart';
-import 'package:dhanpath/providers/theme_provider.dart';
 import 'package:dhanpath/screens/splash_screen.dart';
 import 'package:dhanpath/main.dart';
 
@@ -19,7 +18,6 @@ void main() {
       MultiProvider(
         providers: [
           ChangeNotifierProvider(create: (_) => TransactionProvider()),
-          ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ],
         child: const DhanPathApp(),
       ),
@@ -38,7 +36,6 @@ void main() {
       MultiProvider(
         providers: [
           ChangeNotifierProvider(create: (_) => TransactionProvider()),
-          ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ],
         child: const DhanPathApp(),
       ),

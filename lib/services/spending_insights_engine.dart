@@ -1,3 +1,4 @@
+import '../core/categories.dart';
 import '../models/transaction_model.dart';
 import 'smart_ledger_service.dart';
 
@@ -86,6 +87,9 @@ class SpendingInsightsEngine {
     String? best;
     var bestDrop = 0.0;
     lastMonth.forEach((category, before) {
+      // A drop in a catch-all bucket is not a habit the user changed.
+      final c = Categories.normalize(category);
+      if (c == Categories.uncategorized || c == Categories.others) return;
       final drop = before - (thisMonth[category] ?? 0);
       if (drop >= 500 && drop / before >= 0.2 && drop > bestDrop) {
         best = category;

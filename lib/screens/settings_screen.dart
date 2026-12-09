@@ -6,7 +6,6 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../providers/theme_provider.dart';
 import '../providers/transaction_provider.dart';
 import '../services/privacy_service.dart';
 import '../services/secure_storage_service.dart';
@@ -371,8 +370,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 },
               ),
             ),
-            const _CardDivider(),
-            _buildThemeSelector(),
           ]),
 
           const SizedBox(height: 18),
@@ -1136,129 +1133,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 size: 20,
               ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildThemeSelector() {
-    const heroGreen = Color(0xFF14532D);
-    const textDark = Color(0xFF1C1917);
-    const textMuted = Color(0xFF66605B);
-    const sageTint = Color(0xFFDEE7DF);
-
-    return Consumer<ThemeProvider>(
-      builder: (context, themeProvider, _) {
-        final mode = themeProvider.themeMode;
-
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    color: sageTint,
-                    child: const Center(
-                      child: Icon(
-                        Icons.palette_outlined,
-                        size: 20,
-                        color: heroGreen,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Appearance',
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                          color: textDark,
-                        ),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Choose light or dark aesthetic',
-                        style: TextStyle(fontSize: 12, color: textMuted),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  _buildThemeOption(
-                    'Auto',
-                    ThemeMode.system,
-                    mode == ThemeMode.system,
-                    themeProvider,
-                  ),
-                  const SizedBox(width: 8),
-                  _buildThemeOption(
-                    'Light',
-                    ThemeMode.light,
-                    mode == ThemeMode.light,
-                    themeProvider,
-                  ),
-                  const SizedBox(width: 8),
-                  _buildThemeOption(
-                    'Dark',
-                    ThemeMode.dark,
-                    mode == ThemeMode.dark,
-                    themeProvider,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildThemeOption(
-    String label,
-    ThemeMode mode,
-    bool isSelected,
-    ThemeProvider provider,
-  ) {
-    const heroGreen = Color(0xFF14532D);
-    const cardBg = Color(0xFFFBFAF6);
-    const textDark = Color(0xFF1C1917);
-    const borderColor = Color(0xFFD9D3C5);
-
-    return Expanded(
-      child: GestureDetector(
-        onTap: () {
-          HapticFeedback.selectionClick();
-          provider.setThemeMode(mode);
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            color: isSelected ? heroGreen : cardBg,
-            border: Border.all(
-              color: isSelected ? heroGreen : borderColor,
-              width: 1.0,
-            ),
-          ),
-          child: Center(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: isSelected ? Colors.white : textDark,
-              ),
-            ),
-          ),
         ),
       ),
     );

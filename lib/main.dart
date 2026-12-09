@@ -14,7 +14,6 @@ import 'package:timezone/timezone.dart' as tz;
 import 'core/utils/release_logging.dart';
 import 'theme/app_theme.dart';
 import 'providers/transaction_provider.dart';
-import 'providers/theme_provider.dart';
 import 'providers/savings_goals_provider.dart';
 import 'providers/recurring_bills_provider.dart';
 import 'screens/home_screen.dart';
@@ -94,20 +93,10 @@ void main() async {
       debugProfileBuildsEnabled = false;
       debugProfilePaintsEnabled = false;
 
-      // Initialize timezone data for notifications
-      try {
-        tz.initializeTimeZones();
-        tz.setLocalLocation(tz.getLocation('Asia/Kolkata'));
-      } catch (e) {
-        debugPrint('Timezone init error: $e');
-      }
-
-      // Initialize notification service (non-blocking)
+      // Notification channels and tap routing are needed at once (the app
+      // may have been opened from a notification); this is fast.
       try {
         await NotificationService().initialize();
-        final engine = SmartNotificationEngine();
-        await engine.scheduleRecurringNotifications();
-        engine.runAllChecks(); // fire-and-forget
       } catch (e) {
         debugPrint('Notification init error: $e');
       }
@@ -134,11 +123,17 @@ void main() async {
         DeviceOrientation.portraitDown,
       ]);
 
+      // Heavy start-up work (timezone database, reminder scheduling, spending
+      // checks over every transaction) waits until the first screens are up,
+      // so it never delays opening the app.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Future.delayed(const Duration(seconds: 2), _deferredStartup);
+      });
+
       runApp(
         MultiProvider(
           providers: [
             ChangeNotifierProvider(create: (_) => TransactionProvider()),
-            ChangeNotifierProvider(create: (_) => ThemeProvider()),
             ChangeNotifierProvider(create: (_) => SavingsGoalsProvider()),
             ChangeNotifierProvider(create: (_) => RecurringBillsProvider()),
           ],
@@ -154,6 +149,22 @@ void main() async {
   );
 }
 
+Future<void> _deferredStartup() async {
+  try {
+    tz.initializeTimeZones();
+    tz.setLocalLocation(tz.getLocation('Asia/Kolkata'));
+  } catch (e) {
+    debugPrint('Timezone init error: $e');
+  }
+  try {
+    final engine = SmartNotificationEngine();
+    await engine.scheduleRecurringNotifications();
+    await engine.runAllChecks();
+  } catch (e) {
+    debugPrint('Deferred start-up error: $e');
+  }
+}
+
 /// Root navigator. The resume-lock screen is pushed here so it covers every
 /// route (Settings, detail screens, ...), not just the home widget.
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -166,8 +177,6 @@ class DhanPathApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final themeProvider = Provider.of<ThemeProvider>(context);
-
     return MaterialApp(
       navigatorKey: rootNavigatorKey,
       title: 'DhanPath',
@@ -183,16 +192,8 @@ class DhanPathApp extends StatelessWidget {
         ),
         splashFactory: InkRipple.splashFactory,
       ),
-      darkTheme: AppTheme.darkTheme.copyWith(
-        pageTransitionsTheme: PageTransitionsTheme(
-          builders: {
-            TargetPlatform.android: const _SmoothPageTransitionBuilder(),
-            TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-          },
-        ),
-        splashFactory: InkRipple.splashFactory,
-      ),
-      themeMode: themeProvider.themeMode,
+      // Light only: every screen is drawn on Khadi paper.
+      themeMode: ThemeMode.light,
       home: const SplashScreenWrapper(),
     );
   }
@@ -403,7 +404,9 @@ class MainScreen extends StatefulWidget {
 }
 
 class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
-  static const _deepLinkChannel = MethodChannel('com.dhanpath.tracker/deep_link');
+  static const _deepLinkChannel = MethodChannel(
+    'com.dhanpath.tracker/deep_link',
+  );
   int _currentIndex = 0;
   String? _pendingDeepLinkUrl;
 
