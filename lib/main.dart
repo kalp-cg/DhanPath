@@ -1,8 +1,10 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:async';
+import 'dart:ui' show DartPluginRegistrant;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -17,7 +19,7 @@ import 'providers/savings_goals_provider.dart';
 import 'providers/recurring_bills_provider.dart';
 import 'screens/home_screen.dart';
 import 'screens/transactions_screen.dart';
-import 'screens/budgets_screen.dart';
+import 'screens/plan_hub_screen.dart';
 import 'screens/reports_screen.dart';
 // Original missing imports end here
 import 'screens/app_lock_screen.dart';
@@ -25,6 +27,10 @@ import 'screens/onboarding_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/recurring_bills_screen.dart';
 import 'screens/awaaz_screen.dart';
+import 'screens/daily_boss_wrap_up_screen.dart';
+import 'screens/split_bills_screen.dart';
+import 'screens/add_transaction_screen.dart';
+import 'services/backup_service.dart';
 import 'services/privacy_service.dart';
 import 'services/screen_privacy.dart';
 import 'services/secure_storage_service.dart';
@@ -36,6 +42,27 @@ import 'services/upi_push_notification_service.dart';
 import 'services/pro_purchase_service.dart';
 import 'widgets/voice_logger_sheet.dart';
 import 'widgets/bottom_nav_bar.dart';
+
+/// Background entrypoint launched by [PushNotificationInterceptorService] when a
+/// UPI/bank push notification arrives while DhanPath is closed or backgrounded.
+@pragma('vm:entry-point')
+Future<void> backgroundPushEntrypoint() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
+  silenceLogsInRelease();
+  try {
+    tz.initializeTimeZones();
+    tz.setLocalLocation(tz.getLocation('Asia/Kolkata'));
+  } catch (_) {}
+  try {
+    await NotificationService().initialize();
+    await UpiPushNotificationService().drainPendingNotifications();
+  } catch (e) {
+    debugPrint('Background push sync error: $e');
+  } finally {
+    await UpiPushNotificationService().finishBackgroundSync();
+  }
+}
 
 void main() async {
   // Global error handler — catches all uncaught async + sync errors
@@ -148,18 +175,18 @@ class DhanPathApp extends StatelessWidget {
       // Buttery smooth scrolling
       scrollBehavior: const _SmoothScrollBehavior(),
       theme: AppTheme.lightTheme.copyWith(
-        pageTransitionsTheme: const PageTransitionsTheme(
+        pageTransitionsTheme: PageTransitionsTheme(
           builders: {
-            TargetPlatform.android: _SmoothPageTransitionBuilder(),
+            TargetPlatform.android: const _SmoothPageTransitionBuilder(),
             TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
           },
         ),
         splashFactory: InkRipple.splashFactory,
       ),
       darkTheme: AppTheme.darkTheme.copyWith(
-        pageTransitionsTheme: const PageTransitionsTheme(
+        pageTransitionsTheme: PageTransitionsTheme(
           builders: {
-            TargetPlatform.android: _SmoothPageTransitionBuilder(),
+            TargetPlatform.android: const _SmoothPageTransitionBuilder(),
             TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
           },
         ),
@@ -376,7 +403,9 @@ class MainScreen extends StatefulWidget {
 }
 
 class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
+  static const _deepLinkChannel = MethodChannel('com.dhanpath.tracker/deep_link');
   int _currentIndex = 0;
+  String? _pendingDeepLinkUrl;
 
   @override
   void initState() {
@@ -387,6 +416,12 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     // Cold launch from a notification: payload arrived before this screen.
     WidgetsBinding.instance.addPostFrameCallback((_) => _onNotificationTap());
 
+    _deepLinkChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onDeepLink' && call.arguments is String) {
+        _openDeepLinkUrl(call.arguments as String);
+      }
+    });
+
     GeneralVoiceService().init(
       onTriggered: (initialQuery) {
         if (mounted) _openVoice(initialQuery);
@@ -395,6 +430,17 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (mounted) {
+        unawaited(BackupService().runScheduledBackupIfDue());
+        try {
+          final initialDeepLink = await _deepLinkChannel.invokeMethod<String>(
+            'getInitialDeepLink',
+          );
+          if (initialDeepLink != null && mounted) {
+            _openDeepLinkUrl(initialDeepLink);
+          }
+        } catch (_) {}
+
+        if (!mounted) return;
         // Check if app was cold-launched via Wake-Word or "Speak Expense" notification action
         final initialVoice = await GeneralVoiceService().checkInitialTrigger();
         if (initialVoice != null && mounted) _openVoice(initialVoice);
@@ -423,9 +469,17 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      // Auto-drain notifications from background UPI apps (Navi, FamPay, SBI, GPay, PhonePe)
-      UpiPushNotificationService().drainPendingNotifications();
+      _syncOnResume();
     }
+  }
+
+  Future<void> _syncOnResume() async {
+    await UpiPushNotificationService().drainPendingNotifications();
+    if (!mounted) return;
+    await Provider.of<TransactionProvider>(
+      context,
+      listen: false,
+    ).loadTransactions();
   }
 
   @override
@@ -447,7 +501,35 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     }
   }
 
+  void _openDeepLinkUrl(String rawUrl) {
+    if (!mounted) return;
+    if (lockRouteVisible.value) {
+      _pendingDeepLinkUrl = rawUrl;
+      return;
+    }
+    final parsed = DeepLinkAddData.tryParse(rawUrl);
+    if (parsed == null) return;
+    _pendingDeepLinkUrl = null;
+    rootNavigatorKey.currentState?.push(
+      MaterialPageRoute(
+        builder: (_) => AddTransactionScreen(
+          initialAmount: parsed.amount,
+          initialMerchant: parsed.merchant,
+          initialCategory: parsed.category,
+          initialType: parsed.type,
+          initialBank: parsed.bank,
+          prefilledDescription: parsed.description,
+        ),
+      ),
+    );
+  }
+
   void _onNotificationTap() {
+    if (_pendingDeepLinkUrl != null && !lockRouteVisible.value) {
+      final pending = _pendingDeepLinkUrl!;
+      _pendingDeepLinkUrl = null;
+      _openDeepLinkUrl(pending);
+    }
     final payload = NotificationService.tappedPayload.value;
     if (payload == null || !mounted || lockRouteVisible.value) return;
     NotificationService.tappedPayload.value = null;
@@ -456,21 +538,35 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     navigator?.popUntil((route) => route.isFirst);
 
     int? tab;
-    switch (payload) {
-      case NotificationRoutes.transactions:
-        tab = 1;
-      case NotificationRoutes.budgets:
-        tab = 2;
-      case NotificationRoutes.reports:
-        tab = 3;
-      case NotificationRoutes.recurring:
-        tab = 0;
-        navigator?.push(
-          MaterialPageRoute(builder: (_) => const RecurringBillsScreen()),
-        );
-      case NotificationRoutes.voice:
-        tab = 0;
-        _openVoice(null);
+    if (payload.startsWith('txn:')) {
+      tab = 1;
+    } else {
+      switch (payload) {
+        case NotificationRoutes.transactions:
+          tab = 1;
+        case NotificationRoutes.budgets:
+          tab = 2;
+        case NotificationRoutes.reports:
+          tab = 3;
+        case NotificationRoutes.recurring:
+          tab = 0;
+          navigator?.push(
+            MaterialPageRoute(builder: (_) => const RecurringBillsScreen()),
+          );
+        case NotificationRoutes.splits:
+          tab = 0;
+          navigator?.push(
+            MaterialPageRoute(builder: (_) => const SplitBillsScreen()),
+          );
+        case NotificationRoutes.dailyAudit:
+          tab = 0;
+          navigator?.push(
+            MaterialPageRoute(builder: (_) => const DailyBossWrapUpScreen()),
+          );
+        case NotificationRoutes.voice:
+          tab = 0;
+          _openVoice(null);
+      }
     }
     if (tab != null && tab != _currentIndex) {
       setState(() => _currentIndex = tab!);
@@ -481,7 +577,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   final List<Widget> _screens = [
     const HomeScreen(),
     const TransactionsScreen(),
-    const BudgetsScreen(),
+    const PlanHubScreen(),
     const ReportsScreen(),
   ];
 

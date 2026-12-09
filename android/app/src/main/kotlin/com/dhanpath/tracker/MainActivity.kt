@@ -1,37 +1,73 @@
 package com.dhanpath.tracker
 
+import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.app.NotificationManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
-import android.view.WindowManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import java.util.Locale
+import android.view.WindowManager
 import androidx.activity.enableEdgeToEdge
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import org.xml.sax.Attributes
+import org.xml.sax.helpers.DefaultHandler
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.util.Locale
+import java.util.zip.ZipInputStream
+import javax.xml.parsers.SAXParserFactory
+import kotlin.math.sqrt
 
 class MainActivity : FlutterFragmentActivity() {
 
     companion object {
         const val GENERAL_VOICE_CHANNEL = "com.dhanpath.tracker/general_voice"
         const val PUSH_NOTIF_CHANNEL = "com.dhanpath.tracker/push_notifications"
+        const val DEEP_LINK_CHANNEL = "com.dhanpath.tracker/deep_link"
+        const val WIDGETS_CHANNEL = "com.dhanpath.tracker/widgets"
         /** Launcher shortcut action (shortcut intents cannot carry booleans). */
         const val ACTION_SPEAK_EXPENSE = "com.dhanpath.tracker.SPEAK_EXPENSE"
+        const val ACTION_ADD_TRANSACTION = "com.dhanpath.tracker.action.ADD_TRANSACTION"
+
+        @Volatile
+        var isUiForeground: Boolean = false
 
         fun wantsVoice(intent: Intent?): Boolean =
             intent != null && (intent.getBooleanExtra("trigger_voice_ai", false) ||
                 intent.action == ACTION_SPEAK_EXPENSE)
+
+        fun extractDeepLink(intent: Intent?): String? {
+            if (intent == null) return null
+            val data = intent.data
+            if (data != null && data.scheme == "dhanpath") {
+                return data.toString()
+            }
+            if (intent.action == ACTION_ADD_TRANSACTION) {
+                return "dhanpath://add"
+            }
+            return null
+        }
     }
 
     private var generalVoiceChannel: MethodChannel? = null
     private var pushNotifChannel: MethodChannel? = null
+    private var deepLinkChannel: MethodChannel? = null
     private var wakeWordReceiver: BroadcastReceiver? = null
     private var pushNotifReceiver: BroadcastReceiver? = null
     private var tts: TextToSpeech? = null
@@ -80,6 +116,16 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        isUiForeground = true
+    }
+
+    override fun onPause() {
+        isUiForeground = false
+        super.onPause()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -244,6 +290,23 @@ class MainActivity : FlutterFragmentActivity() {
                         }
                         result.success(logs)
                     }
+                    "isBatteryOptimizationIgnored" -> {
+                        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                        val ignored = pm?.isIgnoringBatteryOptimizations(packageName) ?: true
+                        result.success(ignored)
+                    }
+                    "openAppBatterySettings" -> {
+                        try {
+                            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.fromParts("package", packageName, null)
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                            }
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -269,6 +332,256 @@ class MainActivity : FlutterFragmentActivity() {
         } else {
             registerReceiver(pushNotifReceiver, notifFilter)
         }
+
+        // ── 3. XLSX Reader Channel (ZipInputStream + SAXParser) ──
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.dhanpath.tracker/statement_xlsx")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "extractXlsxRows") {
+                    val path = call.argument<String>("filePath")
+                    if (path.isNullOrEmpty()) {
+                        result.error("INVALID_ARGS", "Missing filePath", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        try {
+                            val rows = parseXlsxFileNative(path)
+                            runOnUiThread { result.success(rows) }
+                        } catch (e: Exception) {
+                            runOnUiThread { result.error("XLSX_ERROR", e.message, null) }
+                        }
+                    }.start()
+                } else {
+                    result.notImplemented()
+                }
+            }
+
+        // ── 4. Receipt Image Downscaler Channel ──
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.dhanpath.tracker/receipts")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "downscaleImage") {
+                    val src = call.argument<String>("sourcePath")
+                    val dst = call.argument<String>("destPath")
+                    val maxDim = call.argument<Int>("maxDimension") ?: 1600
+                    if (src.isNullOrEmpty() || dst.isNullOrEmpty()) {
+                        result.success(false)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        val ok = downscaleBitmapNative(src, dst, maxDim)
+                        runOnUiThread { result.success(ok) }
+                    }.start()
+                } else {
+                    result.notImplemented()
+                }
+            }
+
+        // ── 5. Shake-to-Hide Accelerometer EventChannel ──
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, "com.dhanpath.tracker/shake_events")
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                private var sensorManager: SensorManager? = null
+                private var listener: SensorEventListener? = null
+                private var lastShakeMs = 0L
+
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    val sm = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+                    val accel = sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+                    if (sm == null || accel == null || events == null) return
+
+                    sensorManager = sm
+                    listener = object : SensorEventListener {
+                        override fun onSensorChanged(event: SensorEvent) {
+                            val gX = event.values[0] / SensorManager.GRAVITY_EARTH
+                            val gY = event.values[1] / SensorManager.GRAVITY_EARTH
+                            val gZ = event.values[2] / SensorManager.GRAVITY_EARTH
+                            val gForce = sqrt((gX * gX + gY * gY + gZ * gZ).toDouble())
+                            if (gForce > 2.35) {
+                                val now = System.currentTimeMillis()
+                                if (now - lastShakeMs > 1200) {
+                                    lastShakeMs = now
+                                    events.success(true)
+                                }
+                            }
+                        }
+
+                        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+                    }
+                    sm.registerListener(listener, accel, SensorManager.SENSOR_DELAY_UI)
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    listener?.let { sensorManager?.unregisterListener(it) }
+                    listener = null
+                    sensorManager = null
+                }
+            })
+
+        // ── 6. Deep Link & QS Tile / Widget Add Channel ──
+        deepLinkChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DEEP_LINK_CHANNEL).apply {
+            setMethodCallHandler { call, result ->
+                if (call.method == "getInitialDeepLink") {
+                    val url = extractDeepLink(intent)
+                    if (url != null) {
+                        intent?.data = null
+                        if (intent?.action == ACTION_ADD_TRANSACTION) {
+                            intent?.action = Intent.ACTION_MAIN
+                        }
+                    }
+                    result.success(url)
+                } else {
+                    result.notImplemented()
+                }
+            }
+        }
+
+        // ── 7. Khadi Home Screen Widgets Refresh Channel ──
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WIDGETS_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "refreshWidgets") {
+                    DhanPathWidgetUpdater.updateAll(this@MainActivity)
+                    result.success(true)
+                } else {
+                    result.notImplemented()
+                }
+            }
+    }
+
+    private fun downscaleBitmapNative(src: String, dst: String, maxDim: Int): Boolean {
+        return try {
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(src, opts)
+            if (opts.outWidth <= 0 || opts.outHeight <= 0) return false
+            var sample = 1
+            while (opts.outWidth / sample > maxDim * 2 || opts.outHeight / sample > maxDim * 2) {
+                sample *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val decoded = BitmapFactory.decodeFile(src, decodeOpts) ?: return false
+            val w = decoded.width
+            val h = decoded.height
+            val scale = minOf(1.0, maxDim.toDouble() / maxOf(w, h))
+            val outBmp = if (scale < 1.0) {
+                Bitmap.createScaledBitmap(decoded, (w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1), true)
+            } else {
+                decoded
+            }
+            File(dst).parentFile?.mkdirs()
+            FileOutputStream(dst).use { out ->
+                outBmp.compress(Bitmap.CompressFormat.JPEG, 82, out)
+            }
+            if (outBmp != decoded) decoded.recycle()
+            outBmp.recycle()
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun parseXlsxFileNative(filePath: String): List<List<String>> {
+        val sharedStrings = mutableListOf<String>()
+        var sheetXmlBytes: ByteArray? = null
+        var sharedStringsBytes: ByteArray? = null
+
+        ZipInputStream(FileInputStream(filePath)).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                val name = entry.name.lowercase()
+                if (name == "xl/sharedstrings.xml") {
+                    sharedStringsBytes = zip.readBytes()
+                } else if (name == "xl/worksheets/sheet1.xml" || (sheetXmlBytes == null && name.startsWith("xl/worksheets/sheet") && name.endsWith(".xml"))) {
+                    sheetXmlBytes = zip.readBytes()
+                }
+                zip.closeEntry()
+                entry = zip.nextEntry
+            }
+        }
+
+        val factory = SAXParserFactory.newInstance().apply {
+            isNamespaceAware = true
+        }
+
+        sharedStringsBytes?.let { bytes ->
+            val currentText = StringBuilder()
+            var inSi = false
+            factory.newSAXParser().parse(bytes.inputStream(), object : DefaultHandler() {
+                override fun startElement(uri: String?, localName: String?, qName: String?, attributes: Attributes?) {
+                    val tag = localName?.takeIf { it.isNotEmpty() } ?: qName ?: ""
+                    if (tag == "si") {
+                        inSi = true
+                        currentText.setLength(0)
+                    }
+                }
+                override fun characters(ch: CharArray, start: Int, length: Int) {
+                    if (inSi) currentText.append(ch, start, length)
+                }
+                override fun endElement(uri: String?, localName: String?, qName: String?) {
+                    val tag = localName?.takeIf { it.isNotEmpty() } ?: qName ?: ""
+                    if (tag == "si") {
+                        sharedStrings.add(currentText.toString())
+                        inSi = false
+                    }
+                }
+            })
+        }
+
+        val rows = mutableListOf<List<String>>()
+        val targetSheet = sheetXmlBytes ?: return rows
+        var currentRow = mutableListOf<String>()
+        var cellType = ""
+        var cellRef = ""
+        var readingVal = false
+        val valueBuf = StringBuilder()
+
+        fun colIndexFromRef(ref: String): Int {
+            var col = 0
+            for (c in ref) {
+                if (c in 'A'..'Z') col = col * 26 + (c - 'A' + 1)
+                else if (c in 'a'..'z') col = col * 26 + (c - 'a' + 1)
+                else break
+            }
+            return (col - 1).coerceAtLeast(0)
+        }
+
+        factory.newSAXParser().parse(targetSheet.inputStream(), object : DefaultHandler() {
+            override fun startElement(uri: String?, localName: String?, qName: String?, attributes: Attributes?) {
+                val tag = localName?.takeIf { it.isNotEmpty() } ?: qName ?: ""
+                when (tag) {
+                    "row" -> currentRow = mutableListOf()
+                    "c" -> {
+                        cellType = attributes?.getValue("t") ?: ""
+                        cellRef = attributes?.getValue("r") ?: ""
+                    }
+                    "v", "t" -> {
+                        readingVal = true
+                        valueBuf.setLength(0)
+                    }
+                }
+            }
+            override fun characters(ch: CharArray, start: Int, length: Int) {
+                if (readingVal) valueBuf.append(ch, start, length)
+            }
+            override fun endElement(uri: String?, localName: String?, qName: String?) {
+                val tag = localName?.takeIf { it.isNotEmpty() } ?: qName ?: ""
+                when (tag) {
+                    "v", "t" -> readingVal = false
+                    "c" -> {
+                        val rawVal = valueBuf.toString()
+                        val resolved = if (cellType == "s") {
+                            val idx = rawVal.toIntOrNull()
+                            if (idx != null && idx in sharedStrings.indices) sharedStrings[idx] else rawVal
+                        } else rawVal
+                        val targetIdx = if (cellRef.isNotEmpty()) colIndexFromRef(cellRef) else currentRow.size
+                        while (currentRow.size < targetIdx) currentRow.add("")
+                        if (targetIdx < currentRow.size) currentRow[targetIdx] = resolved
+                        else currentRow.add(resolved)
+                        valueBuf.setLength(0)
+                    }
+                    "row" -> {
+                        if (currentRow.any { it.isNotBlank() }) rows.add(currentRow)
+                    }
+                }
+            }
+        })
+        return rows
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -278,10 +591,20 @@ class MainActivity : FlutterFragmentActivity() {
             val query = intent.getStringExtra("initial_voice_query")
             val args = if (!query.isNullOrEmpty()) mapOf("initialQuery" to query) else null
             generalVoiceChannel?.invokeMethod("onWakeWordDetected", args)
+            return
+        }
+        val url = extractDeepLink(intent)
+        if (url != null) {
+            intent.data = null
+            if (intent.action == ACTION_ADD_TRANSACTION) {
+                intent.action = Intent.ACTION_MAIN
+            }
+            deepLinkChannel?.invokeMethod("onDeepLink", url)
         }
     }
 
     override fun onDestroy() {
+        isUiForeground = false
         finishAllSpeech()
         try {
             tts?.stop()
