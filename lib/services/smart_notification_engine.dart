@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
 import 'notification_service.dart';
 import 'database_helper.dart';
+import 'subscription_spotter_service.dart';
 
 /// -------------------------------------------------------------------
 /// SmartNotificationEngine
@@ -59,6 +60,7 @@ class SmartNotificationEngine {
       await _checkEMI();
       await _checkUnusualSpending();
       await _checkRecurringReminder();
+      await _checkSubscriptionPriceHikes();
       await _checkUnsettledSplitBills();
       await _checkStreak();
       await _checkNoSpendDay();
@@ -76,6 +78,7 @@ class SmartNotificationEngine {
     required String type,
     required String category,
     String? bankName,
+    int? transactionId,
   }) async {
     // Show immediate notification
     await _notif.showTransactionNotification(
@@ -84,6 +87,7 @@ class SmartNotificationEngine {
       type: type,
       category: category,
       bankName: bankName,
+      transactionId: transactionId,
     );
 
     // Check if this is a large expense
@@ -222,7 +226,8 @@ class SmartNotificationEngine {
       if (activeDays >= 5) {
         final sent = await _notif.showSmartTip(
           title: 'No expenses recorded yesterday',
-          body: 'Nothing was spent yesterday as per your ledger. If you paid in cash, add it now.',
+          body:
+              'Nothing was spent yesterday as per your ledger. If you paid in cash, add it now.',
           payload: NotificationRoutes.voice,
         );
         if (!sent) return;
@@ -250,17 +255,14 @@ class SmartNotificationEngine {
       for (var i = 0; i <= 2; i++) (dayOfMonth - 1 + i) % daysInMonth + 1,
     ];
 
-    final result = await db.rawQuery(
-      '''
+    final result = await db.rawQuery('''
       SELECT merchant_name, AVG(amount) as avg_amount, COUNT(*) as cnt
       FROM transactions
       WHERE type = 'expense' AND is_deleted = 0 AND is_recurring = 1
         AND CAST(strftime('%d', date) AS INTEGER) IN (?, ?, ?)
       GROUP BY merchant_name
       HAVING cnt >= 2
-    ''',
-      days,
-    );
+    ''', days);
 
     for (var row in result) {
       final merchant = row['merchant_name'] as String;
@@ -285,6 +287,42 @@ class SmartNotificationEngine {
     await prefs.setString('_recurring_check_date', today);
   }
 
+  // ── 13. SUBSCRIPTION PRICE HIKE ──
+  /// A repeat charge that just went up. Each merchant and new price is
+  /// announced once, within a week of the charge.
+  Future<void> _checkSubscriptionPriceHikes() async {
+    final prefs = await SharedPreferences.getInstance();
+    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    if (prefs.getString('_price_hike_check_date') == today) return;
+
+    final subs = await SubscriptionSpotterService().spotSubscriptions();
+    final recent = DateTime.now().subtract(const Duration(days: 7));
+    for (final sub in subs) {
+      if (!sub.hasPriceHike || sub.lastChargedDate.isBefore(recent)) continue;
+      final key =
+          '_price_hike_${SubscriptionSpotterService.normalizeMerchantKey(sub.merchantName)}_${sub.latestAmount.toStringAsFixed(0)}';
+      if (prefs.getBool(key) == true) continue;
+
+      final sent = await _notif.showSmartTip(
+        title: '${sub.merchantName} now costs more',
+        body:
+            '₹${sub.previousAmount!.toStringAsFixed(0)} → ₹${sub.latestAmount.toStringAsFixed(0)} '
+            '(${sub.cadenceLabel.toLowerCase()}). That is ₹${(sub.priceDelta! * _chargesPerYear(sub.cadence)).toStringAsFixed(0)} more a year.',
+        payload: NotificationRoutes.recurring,
+      );
+      if (!sent) return;
+      await prefs.setBool(key, true);
+    }
+    await prefs.setString('_price_hike_check_date', today);
+  }
+
+  static int _chargesPerYear(SubscriptionCadence c) => switch (c) {
+    SubscriptionCadence.weekly => 52,
+    SubscriptionCadence.monthly => 12,
+    SubscriptionCadence.quarterly => 4,
+    SubscriptionCadence.annual => 1,
+  };
+
   // ── 10. UPCOMING BILLS ──
   Future<void> _checkUpcomingBills() async {
     final prefs = await SharedPreferences.getInstance();
@@ -296,15 +334,18 @@ class SmartNotificationEngine {
     // Check next 3 days
     final limitDate = now.add(const Duration(days: 3)).toIso8601String();
 
-    final result = await db.rawQuery('''
+    final result = await db.rawQuery(
+      '''
       SELECT * FROM bill_reminders
       WHERE is_active = 1 AND status != 'paid' AND next_due_date <= ?
-    ''', [limitDate]);
+    ''',
+      [limitDate],
+    );
 
     for (var row in result) {
       final billName = row['bill_name'] as String;
       final amount = (row['amount'] as num).toDouble();
-      
+
       final key = '_bill_notified_${row['id']}_$today';
       if (prefs.getBool(key) == true) continue;
 
@@ -339,21 +380,24 @@ class SmartNotificationEngine {
       final lenderName = row['lender_name'] as String;
       final emiAmount = (row['emi_amount'] as num).toDouble();
       final startDateStr = row['start_date'] as String;
-      
+
       try {
         final startDate = DateTime.parse(startDateStr);
         final emiDay = startDate.day;
 
         // If EMI is due in next 3 days
-        if ((emiDay - currentDay >= 0 && emiDay - currentDay <= 3) || 
-            (currentDay > 25 && emiDay <= 3)) { // End of month check
-          
-          final key = '_emi_notified_${row['id']}_${DateTime.now().month}_${DateTime.now().year}';
+        if ((emiDay - currentDay >= 0 && emiDay - currentDay <= 3) ||
+            (currentDay > 25 && emiDay <= 3)) {
+          // End of month check
+
+          final key =
+              '_emi_notified_${row['id']}_${DateTime.now().month}_${DateTime.now().year}';
           if (prefs.getBool(key) == true) continue;
 
           final sent = await _notif.showActionableReminder(
             title: '$lenderName EMI due soon',
-            body: '₹${emiAmount.toStringAsFixed(0)} due around day $emiDay of the month.',
+            body:
+                '₹${emiAmount.toStringAsFixed(0)} due around day $emiDay of the month.',
             payload: 'emi_${row['id']}',
           );
           if (!sent) return;
@@ -370,15 +414,20 @@ class SmartNotificationEngine {
   Future<void> _checkUnsettledSplitBills() async {
     final prefs = await SharedPreferences.getInstance();
     final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
-    
+
     // Only remind once a week for split bills to avoid nagging
     if (prefs.getString('_split_bills_check_date') == today) return;
-    if (DateTime.now().weekday != DateTime.friday) return; 
+    if (DateTime.now().weekday != DateTime.friday) return;
 
     final db = await _db.database;
     final result = await db.rawQuery('''
-      SELECT COUNT(*) as cnt, SUM(total_amount) as total FROM split_bills
-      WHERE status != 'settled'
+      SELECT COUNT(*) as cnt, SUM(sb.total_amount) as total
+      FROM split_bills sb
+      WHERE sb.status != 'settled'
+        AND (sb.transaction_id IS NULL OR EXISTS (
+          SELECT 1 FROM transactions t
+          WHERE t.id = sb.transaction_id AND t.is_deleted = 0
+        ))
     ''');
 
     final count = (result.first['cnt'] as num?)?.toInt() ?? 0;
@@ -387,6 +436,7 @@ class SmartNotificationEngine {
       final sent = await _notif.showSmartTip(
         title: '$count split ${count == 1 ? 'bill' : 'bills'} unsettled',
         body: '₹${total.toStringAsFixed(0)} across unsettled split bills.',
+        payload: NotificationRoutes.splits,
       );
       if (!sent) return;
     }
