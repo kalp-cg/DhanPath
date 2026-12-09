@@ -99,15 +99,18 @@ flutter_launcher_icons:
   min_sdk_android: 21
 
 # ─── Native Splash Screen ───
+# Plain paper colour only: the Flutter splash draws the धनPath wordmark, so
+# the system screen shows no icon and the brand appears once, not twice.
+# Paper in dark mode too: every app screen is paper, so there is no jump.
 flutter_native_splash:
   color: "#F5F2EB"
-  image: "assets/icon/app_icon.png"
-  color_dark: "#14532D"
-  image_dark: "assets/icon/app_icon.png"
+  image: "assets/splash/blank.png"
+  color_dark: "#F5F2EB"
+  image_dark: "assets/splash/blank.png"
   android_12:
     color: "#F5F2EB"
     icon_background_color: "#F5F2EB"
-    image: "assets/icon/app_icon.png"
-    color_dark: "#14532D"
-    icon_background_color_dark: "#14532D"
-    image_dark: "assets/icon/app_icon.png"
+    image: "assets/splash/blank.png"
+    color_dark: "#F5F2EB"
+    icon_background_color_dark: "#F5F2EB"
+    image_dark: "assets/splash/blank.png"

@@ -3,9 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../widgets/dhanpath_logo.dart';
 
-/// Official Animated Splash Screen for DhanPath
-/// Implements cinematic stroke drawing of the signature saffron path underline,
-/// tracked typography reveals, and seamless dissolve into the main workspace.
+/// The one launch screen: the धनPath wordmark on paper.
+///
+/// The Android launch screen before it is a plain canvas of the same colour
+/// (no icon), so the brand appears once. The wordmark rises in, its saffron
+/// path line draws, the tagline follows, then everything dissolves into the
+/// app. Tap anywhere to skip.
 class SplashScreen extends StatefulWidget {
   final VoidCallback onComplete;
 
@@ -17,78 +20,73 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scale;
-  late Animation<double> _settle;
-  late Animation<double> _wordmarkFade;
-  late Animation<double> _lineProgress;
-  late Animation<double> _subtitleFade;
-  late Animation<double> _fadeOut;
+  late final AnimationController _controller;
+  late final Animation<double> _enter;
+  late final Animation<double> _line;
+  late final Animation<double> _tagline;
+  late final Animation<double> _exit;
   bool _hapticFired = false;
+  bool _completed = false;
 
   @override
   void initState() {
     super.initState();
-
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1600),
+      duration: const Duration(milliseconds: 950),
     );
 
-    // 1. Continue from the native launch screen: the emblem is already
-    //    visible at the centre, so it starts fully opaque and slightly larger,
-    //    then settles upward to make room for the name (0.0 to 0.35).
-    _settle = CurvedAnimation(
+    // Wordmark fades in and rises a few pixels (0.0 to 0.30).
+    _enter = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0.0, 0.35, curve: Curves.easeOutCubic),
+      curve: const Interval(0.0, 0.30, curve: Curves.easeOutCubic),
     );
-
-    _scale = Tween<double>(begin: 1.25, end: 1.0).animate(_settle);
-
-    // 2. Name appears under the emblem and its path line draws (0.25 to 0.65)
-    _wordmarkFade = CurvedAnimation(
+    // Saffron path line draws under it (0.18 to 0.58).
+    _line = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0.25, 0.5, curve: Curves.easeOut),
+      curve: const Interval(0.18, 0.58, curve: Curves.easeInOutCubic),
     );
-
-    _lineProgress = Tween<double>(begin: 0.0, end: 1.0).animate(
+    // Tagline and privacy seal (0.45 to 0.70).
+    _tagline = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.45, 0.70, curve: Curves.easeOut),
+    );
+    // Dissolve into the app (0.86 to 1.0).
+    _exit = Tween<double>(begin: 1.0, end: 0.0).animate(
       CurvedAnimation(
         parent: _controller,
-        curve: const Interval(0.30, 0.65, curve: Curves.easeInOutCubic),
-      ),
-    );
-
-    // 3. Subtitle fade in with tracked letter spacing (0.55 to 0.82)
-    _subtitleFade = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.55, 0.82, curve: Curves.easeOut),
-      ),
-    );
-
-    // 4. Smooth dissolve to main app (0.88 to 1.0)
-    _fadeOut = Tween<double>(begin: 1.0, end: 0.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.88, 1.0, curve: Curves.easeInOutCubic),
+        curve: const Interval(0.86, 1.0, curve: Curves.easeInOutCubic),
       ),
     );
 
     _controller.addListener(() {
-      // Tactile click right when the line finishes horizontal run and hooks upward
-      if (_controller.value >= 0.65 && !_hapticFired) {
+      if (_controller.value >= 0.58 && !_hapticFired) {
         _hapticFired = true;
         HapticFeedback.lightImpact();
       }
     });
-
     _controller.addStatusListener((status) {
-      if (status == AnimationStatus.completed && mounted) {
-        widget.onComplete();
-      }
+      if (status == AnimationStatus.completed) _finish();
     });
+  }
 
-    _controller.forward();
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_controller.isAnimating || _controller.value > 0) return;
+    if (MediaQuery.of(context).disableAnimations) {
+      // Reduced motion: show the finished wordmark briefly, no movement.
+      _controller.value = 0.85;
+      Future.delayed(const Duration(milliseconds: 700), _finish);
+    } else {
+      _controller.forward();
+    }
+  }
+
+  void _finish() {
+    if (_completed || !mounted) return;
+    _completed = true;
+    widget.onComplete();
   }
 
   @override
@@ -99,114 +97,71 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final canvasBg = isDark ? const Color(0xFF14532D) : const Color(0xFFF5F2EB);
-    final subtitleColor = isDark
-        ? const Color(0xFFE0DBCF)
-        : const Color(0xFF66605B);
-    final badgeBorder = isDark ? Colors.white24 : const Color(0xFFD9D3C5);
+    const canvasBg = Color(0xFFF5F2EB);
+    const mutedColor = Color(0xFF66605B);
 
     return Scaffold(
       backgroundColor: canvasBg,
       body: GestureDetector(
-        onTap: widget.onComplete, // Tap anywhere to skip instantly
+        onTap: _finish,
         behavior: HitTestBehavior.opaque,
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (context, _) {
-            final overallOpacity = _fadeOut.value.clamp(0.0, 1.0);
-            // Moves the column so the emblem sits at the exact screen centre
-            // at t=0, where the native launch icon was drawn.
-            final lift = 55.0 * (1 - _settle.value);
-
-            return Opacity(
-              opacity: overallOpacity,
-              child: Stack(
-                children: [
-                  // Center Brand Presentation
-                  Center(
-                    child: Transform.translate(
-                      offset: Offset(0, lift),
+        child: Semantics(
+          label: 'DhanPath',
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              final exit = _exit.value;
+              return Opacity(
+                opacity: exit,
+                child: Stack(
+                  children: [
+                    Center(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          // 1. Square Emblem Card (from Brand Guidelines)
-                          Container(
-                            decoration: BoxDecoration(
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.08),
-                                  blurRadius: 18,
-                                  offset: const Offset(0, 6),
-                                ),
-                              ],
-                            ),
-                            child: Transform.scale(
-                              scale: _scale.value,
-                              // The native icon already shows the full line.
-                              child: const DhanPathSquareMark(size: 78),
+                          Opacity(
+                            opacity: _enter.value,
+                            child: Transform.translate(
+                              offset: Offset(0, 14 * (1 - _enter.value)),
+                              child: DhanPathLogo(
+                                fontSize: 48,
+                                lineProgress: _line.value,
+                              ),
                             ),
                           ),
-
-                          const SizedBox(height: 28),
-
-                          // 2. Full Wordmark "धनPath" with dynamic stroke animation
+                          const SizedBox(height: 22),
                           Opacity(
-                            opacity: _wordmarkFade.value,
-                            child: DhanPathLogo(
-                              fontSize: 38,
-                              isDark: isDark,
-                              showSubtitle: false,
-                              lineProgress: _lineProgress.value,
-                            ),
-                          ),
-
-                          const SizedBox(height: 16),
-
-                          // 3. Subtitle with Tracked Letter-Spacing
-                          Opacity(
-                            opacity: _subtitleFade.value,
+                            opacity: _tagline.value,
                             child: Text(
                               'धनपथ · PATH OF WEALTH',
                               style: GoogleFonts.inter(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
-                                color: subtitleColor,
-                                letterSpacing:
-                                    2.2 + (_subtitleFade.value * 1.5),
+                                color: mutedColor,
+                                letterSpacing: 2.2 + _tagline.value * 1.2,
                               ),
                             ),
                           ),
                         ],
                       ),
                     ),
-                  ),
-
-                  // Bottom Privacy & Engineering Seal
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 40,
-                    child: Opacity(
-                      opacity: (_subtitleFade.value * _fadeOut.value).clamp(
-                        0.0,
-                        1.0,
-                      ),
-                      child: Column(
-                        children: [
-                          Container(
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 40,
+                      child: Opacity(
+                        opacity: _tagline.value,
+                        child: Center(
+                          child: Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 14,
                               vertical: 6,
                             ),
                             decoration: BoxDecoration(
                               border: Border.all(
-                                color: badgeBorder,
-                                width: 1.0,
+                                color: const Color(0xFFD9D3C5),
                               ),
-                              color: isDark
-                                  ? Colors.black12
-                                  : const Color(0xFFFBFAF6),
+                              color: const Color(0xFFFBFAF6),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -214,9 +169,7 @@ class _SplashScreenState extends State<SplashScreen>
                                 Icon(
                                   Icons.shield_outlined,
                                   size: 13,
-                                  color: isDark
-                                      ? const Color(0xFFD97706)
-                                      : const Color(0xFF14532D),
+                                  color: Color(0xFF14532D),
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
@@ -224,21 +177,21 @@ class _SplashScreenState extends State<SplashScreen>
                                   style: GoogleFonts.inter(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w700,
-                                    color: subtitleColor,
+                                    color: mutedColor,
                                     letterSpacing: 1.2,
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            );
-          },
+                  ],
+                ),
+              );
+            },
+          ),
         ),
       ),
     );
