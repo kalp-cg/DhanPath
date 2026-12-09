@@ -1,4 +1,13 @@
+import 'dart:ffi';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqlite3/open.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' hide Transaction;
+import 'package:dhanpath/services/database_helper.dart';
+import 'package:dhanpath/services/rule_service.dart';
 import 'package:dhanpath/services/upi_push_notification_service.dart';
 import 'package:dhanpath/models/transaction_model.dart';
 
@@ -118,6 +127,207 @@ void main() {
       );
 
       expect(txn, isNull);
+    });
+  });
+
+  group('UPI Push Notification Rule Application & Dedup', () {
+    late Directory tempDir;
+
+    setUpAll(() {
+      try {
+        open.overrideFor(
+          OperatingSystem.linux,
+          () => DynamicLibrary.open('libsqlite3.so.0'),
+        );
+      } catch (_) {}
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfiNoIsolate;
+    });
+
+    setUp(() async {
+      tempDir = await Directory.systemTemp.createTemp('dhanpath_push_test_');
+      await DatabaseHelper.instance.close();
+      await databaseFactory.setDatabasesPath(tempDir.path);
+    });
+
+    tearDown(() async {
+      await DatabaseHelper.instance.close();
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    test('applies learned rules before saving and notifying', () async {
+      await RuleService().addRule(
+        Rule(
+          name: 'Sharma Stores rule',
+          conditions: [
+            RuleCondition(
+              field: 'merchant',
+              operator: 'contains',
+              value: 'sharma stores',
+            ),
+          ],
+          actions: [RuleAction(type: 'set_category', value: 'Groceries')],
+        ),
+      );
+
+      Transaction? notifiedTxn;
+      final saved = await UpiPushNotificationService().processNotification(
+        {
+          'package': 'com.google.android.apps.nbu.paisa.user',
+          'title': 'Paid ₹180.00 to Sharma Stores',
+          'text': 'Payment was successful',
+          'postTime': 1731430000000,
+        },
+        reloadProvider: false,
+        onTransactionSaved: (txn) async {
+          notifiedTxn = txn;
+        },
+      );
+
+      expect(saved, isTrue);
+      expect(notifiedTxn, isNotNull);
+      expect(notifiedTxn!.category, 'Groceries');
+
+      // Immediate duplicate push within 60s must be ignored
+      final dupe = await UpiPushNotificationService().processNotification(
+        {
+          'package': 'com.google.android.apps.nbu.paisa.user',
+          'title': 'Paid ₹180.00 to Sharma Stores',
+          'text': 'Payment was successful',
+          'postTime': 1731430010000,
+        },
+        reloadProvider: false,
+        onTransactionSaved: (_) async {},
+      );
+      expect(dupe, isFalse);
+    });
+
+    test('drains queued background notifications and notifies Kotlin finish', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      final methodCalls = <String>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+      messenger.setMockMethodCallHandler(
+        const MethodChannel('com.dhanpath.tracker/push_notifications'),
+        (call) async {
+          methodCalls.add(call.method);
+          switch (call.method) {
+            case 'drainPendingNotifications':
+              return [
+                {
+                  'package': 'com.phonepe.app',
+                  'title': 'Received ₹100',
+                  'text': 'Money received from Rahul in your bank account',
+                  'postTime': DateTime.now().millisecondsSinceEpoch,
+                },
+              ];
+            case 'isBatteryOptimizationIgnored':
+              return false;
+            case 'finishBackgroundPushSync':
+              return true;
+          }
+          return null;
+        },
+      );
+      messenger.setMockMethodCallHandler(
+        const MethodChannel('dexterous.com/flutter/local_notifications'),
+        (call) async {
+          methodCalls.add('local_notif:${call.method}');
+          return true;
+        },
+      );
+
+      final added = await UpiPushNotificationService().drainPendingNotifications();
+      await UpiPushNotificationService().finishBackgroundSync();
+      final batteryOk =
+          await UpiPushNotificationService().isBatteryOptimizationIgnored();
+      final db = await DatabaseHelper.instance.database;
+      final rows = await db.query('transactions', where: 'is_deleted = 0');
+
+      expect(added, 1);
+      expect(batteryOk, isFalse);
+      expect(rows.any((r) => (r['amount'] as num) == 100.0), isTrue);
+      expect(methodCalls, contains('drainPendingNotifications'));
+      expect(methodCalls, contains('finishBackgroundPushSync'));
+      expect(methodCalls, contains('isBatteryOptimizationIgnored'));
+    });
+
+    test('blocks matching push notifications and persists rule tags + history', () async {
+      await RuleService().addRule(
+        Rule(
+          name: 'Block tiny push alerts',
+          priority: 20,
+          conditions: [
+            RuleCondition(
+              field: RuleField.amount,
+              operator: RuleOperator.lessThan,
+              value: '10',
+            ),
+          ],
+          actions: [RuleAction(type: 'block')],
+        ),
+      );
+      await RuleService().addRule(
+        Rule(
+          name: 'Tag Zomato Work',
+          priority: 10,
+          conditions: [
+            RuleCondition(
+              field: RuleField.merchant,
+              operator: RuleOperator.contains,
+              value: 'zomato',
+            ),
+          ],
+          actions: [
+            RuleAction(
+              field: RuleField.tags,
+              actionType: RuleActionType.addTag,
+              value: 'Business',
+            ),
+          ],
+        ),
+      );
+
+      var notifiedBlocked = false;
+      final blockedSaved = await UpiPushNotificationService().processNotification(
+        {
+          'package': 'com.google.android.apps.nbu.paisa.user',
+          'title': 'Paid ₹5.00 to Chai Point',
+          'text': 'Payment was successful',
+          'postTime': 1731430500000,
+        },
+        reloadProvider: false,
+        onTransactionSaved: (_) async {
+          notifiedBlocked = true;
+        },
+      );
+      expect(blockedSaved, isFalse);
+      expect(notifiedBlocked, isFalse);
+
+      final zomatoSaved = await UpiPushNotificationService().processNotification(
+        {
+          'package': 'com.google.android.apps.nbu.paisa.user',
+          'title': 'Paid ₹350.00 to Zomato',
+          'text': 'Payment was successful',
+          'postTime': 1731430600000,
+        },
+        reloadProvider: false,
+        onTransactionSaved: (_) async {},
+      );
+      expect(zomatoSaved, isTrue);
+
+      final db = await DatabaseHelper.instance.database;
+      final txns = await db.query('transactions', where: "merchant_name = 'Zomato'");
+      expect(txns, hasLength(1));
+      final txId = (txns.first['id'] as num).toInt();
+      final tags = await DatabaseHelper.instance.getTagNamesForTransactions([txId]);
+      expect(tags[txId], ['Business']);
+      final counts = await DatabaseHelper.instance.getRuleApplicationCounts();
+      expect(counts.values.fold<int>(0, (a, b) => a + b), 1);
     });
   });
 }

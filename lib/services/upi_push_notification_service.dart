@@ -31,8 +31,7 @@ class UpiPushNotificationService {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'onNotificationReceived') {
         try {
-          final data = Map<String, dynamic>.from(call.arguments as Map);
-          await _processNotification(data);
+          await _drainOrProcessFallback(call.arguments);
         } catch (e) {
           debugPrint('Error processing incoming push notification: $e');
         }
@@ -41,6 +40,42 @@ class UpiPushNotificationService {
 
     // Drain any notifications queued while app was in background or closed
     drainPendingNotifications();
+  }
+
+  Future<void> _drainOrProcessFallback(dynamic arguments) async {
+    final drained = await _drainPendingItems();
+    if (!drained && arguments is Map) {
+      final data = Map<String, dynamic>.from(arguments);
+      await processNotification(data);
+    }
+  }
+
+  /// Tells the headless Android PushNotificationInterceptorService engine it can shut down cleanly.
+  Future<void> finishBackgroundSync() async {
+    try {
+      await _channel.invokeMethod('finishBackgroundPushSync');
+    } catch (_) {}
+  }
+
+  /// Returns true when Android allows unrestricted background execution for DhanPath.
+  Future<bool> isBatteryOptimizationIgnored() async {
+    try {
+      final ignored = await _channel.invokeMethod<bool>(
+        'isBatteryOptimizationIgnored',
+      );
+      return ignored ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Opens App Info so users on aggressive OEM ROMs can allow Unrestricted battery.
+  Future<void> openBatterySettings() async {
+    try {
+      await _channel.invokeMethod('openAppBatterySettings');
+    } catch (e) {
+      debugPrint('Error opening app battery settings: $e');
+    }
   }
 
   /// Check if notification listener permission is granted
@@ -65,24 +100,33 @@ class UpiPushNotificationService {
 
   /// Drain notifications that arrived while DhanPath was backgrounded/killed
   Future<int> drainPendingNotifications() async {
+    var addedCount = 0;
+    await _drainPendingItems(onAdded: (added) {
+      if (added) addedCount++;
+    });
+    return addedCount;
+  }
+
+  Future<bool> _drainPendingItems({void Function(bool added)? onAdded}) async {
     try {
       final rawList = await _channel.invokeListMethod<Map>('drainPendingNotifications');
-      if (rawList == null || rawList.isEmpty) return 0;
+      if (rawList == null || rawList.isEmpty) return false;
 
       int addedCount = 0;
       for (final raw in rawList) {
         final data = Map<String, dynamic>.from(raw);
-        final added = await _processNotification(data);
+        final added = await processNotification(data, reloadProvider: false);
+        onAdded?.call(added);
         if (added) addedCount++;
       }
 
       if (addedCount > 0 && _transactionProvider != null) {
         await _transactionProvider!.loadTransactions();
       }
-      return addedCount;
+      return true;
     } catch (e) {
       debugPrint('Error draining pending push notifications: $e');
-      return 0;
+      return false;
     }
   }
 
@@ -108,33 +152,39 @@ class UpiPushNotificationService {
       }
 
       int newCount = await drainPendingNotifications();
+      int activeAdded = 0;
 
       final rawList = await _channel.invokeListMethod<Map>('syncActiveNotifications');
       if (rawList != null && rawList.isNotEmpty) {
         for (final raw in rawList) {
           final data = Map<String, dynamic>.from(raw);
-          final added = await _processNotification(data);
-          if (added) newCount++;
+          final added = await processNotification(data, reloadProvider: false);
+          if (added) activeAdded++;
         }
       }
 
-      if (newCount > 0 && _transactionProvider != null) {
+      if (activeAdded > 0 && _transactionProvider != null) {
         await _transactionProvider!.loadTransactions();
       }
 
-      return newCount;
+      return newCount + activeAdded;
     } catch (e) {
       debugPrint('Error syncing active notifications: $e');
       return 0;
     }
   }
 
-  /// Process single notification data map
-  Future<bool> _processNotification(Map<String, dynamic> data) async {
+  /// Process a single notification data map, applying dedup and user rules.
+  Future<bool> processNotification(
+    Map<String, dynamic> data, {
+    bool reloadProvider = true,
+    Future<void> Function(Transaction saved)? onTransactionSaved,
+  }) async {
     final pkg = data['package'] as String? ?? '';
     final title = data['title'] as String? ?? '';
     final text = data['text'] as String? ?? '';
-    final postTime = data['postTime'] as int? ?? DateTime.now().millisecondsSinceEpoch;
+    final postTime =
+        data['postTime'] as int? ?? DateTime.now().millisecondsSinceEpoch;
 
     final parsed = parseNotification(
       pkg: pkg,
@@ -144,7 +194,9 @@ class UpiPushNotificationService {
     );
 
     if (parsed == null) {
-      debugPrint('Notification filtered or not parsed: pkg=$pkg title="$title" text="$text"');
+      debugPrint(
+        'Notification filtered or not parsed: pkg=$pkg title="$title" text="$text"',
+      );
       return false;
     }
 
@@ -157,7 +209,8 @@ class UpiPushNotificationService {
 
     final existing = await db.query(
       'transactions',
-      where: 'amount = ? AND type = ? AND date BETWEEN ? AND ? AND is_deleted = 0',
+      where:
+          'amount = ? AND type = ? AND date BETWEEN ? AND ? AND is_deleted = 0',
       columns: ['date', 'reference'],
       whereArgs: [parsed.amount, typeStr, from, to],
     );
@@ -167,30 +220,52 @@ class UpiPushNotificationService {
       date: parsed.date,
       candidates: existing,
     )) {
-      debugPrint('Duplicate push notification skipped: ₹${parsed.amount} to ${parsed.merchantName}');
+      debugPrint(
+        'Duplicate push notification skipped: ₹${parsed.amount} to ${parsed.merchantName}',
+      );
       return false;
     }
 
-    // Apply automation rules & save transaction
-    final processed = await RuleService().applyRules(parsed);
-    await DatabaseHelper.instance.create(processed);
-    debugPrint('Ingested Financial Push: ₹${processed.amount} to ${processed.merchantName} via ${processed.bankName}');
-
-    // Fire out-of-app notification in Android notification shade
-    try {
-      await SmartNotificationEngine().onNewTransaction(
-        amount: parsed.amount,
-        merchant: parsed.merchantName,
-        type: parsed.type.name,
-        category: parsed.category,
-        bankName: parsed.bankName,
+    // Apply automation rules (including blocking rules) & save transaction
+    final eval = await RuleService().evaluateTransaction(
+      parsed,
+      allowBlock: true,
+      resolveCategory: true,
+    );
+    if (eval.isBlocked) {
+      debugPrint(
+        'Blocked push transaction by rule "${eval.blockedByRule?.name}": '
+        '₹${parsed.amount} to ${parsed.merchantName}',
       );
+      return false;
+    }
+    final processed = eval.transaction;
+    final txnId = await DatabaseHelper.instance.create(processed);
+    await RuleService().persistPostSaveEffects(txnId, eval);
+    debugPrint(
+      'Ingested Financial Push: ₹${processed.amount} to ${processed.merchantName} via ${processed.bankName}',
+    );
+
+    // Fire out-of-app notification with rule-applied merchant/category
+    try {
+      if (onTransactionSaved != null) {
+        await onTransactionSaved(processed);
+      } else {
+        await SmartNotificationEngine().onNewTransaction(
+          amount: processed.amount,
+          merchant: processed.merchantName,
+          type: processed.type.name,
+          category: processed.category,
+          bankName: processed.bankName,
+          transactionId: txnId,
+        );
+      }
     } catch (e) {
       debugPrint('Error triggering notification for push: $e');
     }
 
-    if (_transactionProvider != null) {
-      _transactionProvider!.loadTransactions();
+    if (reloadProvider && _transactionProvider != null) {
+      await _transactionProvider!.loadTransactions();
     }
     return true;
   }

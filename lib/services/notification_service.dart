@@ -11,6 +11,8 @@ class NotificationRoutes {
   static const budgets = 'screen:budgets';
   static const reports = 'screen:reports';
   static const recurring = 'screen:recurring';
+  static const splits = 'screen:splits';
+  static const dailyAudit = 'screen:daily_audit';
   static const voice = 'action:voice';
 }
 
@@ -203,6 +205,7 @@ class NotificationService {
     required String type, // "expense" | "income" | "transfer"
     required String category,
     String? bankName,
+    int? transactionId,
   }) async {
     if (!await _isEnabled('notify_transactions')) return;
     await _ensureInit();
@@ -216,12 +219,31 @@ class NotificationService {
     final bank = bankName != null && bankName.isNotEmpty ? ' · $bankName' : '';
     final body = '$merchant · $category$bank';
 
+    final actions = transactionId == null
+        ? null
+        : const [
+            AndroidNotificationAction(
+              NotificationActionIds.excludeTxn,
+              'Exclude',
+              showsUserInterface: false,
+              cancelNotification: true,
+            ),
+            AndroidNotificationAction(
+              NotificationActionIds.notExpense,
+              'Not an Expense',
+              showsUserInterface: false,
+              cancelNotification: true,
+            ),
+          ];
+
     await _notifications.show(
       _idTransaction + DateTime.now().millisecondsSinceEpoch % 999,
       title,
       body,
-      _platform(_details(channelTransaction)),
-      payload: NotificationRoutes.transactions,
+      _platform(_details(channelTransaction, actions: actions)),
+      payload: transactionId != null
+          ? 'txn:$transactionId'
+          : NotificationRoutes.transactions,
     );
   }
 
