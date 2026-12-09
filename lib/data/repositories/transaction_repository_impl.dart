@@ -165,7 +165,12 @@ class TransactionRepositoryImpl implements TransactionRepository {
   @override
   Future<Result<int>> insertTransaction(Transaction transaction) async {
     try {
-      final processed = await RuleService().applyRules(transaction);
+      final eval = await RuleService().evaluateTransaction(
+        transaction,
+        allowBlock: false,
+        resolveCategory: true,
+      );
+      final processed = eval.transaction;
       await _databaseHelper.upsertAccountFromTransaction(processed);
 
       final db = await _databaseHelper.database;
@@ -174,6 +179,9 @@ class TransactionRepositoryImpl implements TransactionRepository {
         processed.toMap(),
         conflictAlgorithm: ConflictAlgorithm.ignore,
       );
+      if (id > 0) {
+        await RuleService().persistPostSaveEffects(id, eval, executor: db);
+      }
 
       return Success(id);
     } catch (e) {

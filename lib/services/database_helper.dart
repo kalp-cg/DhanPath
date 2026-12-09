@@ -8,7 +8,7 @@ import '../core/promo_detector.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
-  static const schemaVersion = 21;
+  static const schemaVersion = 24;
   static Database? _database;
 
   DatabaseHelper._init();
@@ -84,7 +84,14 @@ class DatabaseHelper {
       currency TEXT DEFAULT 'INR',
       from_account TEXT,
       to_account TEXT,
-      transaction_hash TEXT
+      transaction_hash TEXT,
+      receipt_path TEXT,
+      transfer_pair_id INTEGER,
+      transfer_from_bank TEXT,
+      transfer_to_bank TEXT,
+      reimbursement_status TEXT,
+      group_id INTEGER,
+      excluded_from_analytics INTEGER DEFAULT 0
     )
     ''');
 
@@ -150,16 +157,20 @@ class DatabaseHelper {
     ''');
 
     // Budgets table
-    await db.execute('''\r
-    CREATE TABLE budgets (\r
-      id INTEGER PRIMARY KEY AUTOINCREMENT,\r
-      category TEXT NOT NULL,\r
-      amount REAL NOT NULL,\r
-      month TEXT NOT NULL,\r
-      spent REAL DEFAULT 0,\r
-      created_at TEXT NOT NULL,\r
-      updated_at TEXT NOT NULL\r
-    )\r
+    await db.execute('''
+    CREATE TABLE budgets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      category TEXT NOT NULL,
+      amount REAL NOT NULL,
+      month TEXT NOT NULL,
+      spent REAL DEFAULT 0,
+      cycle_type TEXT DEFAULT 'monthly',
+      repeat_anchor INTEGER DEFAULT 1,
+      rollover_enabled INTEGER DEFAULT 0,
+      rollover_since TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
     ''');
 
     await db.execute('CREATE INDEX idx_budgets_month ON budgets(month)');
@@ -183,14 +194,39 @@ class DatabaseHelper {
     CREATE TABLE rules (\r
       id INTEGER PRIMARY KEY AUTOINCREMENT,\r
       name TEXT NOT NULL,\r
+      description TEXT,\r
       priority INTEGER DEFAULT 0,\r
       enabled INTEGER DEFAULT 1,\r
+      is_system_template INTEGER DEFAULT 0,\r
       conditions TEXT NOT NULL,\r
       actions TEXT NOT NULL,\r
       created_at TEXT NOT NULL,\r
       updated_at TEXT NOT NULL\r
     )\r
     ''');
+
+    // Rule applications audit history table
+    await db.execute('''
+    CREATE TABLE rule_applications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      rule_id INTEGER NOT NULL,
+      rule_name TEXT NOT NULL,
+      transaction_id INTEGER NOT NULL,
+      fields_modified TEXT NOT NULL,
+      applied_at TEXT NOT NULL,
+      FOREIGN KEY (rule_id) REFERENCES rules(id) ON DELETE CASCADE,
+      FOREIGN KEY (transaction_id) REFERENCES transactions(id) ON DELETE CASCADE
+    )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_rule_app_rule_id ON rule_applications(rule_id)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_rule_app_txn_id ON rule_applications(transaction_id)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_rule_app_applied_at ON rule_applications(applied_at)',
+    );
 
     // Unrecognized SMS table
     await db.execute('''
@@ -305,16 +341,13 @@ class DatabaseHelper {
       'CREATE INDEX idx_transaction_tags ON transaction_tags(transaction_id)',
     );
 
-    // Add receipt_path column to transactions
-    await db.execute('ALTER TABLE transactions ADD COLUMN receipt_path TEXT');
-
     // Split Bills table
     await db.execute('''
     CREATE TABLE split_bills (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       bill_name TEXT NOT NULL,
       total_amount REAL NOT NULL,
-      transaction_id INTEGER NOT NULL,
+      transaction_id INTEGER,
       bill_date TEXT NOT NULL,
       notes TEXT,
       is_paid_by_me INTEGER DEFAULT 1,
@@ -340,6 +373,10 @@ class DatabaseHelper {
     )
     ''');
     await db.execute('CREATE INDEX idx_split_status ON split_bills(status)');
+    await db.execute('CREATE INDEX idx_split_txn ON split_bills(transaction_id)');
+    await db.execute(
+      'CREATE INDEX idx_split_person_bill ON split_persons(split_bill_id)',
+    );
 
     // Savings Goals table
     await db.execute('''
@@ -490,6 +527,9 @@ class DatabaseHelper {
     await db.execute(
       'CREATE INDEX idx_receipt_processed ON receipts(is_processed)',
     );
+
+    await _createParityV24Tables(db);
+    await _seedDefaultTagsIfEmpty(db);
   }
 
   Future _upgradeDB(Database db, int oldVersion, int newVersion) async {
@@ -1229,6 +1269,275 @@ class DatabaseHelper {
     if (oldVersion < 21) {
       await migratePromotionalTransactionsV21(db);
     }
+    if (oldVersion < 22) {
+      await migrateSplitBillsV22(db);
+    }
+    if (oldVersion < 23) {
+      await migrateRulesV23(db);
+    }
+    if (oldVersion < 24) {
+      await migrateParityV24(db);
+    }
+  }
+
+  static Future<void> _createParityV24Tables(DatabaseExecutor db) async {
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_txn_transfer_pair ON transactions(transfer_pair_id)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_txn_group ON transactions(group_id)',
+    );
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sms_templates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        sender_pattern TEXT NOT NULL,
+        regex_pattern TEXT NOT NULL,
+        merchant_group INTEGER NOT NULL DEFAULT 0,
+        amount_group INTEGER NOT NULL DEFAULT 1,
+        account_group INTEGER NOT NULL DEFAULT 0,
+        transaction_type TEXT NOT NULL DEFAULT 'expense',
+        category TEXT NOT NULL DEFAULT 'Uncategorized',
+        is_active INTEGER DEFAULT 1,
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_sms_templates_active ON sms_templates(is_active)',
+    );
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS loans (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        person_name TEXT NOT NULL,
+        direction TEXT NOT NULL,
+        principal_amount REAL NOT NULL,
+        currency TEXT DEFAULT 'INR',
+        due_date TEXT,
+        notes TEXT,
+        status TEXT DEFAULT 'active',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS loan_payments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        loan_id INTEGER NOT NULL,
+        amount REAL NOT NULL,
+        paid_date TEXT NOT NULL,
+        notes TEXT,
+        transaction_id INTEGER,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (loan_id) REFERENCES loans(id) ON DELETE CASCADE,
+        FOREIGN KEY (transaction_id) REFERENCES transactions(id) ON DELETE SET NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_loan_payments_loan ON loan_payments(loan_id)',
+    );
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS transaction_groups (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        start_date TEXT NOT NULL,
+        end_date TEXT NOT NULL,
+        auto_attach INTEGER DEFAULT 0,
+        notes TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS challenges (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL,
+        category_name TEXT,
+        start_date TEXT NOT NULL,
+        length_days INTEGER NOT NULL,
+        target_days INTEGER NOT NULL,
+        status TEXT DEFAULT 'active',
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS card_statement_payments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        bank_name TEXT NOT NULL,
+        last4 TEXT NOT NULL,
+        statement_date TEXT NOT NULL,
+        statement_amount REAL NOT NULL,
+        paid_amount REAL DEFAULT 0,
+        due_date TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
+  }
+
+  /// v24: add smart ledger / parity columns on `transactions` & `budgets` and
+  /// create tables for taught SMS templates, loans, trips, challenges, and
+  /// card statement reconciliation.
+  static Future<void> migrateParityV24(DatabaseExecutor db) async {
+    Future<void> addColumnIfMissing(
+      String table,
+      String column,
+      String definition,
+    ) async {
+      final rows = await db.rawQuery('PRAGMA table_info($table)');
+      final names = rows
+          .map((r) => (r['name'] ?? '').toString().toLowerCase())
+          .toSet();
+      if (!names.contains(column.toLowerCase())) {
+        await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+      }
+    }
+
+    await addColumnIfMissing('transactions', 'receipt_path', 'TEXT');
+    await addColumnIfMissing('transactions', 'transfer_pair_id', 'INTEGER');
+    await addColumnIfMissing('transactions', 'transfer_from_bank', 'TEXT');
+    await addColumnIfMissing('transactions', 'transfer_to_bank', 'TEXT');
+    await addColumnIfMissing('transactions', 'reimbursement_status', 'TEXT');
+    await addColumnIfMissing('transactions', 'group_id', 'INTEGER');
+    await addColumnIfMissing(
+      'transactions',
+      'excluded_from_analytics',
+      'INTEGER DEFAULT 0',
+    );
+
+    await addColumnIfMissing(
+      'budgets',
+      'cycle_type',
+      "TEXT DEFAULT 'monthly'",
+    );
+    await addColumnIfMissing('budgets', 'repeat_anchor', 'INTEGER DEFAULT 1');
+    await addColumnIfMissing(
+      'budgets',
+      'rollover_enabled',
+      'INTEGER DEFAULT 0',
+    );
+    await addColumnIfMissing('budgets', 'rollover_since', 'TEXT');
+
+    await _createParityV24Tables(db);
+  }
+
+  /// v23: extend `rules` with description + template flag, add `rule_applications`
+  /// audit log table and ensure default expense tags exist.
+  static Future<void> migrateRulesV23(DatabaseExecutor db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(rules)');
+    final colNames = columns
+        .map((r) => (r['name'] ?? '').toString().toLowerCase())
+        .toSet();
+    if (!colNames.contains('description')) {
+      await db.execute('ALTER TABLE rules ADD COLUMN description TEXT');
+    }
+    if (!colNames.contains('is_system_template')) {
+      await db.execute(
+        'ALTER TABLE rules ADD COLUMN is_system_template INTEGER DEFAULT 0',
+      );
+    }
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS rule_applications (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        rule_id INTEGER NOT NULL,
+        rule_name TEXT NOT NULL,
+        transaction_id INTEGER NOT NULL,
+        fields_modified TEXT NOT NULL,
+        applied_at TEXT NOT NULL,
+        FOREIGN KEY (rule_id) REFERENCES rules(id) ON DELETE CASCADE,
+        FOREIGN KEY (transaction_id) REFERENCES transactions(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_rule_app_rule_id ON rule_applications(rule_id)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_rule_app_txn_id ON rule_applications(transaction_id)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_rule_app_applied_at ON rule_applications(applied_at)',
+    );
+
+    await _seedDefaultTagsIfEmpty(db);
+  }
+
+  static Future<void> _seedDefaultTagsIfEmpty(DatabaseExecutor db) async {
+    final existing = await db.query('expense_tags', columns: ['id'], limit: 1);
+    if (existing.isNotEmpty) return;
+    final now = DateTime.now().toIso8601String();
+    await db.insert('expense_tags', {
+      'name': 'Tax Deductible',
+      'color': 'FF14532D',
+      'icon': 'clipboard',
+      'is_tax_deductible': 1,
+      'is_business_expense': 0,
+      'created_at': now,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    await db.insert('expense_tags', {
+      'name': 'Business',
+      'color': 'FF2196F3',
+      'icon': 'briefcase',
+      'is_tax_deductible': 0,
+      'is_business_expense': 1,
+      'created_at': now,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    await db.insert('expense_tags', {
+      'name': 'Personal',
+      'color': 'FFD97706',
+      'icon': 'person',
+      'is_tax_deductible': 0,
+      'is_business_expense': 0,
+      'created_at': now,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  }
+
+  /// v22: allow standalone split/udhaar bills without a backing bank
+  /// transaction (`transaction_id` nullable), normalize legacy `'fullPaid'`
+  /// status to `'settled'`, and add lookup indexes.
+  static Future<void> migrateSplitBillsV22(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS split_bills_v22 (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        bill_name TEXT NOT NULL,
+        total_amount REAL NOT NULL,
+        transaction_id INTEGER,
+        bill_date TEXT NOT NULL,
+        notes TEXT,
+        is_paid_by_me INTEGER DEFAULT 1,
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (transaction_id) REFERENCES transactions(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
+      INSERT INTO split_bills_v22 (
+        id, bill_name, total_amount, transaction_id, bill_date, notes,
+        is_paid_by_me, status, created_at, updated_at
+      )
+      SELECT
+        id, bill_name, total_amount, transaction_id, bill_date, notes,
+        is_paid_by_me,
+        CASE WHEN status = 'fullPaid' THEN 'settled' ELSE status END,
+        created_at, updated_at
+      FROM split_bills
+    ''');
+    await db.execute('DROP TABLE split_bills');
+    await db.execute('ALTER TABLE split_bills_v22 RENAME TO split_bills');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_split_status ON split_bills(status)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_split_txn ON split_bills(transaction_id)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_split_person_bill ON split_persons(split_bill_id)',
+    );
   }
 
   /// v21: adverts that mention amounts ("get Rs.100 CashBack") were saved as
@@ -1454,6 +1763,16 @@ class DatabaseHelper {
 
   Future<int> delete(int id) async {
     final db = await instance.database;
+    await db.delete(
+      'rule_applications',
+      where: 'transaction_id = ?',
+      whereArgs: [id],
+    );
+    await db.delete(
+      'transaction_tags',
+      where: 'transaction_id = ?',
+      whereArgs: [id],
+    );
     return await db.delete('transactions', where: 'id = ?', whereArgs: [id]);
   }
 
@@ -1679,7 +1998,226 @@ class DatabaseHelper {
 
   Future<int> deleteRule(int id) async {
     final db = await instance.database;
+    await db.delete('rule_applications', where: 'rule_id = ?', whereArgs: [id]);
     return await db.delete('rules', where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Records rule applications and caps audit history to the newest 1000 rows.
+  Future<void> insertRuleApplications(
+    List<Map<String, dynamic>> records, {
+    DatabaseExecutor? executor,
+  }) async {
+    if (records.isEmpty) return;
+    final db = executor ?? await instance.database;
+    for (final rec in records) {
+      final ruleId = (rec['rule_id'] as num?)?.toInt() ?? 0;
+      final txnId = (rec['transaction_id'] as num?)?.toInt() ?? 0;
+      if (ruleId <= 0 || txnId <= 0) continue;
+      await db.insert('rule_applications', rec);
+    }
+    await db.execute('''
+      DELETE FROM rule_applications WHERE id NOT IN (
+        SELECT id FROM rule_applications ORDER BY applied_at DESC, id DESC LIMIT 1000
+      )
+    ''');
+  }
+
+  Future<Map<int, int>> getRuleApplicationCounts({
+    DatabaseExecutor? executor,
+  }) async {
+    final db = executor ?? await instance.database;
+    final rows = await db.rawQuery(
+      'SELECT rule_id, COUNT(*) AS cnt FROM rule_applications GROUP BY rule_id',
+    );
+    return {
+      for (final row in rows)
+        (row['rule_id'] as num).toInt(): (row['cnt'] as num).toInt(),
+    };
+  }
+
+  Future<List<Map<String, dynamic>>> getRuleApplications({
+    int? ruleId,
+    int limit = 100,
+    DatabaseExecutor? executor,
+  }) async {
+    final db = executor ?? await instance.database;
+    return await db.query(
+      'rule_applications',
+      where: ruleId != null ? 'rule_id = ?' : null,
+      whereArgs: ruleId != null ? [ruleId] : null,
+      orderBy: 'applied_at DESC, id DESC',
+      limit: limit,
+    );
+  }
+
+  Future<void> clearRuleApplications({
+    int? ruleId,
+    DatabaseExecutor? executor,
+  }) async {
+    final db = executor ?? await instance.database;
+    if (ruleId != null) {
+      await db.delete(
+        'rule_applications',
+        where: 'rule_id = ?',
+        whereArgs: [ruleId],
+      );
+    } else {
+      await db.delete('rule_applications');
+    }
+  }
+
+  /// Ensures each tag in [add] exists in `expense_tags` and attaches/detaches them
+  /// atomically. Returns true if any link on [transactionId] changed.
+  Future<bool> ensureAndApplyTagChanges(
+    int transactionId, {
+    List<String> add = const [],
+    List<String> remove = const [],
+    DatabaseExecutor? executor,
+  }) async {
+    if (transactionId <= 0 || (add.isEmpty && remove.isEmpty)) return false;
+    final db = executor ?? await instance.database;
+    var changed = false;
+
+    for (final rawName in add) {
+      final name = rawName.trim();
+      if (name.isEmpty) continue;
+      final rows = await db.query(
+        'expense_tags',
+        columns: ['id'],
+        where: 'LOWER(TRIM(name)) = ?',
+        whereArgs: [name.toLowerCase()],
+        limit: 1,
+      );
+      int tagId;
+      if (rows.isNotEmpty) {
+        tagId = (rows.first['id'] as num).toInt();
+      } else {
+        tagId = await db.insert('expense_tags', {
+          'name': name,
+          'color': 'FF14532D',
+          'icon': 'label',
+          'is_tax_deductible':
+              name.toLowerCase().contains('tax') || name.toLowerCase().contains('gst')
+                  ? 1
+                  : 0,
+          'is_business_expense':
+              name.toLowerCase().contains('business') ? 1 : 0,
+          'created_at': DateTime.now().toIso8601String(),
+        });
+      }
+      final existingLink = await db.query(
+        'transaction_tags',
+        columns: ['id'],
+        where: 'transaction_id = ? AND tag_id = ?',
+        whereArgs: [transactionId, tagId],
+        limit: 1,
+      );
+      if (existingLink.isEmpty) {
+        await db.insert('transaction_tags', {
+          'transaction_id': transactionId,
+          'tag_id': tagId,
+          'created_at': DateTime.now().toIso8601String(),
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        changed = true;
+      }
+    }
+
+    for (final rawName in remove) {
+      final name = rawName.trim();
+      if (name.isEmpty) continue;
+      final rows = await db.query(
+        'expense_tags',
+        columns: ['id'],
+        where: 'LOWER(TRIM(name)) = ?',
+        whereArgs: [name.toLowerCase()],
+        limit: 1,
+      );
+      if (rows.isEmpty) continue;
+      final tagId = (rows.first['id'] as num).toInt();
+      final deleted = await db.delete(
+        'transaction_tags',
+        where: 'transaction_id = ? AND tag_id = ?',
+        whereArgs: [transactionId, tagId],
+      );
+      if (deleted > 0) changed = true;
+    }
+
+    return changed;
+  }
+
+  /// Batch-fetches attached tag names per transaction ID in one SQL query.
+  Future<Map<int, List<String>>> getTagNamesForTransactions(
+    List<int> transactionIds, {
+    DatabaseExecutor? executor,
+  }) async {
+    if (transactionIds.isEmpty) return const {};
+    final db = executor ?? await instance.database;
+    final placeholders = List.filled(transactionIds.length, '?').join(',');
+    final rows = await db.rawQuery('''
+      SELECT tt.transaction_id, et.name
+      FROM transaction_tags tt
+      INNER JOIN expense_tags et ON et.id = tt.tag_id
+      WHERE tt.transaction_id IN ($placeholders)
+      ORDER BY et.name ASC
+    ''', transactionIds);
+    final result = <int, List<String>>{};
+    for (final row in rows) {
+      final txId = (row['transaction_id'] as num).toInt();
+      final name = (row['name'] ?? '').toString();
+      result.putIfAbsent(txId, () => []).add(name);
+    }
+    return result;
+  }
+
+  Future<int?> getMaxLiveTransactionId({DatabaseExecutor? executor}) async {
+    final db = executor ?? await instance.database;
+    final rows = await db.rawQuery(
+      'SELECT MAX(id) AS max_id FROM transactions WHERE is_deleted = 0',
+    );
+    return (rows.first['max_id'] as num?)?.toInt();
+  }
+
+  Future<int> countLiveTransactions({DatabaseExecutor? executor}) async {
+    final db = executor ?? await instance.database;
+    final rows = await db.rawQuery(
+      'SELECT COUNT(*) AS cnt FROM transactions WHERE is_deleted = 0',
+    );
+    return (rows.first['cnt'] as num?)?.toInt() ?? 0;
+  }
+
+  Future<List<Transaction>> getTransactionsPageAfter(
+    int afterId,
+    int upToId,
+    int limit, {
+    DatabaseExecutor? executor,
+  }) async {
+    final db = executor ?? await instance.database;
+    final rows = await db.query(
+      'transactions',
+      where: 'id > ? AND id <= ? AND is_deleted = 0',
+      whereArgs: [afterId, upToId],
+      orderBy: 'id ASC',
+      limit: limit,
+    );
+    return rows.map(Transaction.fromMap).toList();
+  }
+
+  Future<Set<int>> getSplitLinkedTransactionIds(
+    List<int> transactionIds, {
+    DatabaseExecutor? executor,
+  }) async {
+    if (transactionIds.isEmpty) return const {};
+    final db = executor ?? await instance.database;
+    final placeholders = List.filled(transactionIds.length, '?').join(',');
+    final rows = await db.rawQuery(
+      'SELECT DISTINCT transaction_id FROM split_bills '
+      'WHERE transaction_id IS NOT NULL AND transaction_id IN ($placeholders)',
+      transactionIds,
+    );
+    return {
+      for (final r in rows)
+        if (r['transaction_id'] != null) (r['transaction_id'] as num).toInt(),
+    };
   }
 
   // ==================== Bill Reminders ====================
@@ -1823,9 +2361,17 @@ class DatabaseHelper {
     return await db.insert('split_persons', person);
   }
 
+  static const String _activeSplitBillFilter =
+      '(sb.transaction_id IS NULL OR EXISTS (SELECT 1 FROM transactions t WHERE t.id = sb.transaction_id AND t.is_deleted = 0))';
+
   Future<List<Map<String, dynamic>>> getAllSplitBills() async {
     final db = await instance.database;
-    return await db.query('split_bills', orderBy: 'bill_date DESC');
+    return await db.rawQuery('''
+      SELECT sb.*
+      FROM split_bills sb
+      WHERE $_activeSplitBillFilter
+      ORDER BY sb.bill_date DESC
+    ''');
   }
 
   Future<List<Map<String, dynamic>>> getSplitPersons(int splitBillId) async {
@@ -1843,7 +2389,10 @@ class DatabaseHelper {
       SELECT SUM(sp.share_amount) as total
       FROM split_persons sp
       INNER JOIN split_bills sb ON sp.split_bill_id = sb.id
-      WHERE sb.is_paid_by_me = 1 AND sp.is_paid = 0
+      WHERE sb.is_paid_by_me = 1
+        AND sp.is_paid = 0
+        AND sb.status != 'settled'
+        AND $_activeSplitBillFilter
     ''');
     return (result.first['total'] as num?)?.toDouble() ?? 0.0;
   }
@@ -1851,11 +2400,53 @@ class DatabaseHelper {
   Future<double> getTotalIOweToOthers() async {
     final db = await instance.database;
     final result = await db.rawQuery('''
-      SELECT SUM(sb.total_amount) as total
+      SELECT COALESCE(SUM(
+        CASE
+          WHEN EXISTS (SELECT 1 FROM split_persons sp WHERE sp.split_bill_id = sb.id)
+          THEN COALESCE((
+            SELECT SUM(sp.share_amount)
+            FROM split_persons sp
+            WHERE sp.split_bill_id = sb.id AND sp.is_paid = 0
+          ), 0.0)
+          ELSE sb.total_amount
+        END
+      ), 0.0) as total
       FROM split_bills sb
-      WHERE sb.is_paid_by_me = 0 AND sb.status != 'fullPaid'
+      WHERE sb.is_paid_by_me = 0
+        AND sb.status != 'settled'
+        AND $_activeSplitBillFilter
     ''');
     return (result.first['total'] as num?)?.toDouble() ?? 0.0;
+  }
+
+  Future<Map<String, dynamic>?> getSplitBillByTransactionId(
+    int transactionId,
+  ) async {
+    final db = await instance.database;
+    final rows = await db.rawQuery('''
+      SELECT sb.*
+      FROM split_bills sb
+      WHERE sb.transaction_id = ?
+        AND EXISTS (
+          SELECT 1 FROM transactions t
+          WHERE t.id = sb.transaction_id AND t.is_deleted = 0
+        )
+      ORDER BY sb.id DESC
+      LIMIT 1
+    ''', [transactionId]);
+    return rows.isNotEmpty ? rows.first : null;
+  }
+
+  Future<int> deleteSplitBill(int id) async {
+    final db = await instance.database;
+    return await db.transaction((txn) async {
+      await txn.delete(
+        'split_persons',
+        where: 'split_bill_id = ?',
+        whereArgs: [id],
+      );
+      return await txn.delete('split_bills', where: 'id = ?', whereArgs: [id]);
+    });
   }
 
   Future<int> updateSplitPerson(int id, Map<String, dynamic> person) async {

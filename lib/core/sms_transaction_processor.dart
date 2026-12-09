@@ -100,7 +100,7 @@ class SmsTransactionProcessor {
       // Step 6: Save to database
       final result = await _repository.addTransaction(categorizedTransaction);
 
-      return result.fold(
+      return await result.fold(
         (failure) => ProcessingResult.error(failure.message),
         (transactionId) => ProcessingResult.success(transactionId),
       );

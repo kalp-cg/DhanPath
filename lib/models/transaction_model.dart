@@ -34,6 +34,13 @@ class Transaction {
   final String? fromAccount;
   final String? toAccount;
   final String? transactionHash;
+  final String? receiptPath;
+  final int? transferPairId;
+  final String? transferFromBank;
+  final String? transferToBank;
+  final String? reimbursementStatus;
+  final int? groupId;
+  final bool excludedFromAnalytics;
 
   Transaction({
     this.id,
@@ -56,6 +63,13 @@ class Transaction {
     this.fromAccount,
     this.toAccount,
     this.transactionHash,
+    this.receiptPath,
+    this.transferPairId,
+    this.transferFromBank,
+    this.transferToBank,
+    this.reimbursementStatus,
+    this.groupId,
+    this.excludedFromAnalytics = false,
   });
 
   Map<String, dynamic> toMap() {
@@ -81,6 +95,13 @@ class Transaction {
       'from_account': fromAccount,
       'to_account': toAccount,
       'transaction_hash': transactionHash,
+      'receipt_path': receiptPath,
+      'transfer_pair_id': transferPairId,
+      'transfer_from_bank': transferFromBank,
+      'transfer_to_bank': transferToBank,
+      'reimbursement_status': reimbursementStatus,
+      'group_id': groupId,
+      'excluded_from_analytics': excludedFromAnalytics ? 1 : 0,
     };
   }
 
@@ -109,6 +130,14 @@ class Transaction {
       fromAccount: map['from_account'],
       toAccount: map['to_account'],
       transactionHash: map['transaction_hash'],
+      receiptPath: map['receipt_path'] as String?,
+      transferPairId: (map['transfer_pair_id'] as num?)?.toInt(),
+      transferFromBank: map['transfer_from_bank'] as String?,
+      transferToBank: map['transfer_to_bank'] as String?,
+      reimbursementStatus: map['reimbursement_status'] as String?,
+      groupId: (map['group_id'] as num?)?.toInt(),
+      excludedFromAnalytics:
+          (map['excluded_from_analytics'] as num?)?.toInt() == 1,
     );
   }
 
@@ -144,6 +173,17 @@ class Transaction {
     String? fromAccount,
     String? toAccount,
     String? transactionHash,
+    String? receiptPath,
+    int? transferPairId,
+    String? transferFromBank,
+    String? transferToBank,
+    String? reimbursementStatus,
+    int? groupId,
+    bool? excludedFromAnalytics,
+    bool clearReceiptPath = false,
+    bool clearTransferPair = false,
+    bool clearReimbursementStatus = false,
+    bool clearGroupId = false,
   }) {
     return Transaction(
       id: id ?? this.id,
@@ -163,9 +203,25 @@ class Transaction {
       creditLimit: creditLimit ?? this.creditLimit,
       isFromCard: isFromCard ?? this.isFromCard,
       currency: currency ?? this.currency,
-      fromAccount: fromAccount ?? this.fromAccount,
-      toAccount: toAccount ?? this.toAccount,
+      fromAccount: clearTransferPair ? null : (fromAccount ?? this.fromAccount),
+      toAccount: clearTransferPair ? null : (toAccount ?? this.toAccount),
       transactionHash: transactionHash ?? this.transactionHash,
+      receiptPath: clearReceiptPath ? null : (receiptPath ?? this.receiptPath),
+      transferPairId: clearTransferPair
+          ? null
+          : (transferPairId ?? this.transferPairId),
+      transferFromBank: clearTransferPair
+          ? null
+          : (transferFromBank ?? this.transferFromBank),
+      transferToBank: clearTransferPair
+          ? null
+          : (transferToBank ?? this.transferToBank),
+      reimbursementStatus: clearReimbursementStatus
+          ? null
+          : (reimbursementStatus ?? this.reimbursementStatus),
+      groupId: clearGroupId ? null : (groupId ?? this.groupId),
+      excludedFromAnalytics:
+          excludedFromAnalytics ?? this.excludedFromAnalytics,
     );
   }
 }
