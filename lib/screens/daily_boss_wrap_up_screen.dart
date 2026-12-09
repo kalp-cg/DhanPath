@@ -30,12 +30,12 @@ class _DailyBossWrapUpScreenState extends State<DailyBossWrapUpScreen> {
   static const sageTint = Color(0xFFDEE7DF);
 
   final List<String> _suggestedPrompts = [
-    'How much on food today?',
-    'Show cash expenses this month',
-    'Compare this month to last month',
-    'Am I within daily budget?',
     'Where can I save?',
     'Forecast month end',
+    'Compare this month to last month',
+    'How much on food today?',
+    'Am I within daily budget?',
+    'Show cash expenses this month',
   ];
 
   @override
@@ -125,7 +125,7 @@ class _DailyBossWrapUpScreenState extends State<DailyBossWrapUpScreen> {
                   Icon(Icons.auto_awesome_rounded, size: 14, color: heroGreen),
                   SizedBox(width: 6),
                   Text(
-                    '9 PM DAILY AUDIT',
+                    'DAILY WRAP-UP',
                     style: TextStyle(
                       color: heroGreen,
                       fontSize: 11,

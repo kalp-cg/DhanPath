@@ -36,17 +36,22 @@ class DailyAuditEngine {
         : 0;
 
     final bullet1 =
-        '1. You logged ${todayTxns.length} ${todayTxns.length == 1 ? 'expense' : 'expenses'} today totaling $symbol${_fmt(todaySpent)}.';
+        'You logged ${todayTxns.length} ${todayTxns.length == 1 ? 'expense' : 'expenses'} today totaling $symbol${_fmt(todaySpent)}.';
     final bullet2 = todaySpent > 0
-        ? '2. $topCategory accounted for $pct% ($symbol${_fmt(topCategoryAmount)}) of today\'s total.'
-        : '2. Zero expenses logged today. Solid discipline!';
+        ? '$topCategory accounted for $pct% ($symbol${_fmt(topCategoryAmount)}) of today\'s total.'
+        : 'No expenses recorded today.';
     final bullet3 = dailyBudgetLeft == null
-        ? '3. Set monthly category limits to get a daily spending target.'
+        ? 'Set monthly category limits to get a daily spending target.'
         : dailyBudgetLeft > 0
-        ? '3. You can spend about $symbol${_fmt(dailyBudgetLeft)} more today and stay on pace.'
-        : '3. You have reached today\'s spending pace. Review your limits before spending more.';
+        ? 'You can spend about $symbol${_fmt(dailyBudgetLeft)} more today and stay on pace.'
+        : 'You have reached today\'s spending pace. Review your limits before spending more.';
 
-    return 'Good evening! Here is your 9 PM Daily Financial Wrap-Up:\n\n'
+    final greeting = current.hour < 12
+        ? 'Good morning'
+        : current.hour < 17
+        ? 'Good afternoon'
+        : 'Good evening';
+    return '$greeting. Here is your day so far:\n\n'
         '• $bullet1\n'
         '• $bullet2\n'
         '• $bullet3\n\n'
