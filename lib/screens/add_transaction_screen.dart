@@ -490,11 +490,17 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               GridView(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 4,
                   mainAxisSpacing: 6,
                   crossAxisSpacing: 6,
-                  mainAxisExtent: 44,
+                  // Bigger keys where the screen has room (most phones),
+                  // compact on short screens and large text.
+                  mainAxisExtent: switch (MediaQuery.sizeOf(context).height) {
+                    >= 820 => 62,
+                    >= 720 => 52,
+                    _ => 44,
+                  },
                 ),
                 children: [
                   _buildKeypadBtn('1'),

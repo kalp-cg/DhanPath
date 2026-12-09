@@ -16,7 +16,7 @@ class AmountPrivacyService extends ChangeNotifier {
   );
 
   bool _hideAmounts = false;
-  bool _shakeEnabled = true;
+  bool _shakeEnabled = false;
   bool _loaded = false;
   StreamSubscription<dynamic>? _shakeSub;
 
@@ -28,7 +28,9 @@ class AmountPrivacyService extends ChangeNotifier {
     _loaded = true;
     final prefs = await SharedPreferences.getInstance();
     _hideAmounts = prefs.getBool(_prefHideAmounts) ?? false;
-    _shakeEnabled = prefs.getBool(_prefShakeToHide) ?? true;
+    // Off unless chosen: a phone shaken in a pocket would otherwise hide
+    // every amount without the user noticing, and it stays hidden.
+    _shakeEnabled = prefs.getBool(_prefShakeToHide) ?? false;
     _syncShakeListener();
     notifyListeners();
   }

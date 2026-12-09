@@ -36,6 +36,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final UpiPushNotificationService _pushService = UpiPushNotificationService();
   bool _isSyncing = false;
   bool _hasNotificationAccess = true;
+  bool _notifBannerSnoozed = false;
   double _owedToMe = 0;
   double _iOwe = 0;
   List<String> _sectionOrder = ['hero', 'actions', 'splits', 'week', 'recent'];
@@ -243,9 +244,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _checkNotificationAccess() async {
     final granted = await _pushService.isPermissionGranted();
+    final prefs = await SharedPreferences.getInstance();
+    final until = prefs.getInt(_notifBannerSnoozeKey) ?? 0;
     if (mounted) {
-      setState(() => _hasNotificationAccess = granted);
+      setState(() {
+        _hasNotificationAccess = granted;
+        _notifBannerSnoozed = DateTime.now().millisecondsSinceEpoch < until;
+      });
     }
+  }
+
+  static const _notifBannerSnoozeKey = 'notif_banner_snoozed_until';
+
+  Future<void> _snoozeNotifBanner() async {
+    setState(() => _notifBannerSnoozed = true);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(
+      _notifBannerSnoozeKey,
+      DateTime.now().add(const Duration(days: 7)).millisecondsSinceEpoch,
+    );
   }
 
   Future<void> _initSmsService() async {
@@ -555,15 +572,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ),
 
                         // ─── NOTIFICATION ACCESS BANNER (For SBI & UPI micro-spends) ───
-                        if (!_hasNotificationAccess) ...[
-                          const SizedBox(height: 16),
+                        if (!_hasNotificationAccess &&
+                            !_notifBannerSnoozed) ...[
+                          const SizedBox(height: 14),
                           Container(
-                            padding: const EdgeInsets.all(14),
+                            padding: const EdgeInsets.only(left: 12),
                             decoration: BoxDecoration(
                               color: cardBg,
                               border: Border.all(
                                 color: saffronOrange,
-                                width: 1.5,
+                                width: 1.2,
                               ),
                             ),
                             child: Row(
@@ -571,57 +589,46 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 const Icon(
                                   Icons.notifications_active_outlined,
                                   color: saffronOrange,
-                                  size: 24,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: const [
-                                      Text(
-                                        'TRACK SMALL SBI & UPI SPENDS',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 12,
-                                          color: textDark,
-                                          letterSpacing: 0.5,
-                                        ),
-                                      ),
-                                      SizedBox(height: 3),
-                                      Text(
-                                        'SBI and UPI apps do not send SMS for small spends. Grant Notification Access so DhanPath tracks them directly from the shade.',
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          color: textMuted,
-                                          height: 1.3,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                                  size: 18,
                                 ),
                                 const SizedBox(width: 10),
-                                GestureDetector(
-                                  onTap: () async {
+                                const Expanded(
+                                  child: Text(
+                                    'Catch UPI spends that send no SMS',
+                                    maxLines: 2,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                      color: textDark,
+                                    ),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () async {
                                     await _pushService.requestPermission();
                                     _checkNotificationAccess();
                                   },
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 7,
-                                    ),
-                                    color: saffronOrange,
-                                    child: const Text(
-                                      'ENABLE',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: 0.5,
-                                      ),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: saffronOrange,
+                                    shape: const RoundedRectangleBorder(),
+                                  ),
+                                  child: const Text(
+                                    'ENABLE',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.5,
                                     ),
                                   ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Hide for a week',
+                                  icon: const Icon(
+                                    Icons.close_rounded,
+                                    size: 18,
+                                    color: textMuted,
+                                  ),
+                                  onPressed: _snoozeNotifBanner,
                                 ),
                               ],
                             ),
