@@ -1,93 +1,35 @@
 import 'dart:convert';
-import 'package:sqflite/sqflite.dart' show Database;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite/sqflite.dart' show Database, DatabaseExecutor;
 import '../models/transaction_model.dart';
 import 'database_helper.dart';
-import '../core/categories.dart';
+import 'rule_engine.dart';
+import 'rule_sharing_codec.dart';
+import 'rule_templates.dart';
 
-class RuleCondition {
-  final String field; // 'merchant', 'body', 'amount', 'sender'
-  final String
-  operator; // 'contains', 'equals', 'startsWith', 'endsWith', 'gt', 'lt'
-  final String value;
+export '../models/rule_models.dart';
+export 'rule_engine.dart';
 
-  RuleCondition({
-    required this.field,
-    required this.operator,
-    required this.value,
+class RuleImportResult {
+  final int importedCount;
+  final int skippedExistingCount;
+  final int duplicatedInFileCount;
+
+  const RuleImportResult({
+    required this.importedCount,
+    required this.skippedExistingCount,
+    required this.duplicatedInFileCount,
   });
-
-  Map<String, dynamic> toJson() => {
-    'field': field,
-    'operator': operator,
-    'value': value,
-  };
-  factory RuleCondition.fromJson(Map<String, dynamic> json) => RuleCondition(
-    field: json['field'],
-    operator: json['operator'],
-    value: json['value'],
-  );
-}
-
-class RuleAction {
-  final String
-  type; // 'set_category', 'mark_as_investment', 'set_description', 'mark_as_transfer'
-  final String value;
-
-  RuleAction({required this.type, required this.value});
-
-  Map<String, dynamic> toJson() => {'type': type, 'value': value};
-  factory RuleAction.fromJson(Map<String, dynamic> json) =>
-      RuleAction(type: json['type'], value: json['value']);
-}
-
-class Rule {
-  final int? id;
-  final String name;
-  final int priority;
-  final bool enabled;
-  final List<RuleCondition> conditions;
-  final List<RuleAction> actions;
-
-  Rule({
-    this.id,
-    required this.name,
-    this.priority = 0,
-    this.enabled = true,
-    required this.conditions,
-    required this.actions,
-  });
-
-  Map<String, dynamic> toMap() {
-    return {
-      'id': id,
-      'name': name,
-      'priority': priority,
-      'enabled': enabled ? 1 : 0,
-      'conditions': jsonEncode(conditions.map((e) => e.toJson()).toList()),
-      'actions': jsonEncode(actions.map((e) => e.toJson()).toList()),
-      'created_at': DateTime.now().toIso8601String(),
-      'updated_at': DateTime.now().toIso8601String(),
-    };
-  }
-
-  factory Rule.fromMap(Map<String, dynamic> map) {
-    return Rule(
-      id: map['id'],
-      name: map['name'],
-      priority: map['priority'],
-      enabled: map['enabled'] == 1,
-      conditions: (jsonDecode(map['conditions']) as List)
-          .map((e) => RuleCondition.fromJson(e))
-          .toList(),
-      actions: (jsonDecode(map['actions']) as List)
-          .map((e) => RuleAction.fromJson(e))
-          .toList(),
-    );
-  }
 }
 
 class RuleService {
-  final DatabaseHelper _dbContext = DatabaseHelper.instance;
+  static const String _starterSeededPrefKey = 'rules_starter_seeded_v1';
+
+  final DatabaseHelper _dbContext;
+  final RuleEngine _engine = RuleEngine.instance;
+
+  RuleService({DatabaseHelper? dbContext})
+      : _dbContext = dbContext ?? DatabaseHelper.instance;
 
   // Rules are read on every incoming SMS/notification; a bulk inbox scan would
   // otherwise query the table once per message. Invalidated on every write,
@@ -95,6 +37,10 @@ class RuleService {
   // reopens the DB) can never serve stale rules.
   static List<Rule>? _cache;
   static Object? _cacheDb;
+
+  void invalidateCache() {
+    _cache = null;
+  }
 
   Future<List<Rule>> getRules() async {
     final db = await _dbContext.database;
@@ -106,6 +52,14 @@ class RuleService {
     );
     _cacheDb = db;
     return _cache = List.unmodifiable(maps.map(Rule.fromMap));
+  }
+
+  Future<Rule?> getRuleById(int id) async {
+    final rules = await getRules();
+    for (final r in rules) {
+      if (r.id == id) return r;
+    }
+    return null;
   }
 
   Future<int> addRule(Rule rule) async {
@@ -125,14 +79,37 @@ class RuleService {
     );
   }
 
-  Future<int> deleteRule(int id) async {
+  Future<int> toggleRule(int id, bool enabled) async {
     final db = await _dbContext.database;
     _cache = null;
-    return await db.delete('rules', where: 'id = ?', whereArgs: [id]);
+    return await db.update(
+      'rules',
+      {'enabled': enabled ? 1 : 0, 'updated_at': DateTime.now().toIso8601String()},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
-  /// Priority for rules learned from a recategorisation: above hand-made
-  /// rules (default 1) because an exact merchant match is more specific.
+  Future<int> deleteRule(int id) async {
+    _cache = null;
+    return await _dbContext.deleteRule(id);
+  }
+
+  Future<int> duplicateRule(Rule source) async {
+    final copy = Rule(
+      name: '${source.name} Copy',
+      description: source.description,
+      priority: source.priority,
+      enabled: source.enabled,
+      isSystemTemplate: false,
+      conditions: List<RuleCondition>.from(source.conditions),
+      actions: List<RuleAction>.from(source.actions),
+    );
+    return addRule(copy);
+  }
+
+  /// Priority for rules learned from a recategorisation: above default low rules
+  /// because an exact merchant match is more specific.
   static const learnedRulePriority = 5;
 
   /// Number of other live transactions from [merchant] not yet in [category].
@@ -171,10 +148,14 @@ class RuleService {
       for (final row in rows) {
         final rule = Rule.fromMap(row);
         if (rule.conditions.length == 1 &&
-            rule.conditions.first.field == 'merchant' &&
-            rule.conditions.first.operator == 'equals' &&
+            rule.conditions.first.field == RuleField.merchant &&
+            rule.conditions.first.operator == RuleOperator.equals &&
             rule.conditions.first.value.trim().toLowerCase() == key &&
-            rule.actions.every((a) => a.type == 'set_category')) {
+            rule.actions.every(
+              (a) =>
+                  a.field == RuleField.category &&
+                  a.actionType == RuleActionType.set,
+            )) {
           existing = row;
           break;
         }
@@ -196,7 +177,11 @@ class RuleService {
           'priority': learnedRulePriority,
           'enabled': 1,
           'conditions': jsonEncode([
-            RuleCondition(field: 'merchant', operator: 'equals', value: m).toJson(),
+            RuleCondition(
+              field: RuleField.merchant,
+              operator: RuleOperator.equals,
+              value: m,
+            ).toJson(),
           ]),
           'actions': actions,
           'created_at': now,
@@ -207,105 +192,165 @@ class RuleService {
       return txn.update(
         'transactions',
         {'category': category},
-        where: 'LOWER(TRIM(merchant_name)) = ? AND category != ? AND is_deleted = 0',
+        where:
+            'LOWER(TRIM(merchant_name)) = ? AND category != ? AND is_deleted = 0',
         whereArgs: [key, category],
       );
     });
   }
 
-  /// Apply the user's rules to a transaction.
-  /// Built-in merchant categorisation runs first (only when the parser left
-  /// a placeholder), then the user's own rules, which always win.
+  /// Apply the user's rules to a transaction cleanly (without blocking check).
+  /// Built-in merchant categorisation runs first when placeholder, then user rules win.
   Future<Transaction> applyRules(Transaction transaction) async {
-    final base = transaction.copyWith(
-      category: Categories.resolve(
-        current: transaction.category,
-        merchant: transaction.merchantName,
-        type: transaction.type,
-      ),
+    final eval = await evaluateTransaction(
+      transaction,
+      allowBlock: false,
+      resolveCategory: true,
     );
-    return applyRulesTo(await getRules(), base);
+    return eval.transaction;
   }
 
-  /// Pure rule evaluation. [rules] must be sorted highest priority first.
-  ///
-  /// Conditions within a rule are ANDed. For each field a rule can set
-  /// (category, description, type), the highest-priority matching rule wins.
-  /// All other transaction fields are preserved unchanged.
-  static Transaction applyRulesTo(List<Rule> rules, Transaction transaction) {
-    String? category;
-    String? description;
-    TransactionType? type;
+  /// Full rule evaluation returning modified transaction, blocking decision,
+  /// tag additions/removals, and `rule_applications` records.
+  Future<RuleEvaluationResult> evaluateTransaction(
+    Transaction transaction, {
+    bool allowBlock = true,
+    bool resolveCategory = true,
+  }) async {
+    final rules = await getRules();
+    return _engine.evaluate(
+      transaction,
+      rules,
+      resolveCategory: resolveCategory,
+      allowBlock: allowBlock,
+    );
+  }
 
-    for (final rule in rules) {
-      if (!rule.enabled || rule.conditions.isEmpty) continue;
-      if (!rule.conditions.every((c) => _checkCondition(c, transaction))) {
-        continue;
+  /// Persists tag additions/removals and `rule_applications` after a row is inserted.
+  Future<void> persistPostSaveEffects(
+    int transactionId,
+    RuleEvaluationResult eval, {
+    DatabaseExecutor? executor,
+  }) async {
+    if (transactionId <= 0) return;
+
+    if (eval.hasTagChanges) {
+      await _dbContext.ensureAndApplyTagChanges(
+        transactionId,
+        add: eval.tagsToAdd,
+        remove: eval.tagsToRemove,
+        executor: executor,
+      );
+    }
+
+    if (eval.applications.isNotEmpty) {
+      final maps = eval.applications
+          .where((a) => a.ruleId > 0)
+          .map(
+            (a) => RuleApplicationRecord(
+              ruleId: a.ruleId,
+              ruleName: a.ruleName,
+              transactionId: transactionId,
+              fieldsModified: a.fieldsModified,
+              appliedAt: a.appliedAt,
+            ).toMap(),
+          )
+          .toList();
+      if (maps.isNotEmpty) {
+        await _dbContext.insertRuleApplications(maps, executor: executor);
       }
-      for (final action in rule.actions) {
-        switch (action.type) {
-          case 'set_category':
-            category ??= action.value;
-          case 'mark_as_investment':
-            category ??= 'Investment';
-          case 'set_description':
-            description ??= action.value;
-          case 'mark_as_transfer':
-            type ??= TransactionType.transfer;
+    }
+  }
+
+  /// Pure rule evaluation. Kept synchronous for direct unit tests & callers.
+  static Transaction applyRulesTo(List<Rule> rules, Transaction transaction) {
+    return RuleEngine.instance
+        .evaluate(transaction, rules, allowBlock: false)
+        .transaction;
+  }
+
+  /// Seeds starter rule templates once per install if not yet seeded.
+  Future<void> ensureStarterTemplatesSeeded() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(_starterSeededPrefKey) == true) return;
+
+    final existing = await getRules();
+    if (existing.any((r) => r.isSystemTemplate)) {
+      await prefs.setBool(_starterSeededPrefKey, true);
+      return;
+    }
+
+    final db = await _dbContext.database;
+    final existingNames = existing.map((r) => r.name.toLowerCase()).toSet();
+    await db.transaction((txn) async {
+      for (final template in RuleTemplates.defaultStarterTemplates()) {
+        if (!existingNames.contains(template.name.toLowerCase())) {
+          await txn.insert('rules', template.toMap());
         }
       }
-    }
-
-    return transaction.copyWith(
-      category: category,
-      description: (description != null && description.isNotEmpty)
-          ? description
-          : null,
-      type: type,
-    );
+    });
+    _cache = null;
+    await prefs.setBool(_starterSeededPrefKey, true);
   }
 
-  static bool _checkCondition(RuleCondition condition, Transaction tx) {
-    String fieldValue = '';
-    switch (condition.field) {
-      case 'merchant':
-        fieldValue = tx.merchantName;
-        break;
-      case 'body':
-        fieldValue = tx.smsBody ?? '';
-        break;
-      case 'amount':
-        fieldValue = tx.amount.toString();
-        break;
-      case 'bank':
-        fieldValue = tx.bankName ?? '';
-        break;
-      default:
-        return false;
+  /// Replaces system template rules with fresh defaults while leaving user rules intact.
+  Future<void> resetStarterTemplates() async {
+    final db = await _dbContext.database;
+    final customNames = (await getRules())
+        .where((r) => !r.isSystemTemplate)
+        .map((r) => r.name.toLowerCase())
+        .toSet();
+
+    await db.transaction((txn) async {
+      await txn.execute(
+        'DELETE FROM rule_applications WHERE rule_id IN (SELECT id FROM rules WHERE is_system_template = 1)',
+      );
+      await txn.delete('rules', where: 'is_system_template = 1');
+      for (final template in RuleTemplates.defaultStarterTemplates()) {
+        if (!customNames.contains(template.name.toLowerCase())) {
+          await txn.insert('rules', template.toMap());
+        }
+      }
+    });
+    _cache = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_starterSeededPrefKey, true);
+  }
+
+  Future<String> exportRulesJson() async {
+    final rules = await getRules();
+    return RuleSharingCodec.encode(rules);
+  }
+
+  Future<RuleImportResult> importRulesJson(String jsonText) async {
+    final decoded = RuleSharingCodec.decode(jsonText);
+    final existing = await getRules();
+    final existingNames = existing.map((r) => r.name.trim().toLowerCase()).toSet();
+
+    final toInsert = <Rule>[];
+    var skippedExisting = 0;
+    for (final r in decoded.rules) {
+      if (existingNames.contains(r.name.trim().toLowerCase())) {
+        skippedExisting++;
+      } else {
+        toInsert.add(r);
+      }
     }
 
-    final val = condition.value.trim().toLowerCase();
-    final field = fieldValue.trim().toLowerCase();
-
-    switch (condition.operator) {
-      case 'contains':
-        return field.contains(val);
-      case 'equals':
-        return field == val;
-      case 'startsWith':
-        return field.startsWith(val);
-      case 'endsWith':
-        return field.endsWith(val);
-      case 'gt':
-        final numF = double.tryParse(fieldValue) ?? 0;
-        final numV = double.tryParse(condition.value) ?? 0;
-        return numF > numV;
-      case 'lt':
-        final numF = double.tryParse(fieldValue) ?? 0;
-        final numV = double.tryParse(condition.value) ?? 0;
-        return numF < numV;
-      default:
-        return false;
+    if (toInsert.isNotEmpty) {
+      final db = await _dbContext.database;
+      await db.transaction((txn) async {
+        for (final rule in toInsert) {
+          await txn.insert('rules', rule.toMap());
+        }
+      });
+      _cache = null;
     }
+
+    return RuleImportResult(
+      importedCount: toInsert.length,
+      skippedExistingCount: skippedExisting,
+      duplicatedInFileCount: decoded.duplicatedInFile,
+    );
   }
 }
