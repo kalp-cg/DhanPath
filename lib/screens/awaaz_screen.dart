@@ -77,12 +77,12 @@ class _AwaazScreenState extends State<AwaazScreen>
   // Android ends a recognition pass at the first short pause, so people were
   // cut off mid-sentence. Each finished phrase is kept and the mic restarts,
   // until real silence after the last word, a tap on the mic, or a limit.
-  static const _silenceToFinish = Duration(milliseconds: 1900);
+  static const _silenceToFinish = Duration(milliseconds: 1500);
   static const _waitForFirstWord = Duration(seconds: 7);
   static const _maxListen = Duration(seconds: 20);
   // While words are still arriving: if the recognizer then dies without a
   // final result, answer what was heard instead of hanging.
-  static const _partialSilence = Duration(seconds: 3);
+  static const _partialSilence = Duration(milliseconds: 1500);
 
   int _session = 0; // bumped when a session starts or ends
   String _said = ''; // finished phrases of the current session
@@ -185,9 +185,14 @@ class _AwaazScreenState extends State<AwaazScreen>
     _speechReady = await _speech.initialize(
       onError: _onSpeechError,
       onStatus: (status) {
-        // A pass ended (a pause). Keep the session going: the timers decide
-        // when the person has really finished.
+        // A pass ended. Once something was said, the pause means the
+        // person is done: answer it, never reopen the mic. Only before the
+        // first word is the mic restarted, to keep waiting.
         if ((status == 'done' || status == 'notListening') && _isListening) {
+          if (_sessionText.isNotEmpty) {
+            _armEnd(const Duration(milliseconds: 300));
+            return;
+          }
           final session = _session;
           Future.delayed(
             const Duration(milliseconds: 250),
@@ -272,7 +277,7 @@ class _AwaazScreenState extends State<AwaazScreen>
           localeId: lang.speechLocale,
           onDevice: !_allowOnline,
           listenFor: const Duration(seconds: 30),
-          pauseFor: const Duration(seconds: 4),
+          pauseFor: const Duration(milliseconds: 1500),
           partialResults: true,
           cancelOnError: true,
           listenMode: stt.ListenMode.dictation,
@@ -311,9 +316,7 @@ class _AwaazScreenState extends State<AwaazScreen>
       // A phrase ended. Wait a little for more before answering; a yes/no
       // answer is short, so less waiting there.
       _armEnd(
-        _pending.isEmpty
-            ? _silenceToFinish
-            : const Duration(milliseconds: 1000),
+        _pending.isEmpty ? _silenceToFinish : const Duration(milliseconds: 800),
       );
     } else {
       _armEnd(_partialSilence); // still talking
@@ -367,7 +370,7 @@ class _AwaazScreenState extends State<AwaazScreen>
     if (stuck.contains(error.errorMsg)) {
       // The recognizer is stuck. Retry quietly a couple of times; then
       // answer what was heard, or wait for a tap (never a talking loop).
-      if (_stuckRetries++ < 2) {
+      if (_sessionText.isEmpty && _stuckRetries++ < 2) {
         final session = _session;
         Future.delayed(
           const Duration(milliseconds: 600),
@@ -489,17 +492,8 @@ class _AwaazScreenState extends State<AwaazScreen>
 
     await _say(say);
     if (!mounted) return;
-    // Hands-free: listen for the yes/no, or for the repeat, but never more
-    // than two misses in a row (also while a yes/no is pending): then the
-    // big buttons and examples take over instead of a talking loop.
-    final listenAgain =
-        (turn.awaitsConfirmation || turn.retry) && _failures < 2;
-    if (listenAgain && _phase == _Phase.idle) {
-      // Let the recognizer close fully after the last session and the
-      // spoken reply, or the next start fails as 'busy'.
-      await Future.delayed(const Duration(milliseconds: 400));
-      if (mounted && _phase == _Phase.idle) await _listen();
-    }
+    // The mic opens only on a tap: once a sentence is answered it stays
+    // off, and the yes/no is a button press (or another tap on the mic).
   }
 
   Future<bool> _save(List<ParsedVoiceItem> items) async {
