@@ -11,7 +11,8 @@ class ProPaywallScreen extends StatefulWidget {
   static Future<bool?> show(BuildContext context, {String? triggerReason}) {
     HapticFeedback.lightImpact();
     // Demo and hackathon builds: --dart-define=DHANPATH_UNLOCK_PRO=true
-    if (kUnlockPro || ProPurchaseService.instance.isPro) return Future.value(true);
+    if (kUnlockPro || ProPurchaseService.instance.isPro)
+      return Future.value(true);
     return Navigator.push<bool>(
       context,
       MaterialPageRoute(

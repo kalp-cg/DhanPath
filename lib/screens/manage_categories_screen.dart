@@ -77,7 +77,9 @@ class _ManageCategoriesScreenState extends State<ManageCategoriesScreen>
           child: Container(
             margin: const EdgeInsets.symmetric(horizontal: 20),
             decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: borderColor, width: 1.0)),
+              border: Border(
+                bottom: BorderSide(color: borderColor, width: 1.0),
+              ),
             ),
             child: TabBar(
               controller: _tabController,
@@ -85,8 +87,15 @@ class _ManageCategoriesScreenState extends State<ManageCategoriesScreen>
               unselectedLabelColor: textMuted,
               indicatorColor: heroGreen,
               indicatorWeight: 3,
-              labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, letterSpacing: 0.5),
-              unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              labelStyle: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 13,
+                letterSpacing: 0.5,
+              ),
+              unselectedLabelStyle: const TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
               tabs: const [
                 Tab(text: 'EXPENSES'),
                 Tab(text: 'INCOME'),
@@ -115,7 +124,10 @@ class _ManageCategoriesScreenState extends State<ManageCategoriesScreen>
           children: [
             const Icon(Icons.category_outlined, size: 48, color: textMuted),
             const SizedBox(height: 12),
-            const Text('No categories found', style: TextStyle(color: textMuted, fontSize: 14)),
+            const Text(
+              'No categories found',
+              style: TextStyle(color: textMuted, fontSize: 14),
+            ),
             const SizedBox(height: 16),
             ElevatedButton.icon(
               onPressed: _showAddCategoryDialog,
@@ -124,7 +136,9 @@ class _ManageCategoriesScreenState extends State<ManageCategoriesScreen>
               style: ElevatedButton.styleFrom(
                 backgroundColor: heroGreen,
                 foregroundColor: Colors.white,
-                shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.zero,
+                ),
               ),
             ),
           ],
@@ -144,7 +158,10 @@ class _ManageCategoriesScreenState extends State<ManageCategoriesScreen>
             border: Border.all(color: borderColor, width: 1.0),
           ),
           child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 4,
+            ),
             leading: Container(
               width: 40,
               height: 40,
@@ -174,7 +191,11 @@ class _ManageCategoriesScreenState extends State<ManageCategoriesScreen>
                     ),
                   )
                 : IconButton(
-                    icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFDC2626), size: 20),
+                    icon: const Icon(
+                      Icons.delete_outline_rounded,
+                      color: Color(0xFFDC2626),
+                      size: 20,
+                    ),
                     onPressed: () => _deleteCategory(category),
                   ),
           ),
@@ -217,15 +238,26 @@ class _ManageCategoriesScreenState extends State<ManageCategoriesScreen>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('CANCEL', style: TextStyle(color: textMuted, fontWeight: FontWeight.w700)),
+            child: const Text(
+              'CANCEL',
+              style: TextStyle(color: textMuted, fontWeight: FontWeight.w700),
+            ),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFFDC2626),
-              shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+              shape: const RoundedRectangleBorder(
+                borderRadius: BorderRadius.zero,
+              ),
             ),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('DELETE', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+            child: const Text(
+              'DELETE',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
         ],
       ),
@@ -370,15 +402,26 @@ class _AddCategoryDialogState extends State<AddCategoryDialog> {
                   ),
                 ),
                 items: const [
-                  DropdownMenuItem(value: 'expense', child: Text('Expense', style: TextStyle(color: textDark))),
-                  DropdownMenuItem(value: 'income', child: Text('Income', style: TextStyle(color: textDark))),
+                  DropdownMenuItem(
+                    value: 'expense',
+                    child: Text('Expense', style: TextStyle(color: textDark)),
+                  ),
+                  DropdownMenuItem(
+                    value: 'income',
+                    child: Text('Income', style: TextStyle(color: textDark)),
+                  ),
                 ],
                 onChanged: (val) => setState(() => _type = val!),
               ),
               const SizedBox(height: 16),
               const Text(
                 'SELECT ICON',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: textMuted, letterSpacing: 0.8),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: textMuted,
+                  letterSpacing: 0.8,
+                ),
               ),
               const SizedBox(height: 8),
               Wrap(
@@ -393,7 +436,10 @@ class _AddCategoryDialogState extends State<AddCategoryDialog> {
                       height: 40,
                       decoration: BoxDecoration(
                         color: isSelected ? heroGreen : sageTint,
-                        border: Border.all(color: isSelected ? heroGreen : borderColor, width: 1.0),
+                        border: Border.all(
+                          color: isSelected ? heroGreen : borderColor,
+                          width: 1.0,
+                        ),
                       ),
                       child: Icon(
                         _getIconData(icon),
@@ -411,16 +457,24 @@ class _AddCategoryDialogState extends State<AddCategoryDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('CANCEL', style: TextStyle(color: textMuted, fontWeight: FontWeight.w700)),
+          child: const Text(
+            'CANCEL',
+            style: TextStyle(color: textMuted, fontWeight: FontWeight.w700),
+          ),
         ),
         ElevatedButton(
           onPressed: _saveCategory,
           style: ElevatedButton.styleFrom(
             backgroundColor: heroGreen,
             foregroundColor: Colors.white,
-            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.zero,
+            ),
           ),
-          child: const Text('SAVE CATEGORY', style: TextStyle(fontWeight: FontWeight.w700)),
+          child: const Text(
+            'SAVE CATEGORY',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
         ),
       ],
     );

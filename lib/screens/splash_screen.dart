@@ -19,7 +19,8 @@ class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _scale;
-  late Animation<double> _fadeIn;
+  late Animation<double> _settle;
+  late Animation<double> _wordmarkFade;
   late Animation<double> _lineProgress;
   late Animation<double> _subtitleFade;
   late Animation<double> _fadeOut;
@@ -31,29 +32,29 @@ class _SplashScreenState extends State<SplashScreen>
 
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2100),
+      duration: const Duration(milliseconds: 1600),
     );
 
-    // 1. Logo emergence: scale + opacity (0.0 to 0.40)
-    _fadeIn = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.35, curve: Curves.easeOutCubic),
-      ),
+    // 1. Continue from the native launch screen: the emblem is already
+    //    visible at the centre, so it starts fully opaque and slightly larger,
+    //    then settles upward to make room for the name (0.0 to 0.35).
+    _settle = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.0, 0.35, curve: Curves.easeOutCubic),
     );
 
-    _scale = Tween<double>(begin: 0.90, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.45, curve: Curves.easeOutBack),
-      ),
+    _scale = Tween<double>(begin: 1.25, end: 1.0).animate(_settle);
+
+    // 2. Name appears under the emblem and its path line draws (0.25 to 0.65)
+    _wordmarkFade = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.25, 0.5, curve: Curves.easeOut),
     );
 
-    // 2. Signature saffron path line drawing (0.30 to 0.72)
     _lineProgress = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
-        curve: const Interval(0.30, 0.72, curve: Curves.easeInOutCubic),
+        curve: const Interval(0.30, 0.65, curve: Curves.easeInOutCubic),
       ),
     );
 
@@ -113,10 +114,10 @@ class _SplashScreenState extends State<SplashScreen>
         child: AnimatedBuilder(
           animation: _controller,
           builder: (context, _) {
-            final overallOpacity = (_fadeIn.value * _fadeOut.value).clamp(
-              0.0,
-              1.0,
-            );
+            final overallOpacity = _fadeOut.value.clamp(0.0, 1.0);
+            // Moves the column so the emblem sits at the exact screen centre
+            // at t=0, where the native launch icon was drawn.
+            final lift = 55.0 * (1 - _settle.value);
 
             return Opacity(
               opacity: overallOpacity,
@@ -124,8 +125,8 @@ class _SplashScreenState extends State<SplashScreen>
                 children: [
                   // Center Brand Presentation
                   Center(
-                    child: Transform.scale(
-                      scale: _scale.value,
+                    child: Transform.translate(
+                      offset: Offset(0, lift),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -140,20 +141,24 @@ class _SplashScreenState extends State<SplashScreen>
                                 ),
                               ],
                             ),
-                            child: DhanPathSquareMark(
-                              size: 78,
-                              lineProgress: _lineProgress.value,
+                            child: Transform.scale(
+                              scale: _scale.value,
+                              // The native icon already shows the full line.
+                              child: const DhanPathSquareMark(size: 78),
                             ),
                           ),
 
                           const SizedBox(height: 28),
 
                           // 2. Full Wordmark "धनPath" with dynamic stroke animation
-                          DhanPathLogo(
-                            fontSize: 38,
-                            isDark: isDark,
-                            showSubtitle: false,
-                            lineProgress: _lineProgress.value,
+                          Opacity(
+                            opacity: _wordmarkFade.value,
+                            child: DhanPathLogo(
+                              fontSize: 38,
+                              isDark: isDark,
+                              showSubtitle: false,
+                              lineProgress: _lineProgress.value,
+                            ),
                           ),
 
                           const SizedBox(height: 16),

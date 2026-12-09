@@ -14,8 +14,10 @@ import '../models/transaction_model.dart';
 import '../providers/transaction_provider.dart';
 import '../services/awaaz/awaaz_engine.dart';
 import '../services/awaaz/awaaz_language.dart';
+import '../services/budget_service.dart';
 import '../services/compound_voice_parser.dart';
 import '../services/general_voice_service.dart';
+import '../services/smart_ledger_service.dart';
 import '../widgets/text_prompt_dialog.dart';
 import 'monthly_budget_screen.dart';
 
@@ -85,6 +87,13 @@ class _AwaazScreenState extends State<AwaazScreen>
   Timer? _endTimer;
   Timer? _maxTimer;
   int _stuckRetries = 0;
+  double? _safeToSpend;
+  bool _safeConfigured = false;
+  double _receivableLoans = 0;
+  double _payableLoans = 0;
+  int _activeLoanCount = 0;
+  double _cardDues = 0;
+  int _activeCardCount = 0;
 
   bool get _isListening => _phase == _Phase.listening;
 
@@ -112,6 +121,29 @@ class _AwaazScreenState extends State<AwaazScreen>
     });
     final provider = context.read<TransactionProvider>();
     unawaited(provider.refreshMonthlyBudget());
+    unawaited(_loadAdvisorFacts());
+  }
+
+  Future<void> _loadAdvisorFacts() async {
+    try {
+      final safe = await BudgetService().calculateSafeToSpend();
+      final loans = await SmartLedgerService().getLoans(includeSettled: false);
+      final cards = await SmartLedgerService().getCreditCardSummaries();
+      if (!mounted) return;
+      setState(() {
+        _safeToSpend = safe.safeToSpend;
+        _safeConfigured = safe.hasConfiguredAccounts;
+        _activeLoanCount = loans.where((l) => !l.isSettled).length;
+        _receivableLoans = loans
+            .where((l) => !l.isSettled && l.direction == 'LENT')
+            .fold<double>(0.0, (s, l) => s + l.remainingAmount);
+        _payableLoans = loans
+            .where((l) => !l.isSettled && l.direction == 'BORROWED')
+            .fold<double>(0.0, (s, l) => s + l.remainingAmount);
+        _activeCardCount = cards.length;
+        _cardDues = cards.fold<double>(0.0, (s, c) => s + c.outstandingDue);
+      });
+    } catch (_) {}
   }
 
   @override
@@ -154,7 +186,10 @@ class _AwaazScreenState extends State<AwaazScreen>
         // when the person has really finished.
         if ((status == 'done' || status == 'notListening') && _isListening) {
           final session = _session;
-          Future.delayed(const Duration(milliseconds: 250), () => _startPass(session));
+          Future.delayed(
+            const Duration(milliseconds: 250),
+            () => _startPass(session),
+          );
         }
       },
     );
@@ -168,12 +203,23 @@ class _AwaazScreenState extends State<AwaazScreen>
 
     final mic = await Permission.microphone.request();
     if (!mic.isGranted) {
-      _show(_t('माइक की अनुमति दीजिए।', 'માઇકની પરવાનગી આપો.', 'Please allow the microphone.'));
+      _show(
+        _t(
+          'माइक की अनुमति दीजिए।',
+          'માઇકની પરવાનગી આપો.',
+          'Please allow the microphone.',
+        ),
+      );
       return;
     }
     if (!await _ensureSpeech()) {
-      _show(_t('इस फ़ोन पर आवाज़ पहचान उपलब्ध नहीं है।', 'આ ફોન પર અવાજ ઓળખ ઉપલબ્ધ નથી.',
-          'Speech recognition is not available on this phone.'));
+      _show(
+        _t(
+          'इस फ़ोन पर आवाज़ पहचान उपलब्ध नहीं है।',
+          'આ ફોન પર અવાજ ઓળખ ઉપલબ્ધ નથી.',
+          'Speech recognition is not available on this phone.',
+        ),
+      );
       return;
     }
     if (!mounted) return;
@@ -195,7 +241,8 @@ class _AwaazScreenState extends State<AwaazScreen>
 
   Future<void> _startPass(int session) async {
     final lang = _lang;
-    if (!mounted || lang == null || !_isListening || session != _session) return;
+    if (!mounted || lang == null || !_isListening || session != _session)
+      return;
     if (_speech.isListening) return;
     try {
       await _speech.listen(
@@ -220,7 +267,8 @@ class _AwaazScreenState extends State<AwaazScreen>
     _endTimer = Timer(after, _finishSession);
   }
 
-  String get _sessionText => [_said, _partial].where((t) => t.trim().isNotEmpty).join(' ').trim();
+  String get _sessionText =>
+      [_said, _partial].where((t) => t.trim().isNotEmpty).join(' ').trim();
 
   void _onResult(SpeechRecognitionResult result, int session) {
     if (!mounted || session != _session || !_isListening) return;
@@ -238,7 +286,11 @@ class _AwaazScreenState extends State<AwaazScreen>
     if (result.finalResult) {
       // A phrase ended. Wait a little for more before answering; a yes/no
       // answer is short, so less waiting there.
-      _armEnd(_pending.isEmpty ? _silenceToFinish : const Duration(milliseconds: 1000));
+      _armEnd(
+        _pending.isEmpty
+            ? _silenceToFinish
+            : const Duration(milliseconds: 1000),
+      );
     } else {
       _endTimer?.cancel(); // still talking
     }
@@ -265,17 +317,27 @@ class _AwaazScreenState extends State<AwaazScreen>
   Future<void> _onSpeechError(SpeechRecognitionError error) async {
     debugPrint('Awaaz speech error: ${error.errorMsg}');
     if (!mounted || !_isListening) return;
-    const packMissing = {'error_language_unavailable', 'error_language_not_supported', 'error_server_disconnected'};
+    const packMissing = {
+      'error_language_unavailable',
+      'error_language_not_supported',
+      'error_server_disconnected',
+    };
     const stuck = {'error_client', 'error_busy', 'error_recognizer_busy'};
     if (packMissing.contains(error.errorMsg) && !_allowOnline) {
       await _stopSession();
       _offerOnline();
       return;
     }
-    if (error.errorMsg == 'error_network' || error.errorMsg == 'error_network_timeout') {
+    if (error.errorMsg == 'error_network' ||
+        error.errorMsg == 'error_network_timeout') {
       await _stopSession();
-      _show(_t('इंटरनेट नहीं मिला। गुजराती/हिन्दी पहचान के लिए इंटरनेट चाहिए।',
-          'ઇન્ટરનેટ નથી. ઓનલાઇન ઓળખ માટે ઇન્ટરનેટ જોઈએ.', 'No internet. Online recognition needs a connection.'));
+      _show(
+        _t(
+          'इंटरनेट नहीं मिला। गुजराती/हिन्दी पहचान के लिए इंटरनेट चाहिए।',
+          'ઇન્ટરનેટ નથી. ઓનલાઇન ઓળખ માટે ઇન્ટરનેટ જોઈએ.',
+          'No internet. Online recognition needs a connection.',
+        ),
+      );
       return;
     }
     if (stuck.contains(error.errorMsg)) {
@@ -283,7 +345,10 @@ class _AwaazScreenState extends State<AwaazScreen>
       // answer what was heard, or wait for a tap (never a talking loop).
       if (_stuckRetries++ < 2) {
         final session = _session;
-        Future.delayed(const Duration(milliseconds: 600), () => _startPass(session));
+        Future.delayed(
+          const Duration(milliseconds: 600),
+          () => _startPass(session),
+        );
         return;
       }
       if (_sessionText.isNotEmpty) {
@@ -353,6 +418,13 @@ class _AwaazScreenState extends State<AwaazScreen>
       todaySpent: p.todaySpent,
       monthlyBudget: p.monthlyBudget,
       monthSpent: p.currentMonthBreakdown.expenses,
+      safeToSpend: _safeToSpend,
+      safeAccountsConfigured: _safeConfigured,
+      receivableLoans: _receivableLoans,
+      payableLoans: _payableLoans,
+      activeLoanCount: _activeLoanCount,
+      cardDuesTotal: _cardDues,
+      activeCardCount: _activeCardCount,
     );
   }
 

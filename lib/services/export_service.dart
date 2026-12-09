@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:flutter/services.dart';
 import '../models/transaction_model.dart';
 import '../services/database_helper.dart';
+import '../services/smart_ledger_service.dart';
 
 bool isDateWithinInclusiveRange(
   DateTime date,
@@ -19,30 +20,90 @@ bool isDateWithinInclusiveRange(
 }
 
 class ExportService {
+  static const Set<String> taxTagKeywords = {
+    'tax deductible',
+    'tax',
+    'gst',
+    'business',
+    '80c',
+    '80d',
+  };
+
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
+
+  static bool isTaxDeductibleMatch(Transaction t, List<String> tagNames) {
+    for (final tag in tagNames) {
+      final norm = tag.trim().toLowerCase();
+      if (taxTagKeywords.contains(norm) ||
+          norm.contains('tax') ||
+          norm.contains('gst')) {
+        return true;
+      }
+    }
+    final desc = '${t.merchantName} ${t.description ?? ''}'.toLowerCase();
+    return desc.contains('gstin') || desc.contains('tax deductible');
+  }
+
+  Future<({List<Transaction> transactions, Map<int, List<String>> tagsById})>
+      getFilteredTransactions({
+    required DateTime startDate,
+    required DateTime endDate,
+    bool taxDeductibleOnly = false,
+  }) async {
+    final all = await _dbHelper.readAllTransactions();
+    final inRange = all
+        .where(
+          (t) =>
+              SmartLedgerService.countsInAnalytics(t) &&
+              isDateWithinInclusiveRange(t.date, startDate, endDate),
+        )
+        .toList();
+
+    final ids = inRange.map((t) => t.id).whereType<int>().toList();
+    final tagsById = await _dbHelper.getTagNamesForTransactions(ids);
+
+    if (!taxDeductibleOnly) {
+      return (transactions: inRange, tagsById: tagsById);
+    }
+
+    final taxFiltered = inRange
+        .where((t) => isTaxDeductibleMatch(t, tagsById[t.id] ?? const []))
+        .toList();
+    return (transactions: taxFiltered, tagsById: tagsById);
+  }
 
   Future<void> exportTransactions({
     required DateTime startDate,
     required DateTime endDate,
     bool isPdf = false,
+    bool taxDeductibleOnly = false,
   }) async {
-    final transactions = await _dbHelper.readAllTransactions();
-    final filtered = transactions
-        .where((t) => isDateWithinInclusiveRange(t.date, startDate, endDate))
-        .toList();
+    final result = await getFilteredTransactions(
+      startDate: startDate,
+      endDate: endDate,
+      taxDeductibleOnly: taxDeductibleOnly,
+    );
+    final filtered = result.transactions;
 
     if (filtered.isEmpty) {
-      throw Exception('No transactions found in the selected range');
+      throw Exception(
+        taxDeductibleOnly
+            ? 'No Tax / GST tagged transactions found in this period'
+            : 'No transactions found in the selected range',
+      );
     }
 
     if (isPdf) {
       await _generateAndSharePdf(filtered, startDate, endDate);
     } else {
-      await _generateAndShareCsv(filtered);
+      await _generateAndShareCsv(filtered, tagsById: result.tagsById);
     }
   }
 
-  Future<void> _generateAndShareCsv(List<Transaction> transactions) async {
+  Future<void> _generateAndShareCsv(
+    List<Transaction> transactions, {
+    Map<int, List<String>> tagsById = const {},
+  }) async {
     List<List<dynamic>> rows = [];
 
     // Header
@@ -55,10 +116,12 @@ class ExportService {
       'Description',
       'Bank',
       'Account Number',
+      'Tags',
     ]);
 
     // Data
     for (var t in transactions) {
+      final tags = t.id != null ? (tagsById[t.id!] ?? const <String>[]) : const <String>[];
       rows.add([
         DateFormat('yyyy-MM-dd HH:mm').format(t.date),
         t.merchantName,
@@ -68,6 +131,7 @@ class ExportService {
         t.description,
         t.bankName,
         t.accountNumber,
+        tags.join(', '),
       ]);
     }
 

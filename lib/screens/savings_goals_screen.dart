@@ -90,20 +90,13 @@ class _GoalCard extends StatelessWidget {
     final remaining = goal.targetAmount - goal.currentAmount;
     final daysLeft = goal.targetDate.difference(DateTime.now()).inDays;
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 16),
-      elevation: isDark ? 0 : 2,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: isDark
-            ? BorderSide(color: Colors.white.withValues(alpha: 0.06))
-            : BorderSide.none,
-      ),
+    return Material(
+      color: const Color(0xFFFBFAF6),
+      shape: const Border.fromBorderSide(BorderSide(color: Color(0xFFD9D3C5))),
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
         onTap: () => _showGoalDetail(context),
         child: Padding(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -111,20 +104,16 @@ class _GoalCard extends StatelessWidget {
               Row(
                 children: [
                   Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: cs.primaryContainer,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Icon(
-                      Icons
-                          .track_changes_rounded, // TODO: Use actual icon mapping
-                      color: cs.onPrimaryContainer,
-                      size: 24,
+                    width: 44,
+                    height: 44,
+                    color: const Color(0xFFDEE7DF),
+                    child: const Icon(
+                      Icons.track_changes_rounded,
+                      color: Color(0xFF14532D),
+                      size: 22,
                     ),
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -148,41 +137,35 @@ class _GoalCard extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
-                      vertical: 6,
+                      vertical: 5,
                     ),
-                    decoration: BoxDecoration(
-                      color: progress >= 100
-                          ? AppTheme.budgetSuccess.withValues(alpha: 0.15)
-                          : cs.primary.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(100),
-                    ),
+                    color: progress >= 100
+                        ? const Color(0xFFDEE7DF)
+                        : const Color(0xFFF5F2EB),
                     child: Text(
                       '${progress.toStringAsFixed(0)}%',
                       style: TextStyle(
                         fontSize: 12,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                         color: progress >= 100
-                            ? AppTheme.budgetSuccess
-                            : cs.primary,
+                            ? const Color(0xFF14532D)
+                            : const Color(0xFFD97706),
                       ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 18),
               // Progress Bar
-              ClipRRect(
-                borderRadius: BorderRadius.circular(100),
-                child: LinearProgressIndicator(
-                  value: progress / 100,
-                  backgroundColor: isDark
-                      ? Colors.white.withValues(alpha: 0.06)
-                      : cs.surfaceContainerHighest,
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    progress >= 100 ? AppTheme.budgetSuccess : cs.primary,
-                  ),
-                  minHeight: 8,
+              LinearProgressIndicator(
+                value: progress / 100,
+                backgroundColor: const Color(0xFFF5F2EB),
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  progress >= 100
+                      ? const Color(0xFF14532D)
+                      : const Color(0xFFD97706),
                 ),
+                minHeight: 7,
               ),
               const SizedBox(height: 16),
               // Footer Stats
@@ -284,15 +267,14 @@ class _AddEditGoalSheetState extends State<_AddEditGoalSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
 
     return Container(
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom,
       ),
-      decoration: BoxDecoration(
-        color: isDark ? cs.surface : Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      decoration: const BoxDecoration(
+        color: Color(0xFFFBFAF6),
+        border: Border(top: BorderSide(color: Color(0xFFD9D3C5))),
       ),
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -304,10 +286,7 @@ class _AddEditGoalSheetState extends State<_AddEditGoalSheet> {
               child: Container(
                 width: 48,
                 height: 4,
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.white24 : Colors.black12,
-                  borderRadius: BorderRadius.circular(4),
-                ),
+                color: const Color(0xFFD9D3C5),
               ),
             ),
             const SizedBox(height: 24),
@@ -320,13 +299,11 @@ class _AddEditGoalSheetState extends State<_AddEditGoalSheet> {
             const SizedBox(height: 24),
             TextField(
               controller: _nameController,
-              decoration: InputDecoration(
+              decoration: const InputDecoration(
                 labelText: 'Goal Name',
                 hintText: 'e.g. Dream Vacation',
-                prefixIcon: const Icon(Icons.star_rounded),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
+                prefixIcon: Icon(Icons.star_rounded),
+                border: OutlineInputBorder(borderRadius: BorderRadius.zero),
               ),
             ),
             const SizedBox(height: 16),
@@ -339,8 +316,8 @@ class _AddEditGoalSheetState extends State<_AddEditGoalSheet> {
                 labelText: 'Target Amount (${CurrencyHelper.symbol})',
                 hintText: '0',
                 prefixIcon: const Icon(Icons.account_balance_wallet_rounded),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
+                border: const OutlineInputBorder(
+                  borderRadius: BorderRadius.zero,
                 ),
               ),
             ),
@@ -357,12 +334,10 @@ class _AddEditGoalSheetState extends State<_AddEditGoalSheet> {
                   setState(() => _targetDate = date);
                 }
               },
-              borderRadius: BorderRadius.circular(16),
               child: Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   border: Border.all(color: cs.outline),
-                  borderRadius: BorderRadius.circular(16),
                 ),
                 child: Row(
                   children: [
@@ -390,8 +365,9 @@ class _AddEditGoalSheetState extends State<_AddEditGoalSheet> {
               child: FilledButton(
                 onPressed: _saveGoal,
                 style: FilledButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+                  backgroundColor: const Color(0xFF14532D),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.zero,
                   ),
                 ),
                 child: Text(
@@ -454,15 +430,14 @@ class _GoalDetailSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
 
     return Container(
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom,
       ),
-      decoration: BoxDecoration(
-        color: isDark ? cs.surface : Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      decoration: const BoxDecoration(
+        color: Color(0xFFFBFAF6),
+        border: Border(top: BorderSide(color: Color(0xFFD9D3C5))),
       ),
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -473,10 +448,7 @@ class _GoalDetailSheet extends StatelessWidget {
               child: Container(
                 width: 48,
                 height: 4,
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.white24 : Colors.black12,
-                  borderRadius: BorderRadius.circular(4),
-                ),
+                color: const Color(0xFFD9D3C5),
               ),
             ),
             const SizedBox(height: 24),
@@ -503,8 +475,9 @@ class _GoalDetailSheet extends StatelessWidget {
                     label: const Text('Add Money'),
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                      backgroundColor: const Color(0xFF14532D),
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.zero,
                       ),
                     ),
                   ),
@@ -525,8 +498,8 @@ class _GoalDetailSheet extends StatelessWidget {
                     label: const Text('Edit Goal'),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.zero,
                       ),
                     ),
                   ),

@@ -68,7 +68,20 @@ class SplitBillParser {
       r'(?:from|to|by|with)\s+([A-Za-z\s]+?)(?:\s+owes|\s+owe|\s+paid|\s+for|$)',
     );
     final match = pattern.firstMatch(sms);
-    return match != null ? match.group(1)!.trim() : 'Friend';
+    if (match != null) {
+      final candidate = match.group(1)!.trim();
+      if (candidate.isNotEmpty) return candidate;
+    }
+
+    final subjectMatch = RegExp(
+      r'^([A-Za-z][A-Za-z\s]{1,24}?)\s+(?:owes|owe|paid)\b',
+      caseSensitive: false,
+    ).firstMatch(sms.trim());
+    if (subjectMatch != null) {
+      final candidate = subjectMatch.group(1)!.trim();
+      if (candidate.toLowerCase() != 'you') return candidate;
+    }
+    return 'Friend';
   }
 
   static String _extractBillName(String sms, String lower) {
@@ -92,9 +105,18 @@ class SplitBillParser {
   }
 
   static bool _isPaidByMe(String lower) {
-    return lower.contains('you owe') ||
+    if (lower.contains('you owe') ||
         lower.contains('you pay') ||
-        lower.contains('owes me');
+        lower.contains('paid for you')) {
+      return false;
+    }
+    if (lower.contains('owes me') ||
+        lower.contains('owes you') ||
+        lower.contains('you paid') ||
+        lower.contains('paid by you')) {
+      return true;
+    }
+    return true;
   }
 }
 

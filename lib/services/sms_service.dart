@@ -6,12 +6,15 @@ import 'package:telephony/telephony.dart';
 import 'package:sqflite/sqflite.dart' hide Transaction;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:timezone/data/latest_all.dart' as tz;
+import 'package:timezone/timezone.dart' as tz;
 import 'database_helper.dart';
 import 'emi_parser.dart';
 import 'split_bill_parser.dart';
 import 'bill_reminder_parser.dart';
 import 'smart_notification_engine.dart';
 import 'rule_service.dart';
+import 'taught_sms_service.dart';
 import 'duplicate_detector.dart';
 import 'unrecognized_sms_policy.dart';
 import '../core/parsers/bank_parser_factory.dart';
@@ -25,6 +28,11 @@ void backgroundMessageHandler(SmsMessage message) async {
   DartPluginRegistrant.ensureInitialized();
   silenceLogsInRelease();
 
+  try {
+    tz.initializeTimeZones();
+    tz.setLocalLocation(tz.getLocation('Asia/Kolkata'));
+  } catch (_) {}
+
   // MUST initialize notifications for background isolates!
   await NotificationService().initialize();
 
@@ -35,8 +43,14 @@ void backgroundMessageHandler(SmsMessage message) async {
   if (sender != null && body != null && date != null) {
     final receivedDate = DateTime.fromMillisecondsSinceEpoch(date);
 
-    // Process as regular transaction
-    final parsedTxn = BankParserFactory.parseTransaction(body, sender, date);
+    // Process as regular transaction (built-in parsers, then user-taught templates)
+    final parsedTxn =
+        BankParserFactory.parseTransaction(body, sender, date) ??
+        await TaughtSmsService().tryParseWithActiveTemplates(
+          body,
+          sender,
+          date,
+        );
 
     if (parsedTxn != null) {
       final transaction = parsedTxn.toTransaction();
@@ -67,11 +81,24 @@ void backgroundMessageHandler(SmsMessage message) async {
         return;
       }
 
-      // Apply user automation rules
-      final processed = await RuleService().applyRules(transaction);
+      // Apply user automation rules (including blocking rules)
+      final eval = await RuleService().evaluateTransaction(
+        transaction,
+        allowBlock: true,
+        resolveCategory: true,
+      );
+      if (eval.isBlocked) {
+        debugPrint(
+          '🚫 Blocked SMS transaction by rule "${eval.blockedByRule?.name}": '
+          '${transaction.merchantName} Rs.${transaction.amount}',
+        );
+        return;
+      }
+      final processed = eval.transaction;
 
       // Save transaction and capture the auto-generated ID
       final transactionId = await DatabaseHelper.instance.create(processed);
+      await RuleService().persistPostSaveEffects(transactionId, eval);
 
       // ==================== AUTO-DETECT & UPDATE FEATURES ====================
 
@@ -168,7 +195,7 @@ void backgroundMessageHandler(SmsMessage message) async {
         'Business': 'Business',
       };
 
-      final tagName = categoryTags[transaction.category] ?? 'Personal';
+      final tagName = categoryTags[processed.category] ?? 'Personal';
       final tags = await db.query(
         'expense_tags',
         where: 'name = ?',
@@ -181,6 +208,13 @@ void backgroundMessageHandler(SmsMessage message) async {
           'created_at': DateTime.now().toIso8601String(),
         }, conflictAlgorithm: ConflictAlgorithm.ignore);
         debugPrint('Transaction auto-tagged: $tagName');
+      }
+      // Re-apply explicit REMOVE_TAG rule overrides if the default tag conflicts
+      if (eval.tagsToRemove.isNotEmpty) {
+        await DatabaseHelper.instance.ensureAndApplyTagChanges(
+          transactionId,
+          remove: eval.tagsToRemove,
+        );
       }
 
       // 4. Check if it's a Bill SMS - auto-create bill reminder
@@ -207,10 +241,10 @@ void backgroundMessageHandler(SmsMessage message) async {
       }
 
       // 5. Update Net Worth if it's a major transaction (asset/liability change)
-      if (transaction.amount > 10000 &&
-          (transaction.category.contains('Investment') ||
-              transaction.category.contains('Loan') ||
-              transaction.category.contains('Deposit'))) {
+      if (processed.amount > 10000 &&
+          (processed.category.contains('Investment') ||
+              processed.category.contains('Loan') ||
+              processed.category.contains('Deposit'))) {
         // Calculate actual totals from assets and liabilities tables
         final assetResult = await db.rawQuery(
           'SELECT COALESCE(SUM(current_value), 0) as total FROM assets',
@@ -234,17 +268,18 @@ void backgroundMessageHandler(SmsMessage message) async {
       }
 
       debugPrint(
-        'Auto-detection complete for transaction: ${transaction.merchantName}',
+        'Auto-detection complete for transaction: ${processed.merchantName}',
       );
 
       // ── Fire smart notification for this new transaction ──
       try {
         await SmartNotificationEngine().onNewTransaction(
-          amount: transaction.amount,
-          merchant: transaction.merchantName,
-          type: transaction.type.name,
-          category: transaction.category,
-          bankName: transaction.bankName,
+          amount: processed.amount,
+          merchant: processed.merchantName,
+          type: processed.type.name,
+          category: processed.category,
+          bankName: processed.bankName,
+          transactionId: transactionId,
         );
       } catch (e) {
         debugPrint('Notification error: $e');
@@ -372,12 +407,19 @@ class SmsService {
           newestTimestamp = message.date!;
         }
 
-        // Process as regular transaction
-        final parsedTxn = BankParserFactory.parseTransaction(
-          message.body!,
-          message.address!,
-          message.date!,
-        );
+        // Process as regular transaction (built-in parsers, then user-taught templates)
+        final parsedTxn =
+            BankParserFactory.parseTransaction(
+              message.body!,
+              message.address!,
+              message.date!,
+            ) ??
+            await TaughtSmsService().tryParseWithActiveTemplates(
+              message.body!,
+              message.address!,
+              message.date!,
+              db: db,
+            );
 
         if (parsedTxn != null) {
           final tsMs = message.date!;
@@ -428,14 +470,29 @@ class SmsService {
             continue;
           }
 
-          // Step 3: Apply automation rules & commit immediately so subsequent SMS in this loop see it.
+          // Step 3: Apply automation rules (and blocking rules) & commit immediately.
           final rawTxn = parsedTxn.toTransaction();
-          final processed = await RuleService().applyRules(rawTxn);
-          await db.insert(
+          final eval = await RuleService().evaluateTransaction(
+            rawTxn,
+            allowBlock: true,
+            resolveCategory: true,
+          );
+          if (eval.isBlocked) {
+            continue;
+          }
+          final processed = eval.transaction;
+          final insertedId = await db.insert(
             'transactions',
             processed.toMap(),
             conflictAlgorithm: ConflictAlgorithm.ignore,
           );
+          if (insertedId > 0) {
+            await RuleService().persistPostSaveEffects(
+              insertedId,
+              eval,
+              executor: db,
+            );
+          }
           committedThisScan.add(
             (amount: amt, type: typ, tsMs: tsMs, ref: ref),
           );

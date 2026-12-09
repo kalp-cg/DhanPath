@@ -1,7 +1,22 @@
 import '../compound_voice_parser.dart';
 import 'indic_text.dart';
 
-enum AwaazIntentKind { logEntry, askLeft, askSpent, yes, no, scam, undo, help, summary, person, unknown }
+enum AwaazIntentKind {
+  logEntry,
+  askLeft,
+  askSpent,
+  askSafeToSpend,
+  askLoans,
+  askCardBills,
+  yes,
+  no,
+  scam,
+  undo,
+  help,
+  summary,
+  person,
+  unknown,
+}
 
 enum AwaazPeriod { today, week, month }
 
@@ -84,6 +99,18 @@ class AwaazIntentParser {
     'please', 'show', 'tell', 'read', 'pura', 'poora', 'पूरा', 'આખો', 'सारा', 'saara',
   };
 
+  static const _safeSpend = {
+    'safe', 'surakshit', 'safely',
+  };
+
+  static const _loans = {
+    'loan', 'loans', 'udhaar', 'udhar', 'karz', 'lent', 'borrowed', 'उधार', 'कर्ज', 'लोन', 'ઉધાર', 'લોન',
+  };
+
+  static const _cardBills = {
+    'card', 'credit', 'cards', 'कार्ड', 'કાર્ડ',
+  };
+
   static const _week = {
     'hafte', 'hafta', 'week', 'athvadiye', 'athvadiya',
     'हफ्ते', 'हफ़्ते', 'हफ्ता', 'सप्ताह', 'અઠવાડિયે', 'અઠવાડિયા', 'અઠવાડિયું',
@@ -140,6 +167,21 @@ class AwaazIntentParser {
     final period = any(_week)
         ? AwaazPeriod.week
         : (any(_month) ? AwaazPeriod.month : AwaazPeriod.today);
+
+    if (!hasDigits &&
+        (any(_safeSpend) || text.contains('safe to spend'))) {
+      return const AwaazIntent(AwaazIntentKind.askSafeToSpend);
+    }
+    if (!hasDigits && any(_loans)) {
+      return const AwaazIntent(AwaazIntentKind.askLoans);
+    }
+    if (!hasDigits &&
+        (text.contains('card bill') ||
+            text.contains('credit card') ||
+            text.contains('card due') ||
+            (any(_cardBills) && (any(_left) || text.contains('bill') || text.contains('due'))))) {
+      return const AwaazIntent(AwaazIntentKind.askCardBills);
+    }
 
     if (!hasDigits && any(_left)) {
       return AwaazIntent(AwaazIntentKind.askLeft, period: period);

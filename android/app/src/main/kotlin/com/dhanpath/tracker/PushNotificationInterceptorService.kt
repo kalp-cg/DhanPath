@@ -4,10 +4,16 @@ import android.app.Notification
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import io.flutter.FlutterInjector
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.dart.DartExecutor
+import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -18,6 +24,7 @@ class PushNotificationInterceptorService : NotificationListenerService() {
         const val ACTION_NOTIFICATION_RECEIVED = "com.dhanpath.tracker.PUSH_NOTIFICATION_RECEIVED"
         private const val PREFS_NAME = "dhanpath_push_storage"
         private const val KEY_PENDING_NOTIFS = "pending_notifications"
+        private val queueLock = Any()
 
         @Volatile
         var instance: PushNotificationInterceptorService? = null
@@ -94,41 +101,45 @@ class PushNotificationInterceptorService : NotificationListenerService() {
         }
 
         fun enqueuePendingNotification(context: Context, item: Map<String, Any>) {
-            try {
-                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                val raw = prefs.getString(KEY_PENDING_NOTIFS, "[]") ?: "[]"
-                val array = JSONArray(raw)
-                val obj = JSONObject()
-                item.forEach { (k, v) -> obj.put(k, v) }
-                array.put(obj)
-                prefs.edit().putString(KEY_PENDING_NOTIFS, array.toString()).apply()
-                Log.i(TAG, "Persisted notification to SharedPreferences. Total in queue: ${array.length()}")
-            } catch (e: Exception) {
-                Log.e(TAG, "Error persisting notification to SharedPreferences: ${e.message}")
+            synchronized(queueLock) {
+                try {
+                    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    val raw = prefs.getString(KEY_PENDING_NOTIFS, "[]") ?: "[]"
+                    val array = JSONArray(raw)
+                    val obj = JSONObject()
+                    item.forEach { (k, v) -> obj.put(k, v) }
+                    array.put(obj)
+                    prefs.edit().putString(KEY_PENDING_NOTIFS, array.toString()).commit()
+                    Log.i(TAG, "Persisted notification to SharedPreferences. Total in queue: ${array.length()}")
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error persisting notification to SharedPreferences: ${e.message}")
+                }
             }
         }
 
         fun drainPendingNotifications(context: Context): List<Map<String, Any>> {
             val result = mutableListOf<Map<String, Any>>()
-            try {
-                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                val raw = prefs.getString(KEY_PENDING_NOTIFS, "[]") ?: "[]"
-                val array = JSONArray(raw)
-                for (i in 0 until array.length()) {
-                    val obj = array.getJSONObject(i)
-                    val map = mutableMapOf<String, Any>()
-                    val keys = obj.keys()
-                    while (keys.hasNext()) {
-                        val key = keys.next()
-                        map[key] = obj.get(key)
+            synchronized(queueLock) {
+                try {
+                    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    val raw = prefs.getString(KEY_PENDING_NOTIFS, "[]") ?: "[]"
+                    val array = JSONArray(raw)
+                    for (i in 0 until array.length()) {
+                        val obj = array.getJSONObject(i)
+                        val map = mutableMapOf<String, Any>()
+                        val keys = obj.keys()
+                        while (keys.hasNext()) {
+                            val key = keys.next()
+                            map[key] = obj.get(key)
+                        }
+                        result.add(map)
                     }
-                    result.add(map)
+                    // Clear drained items synchronously under lock
+                    prefs.edit().remove(KEY_PENDING_NOTIFS).commit()
+                    Log.i(TAG, "Drained ${result.size} pending notifications from SharedPreferences")
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error draining pending notifications: ${e.message}")
                 }
-                // Clear drained items
-                prefs.edit().remove(KEY_PENDING_NOTIFS).apply()
-                Log.i(TAG, "Drained ${result.size} pending notifications from SharedPreferences")
-            } catch (e: Exception) {
-                Log.e(TAG, "Error draining pending notifications: ${e.message}")
             }
             return result
         }
@@ -168,6 +179,89 @@ class PushNotificationInterceptorService : NotificationListenerService() {
         }
     }
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var backgroundEngine: FlutterEngine? = null
+    private var backgroundTimeoutRunnable: Runnable? = null
+    private var rerunBackgroundDrain = false
+
+    private fun scheduleBackgroundDrain() {
+        mainHandler.post {
+            if (backgroundEngine != null) {
+                rerunBackgroundDrain = true
+                return@post
+            }
+            startBackgroundEngine()
+        }
+    }
+
+    private fun startBackgroundEngine() {
+        val appCtx = applicationContext
+        try {
+            val loader = FlutterInjector.instance().flutterLoader()
+            loader.startInitialization(appCtx)
+            loader.ensureInitializationComplete(appCtx, null)
+
+            val engine = FlutterEngine(appCtx)
+            backgroundEngine = engine
+
+            MethodChannel(engine.dartExecutor.binaryMessenger, MainActivity.PUSH_NOTIF_CHANNEL)
+                .setMethodCallHandler { call, result ->
+                    when (call.method) {
+                        "drainPendingNotifications" -> {
+                            result.success(drainPendingNotifications(appCtx))
+                        }
+                        "isPermissionGranted" -> {
+                            result.success(isPermissionGranted(appCtx))
+                        }
+                        "syncActiveNotifications" -> {
+                            result.success(getActiveBankingNotifications())
+                        }
+                        "finishBackgroundPushSync" -> {
+                            result.success(true)
+                            destroyBackgroundEngineAndMaybeRerun()
+                        }
+                        else -> result.notImplemented()
+                    }
+                }
+
+            val timeout = Runnable {
+                Log.w(TAG, "Background push sync timed out; cleaning up engine")
+                destroyBackgroundEngineAndMaybeRerun()
+            }
+            backgroundTimeoutRunnable = timeout
+            mainHandler.postDelayed(timeout, 25000L)
+
+            val entrypoint = DartExecutor.DartEntrypoint(
+                loader.findAppBundlePath(),
+                "backgroundPushEntrypoint"
+            )
+            engine.dartExecutor.executeDartEntrypoint(entrypoint)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to run background push engine: ${e.message}")
+            destroyBackgroundEngineAndMaybeRerun()
+        }
+    }
+
+    private fun destroyBackgroundEngineAndMaybeRerun() {
+        backgroundTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+        backgroundTimeoutRunnable = null
+
+        val engine = backgroundEngine
+        backgroundEngine = null
+        if (engine != null) {
+            try {
+                engine.destroy()
+            } catch (e: Exception) {
+                Log.e(TAG, "Error destroying background engine: ${e.message}")
+            }
+        }
+
+        if (rerunBackgroundDrain) {
+            rerunBackgroundDrain = false
+            startBackgroundEngine()
+        }
+    }
+
     override fun onListenerConnected() {
         super.onListenerConnected()
         instance = this
@@ -178,6 +272,14 @@ class PushNotificationInterceptorService : NotificationListenerService() {
         instance = null
         super.onListenerDisconnected()
         Log.i(TAG, "PushNotificationInterceptorService disconnected")
+    }
+
+    override fun onDestroy() {
+        mainHandler.post {
+            rerunBackgroundDrain = false
+            destroyBackgroundEngineAndMaybeRerun()
+        }
+        super.onDestroy()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -208,15 +310,21 @@ class PushNotificationInterceptorService : NotificationListenerService() {
         // 2. Persist to offline SharedPreferences queue (guaranteed delivery even if app killed)
         enqueuePendingNotification(applicationContext, itemData)
 
-        // 3. Broadcast to Flutter MainActivity if active
-        val intent = Intent(ACTION_NOTIFICATION_RECEIVED).apply {
-            setPackage(packageName)
-            putExtra("package", pkg)
-            putExtra("title", title)
-            putExtra("text", text)
-            putExtra("subText", subText)
-            putExtra("postTime", sbn.postTime)
+        if (MainActivity.isUiForeground) {
+            // 3a. App UI is visible: deliver immediately to foreground channel
+            val intent = Intent(ACTION_NOTIFICATION_RECEIVED).apply {
+                setPackage(packageName)
+                putExtra("package", pkg)
+                putExtra("title", title)
+                putExtra("text", text)
+                putExtra("subText", subText)
+                putExtra("postTime", sbn.postTime)
+            }
+            sendBroadcast(intent)
+        } else {
+            // 3b. App is backgrounded or closed: wake headless Dart isolate right now
+            // so the transaction is saved and DhanPath posts its notification panel alert immediately.
+            scheduleBackgroundDrain()
         }
-        sendBroadcast(intent)
     }
 }

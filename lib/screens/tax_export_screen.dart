@@ -4,7 +4,9 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../models/transaction_model.dart';
 import '../providers/transaction_provider.dart';
+import '../services/database_helper.dart';
 import '../services/export_service.dart';
+import '../services/smart_ledger_service.dart';
 import '../utils/financial_year.dart';
 import 'pro_paywall_screen.dart';
 
@@ -18,8 +20,10 @@ class TaxExportScreen extends StatefulWidget {
 
 class _TaxExportScreenState extends State<TaxExportScreen> {
   int _selectedFYIndex = 0; // 0: current financial year, 1: previous year
+  bool _taxDeductibleOnly = false;
   bool _isExporting = false;
   final ExportService _exportService = ExportService();
+  Map<int, List<String>> _tagsById = const {};
 
   late DateTime _fyStartDate;
   late DateTime _fyEndDate;
@@ -36,6 +40,22 @@ class _TaxExportScreenState extends State<TaxExportScreen> {
   void initState() {
     super.initState();
     _updateFYDates();
+    _loadTags();
+  }
+
+  Future<void> _loadTags() async {
+    try {
+      final ids = context
+          .read<TransactionProvider>()
+          .transactions
+          .map((t) => t.id)
+          .whereType<int>()
+          .toList();
+      final tags = await DatabaseHelper.instance.getTagNamesForTransactions(
+        ids,
+      );
+      if (mounted) setState(() => _tagsById = tags);
+    } catch (_) {}
   }
 
   void _updateFYDates() {
@@ -62,6 +82,7 @@ class _TaxExportScreenState extends State<TaxExportScreen> {
         startDate: _fyStartDate,
         endDate: _fyEndDate,
         isPdf: isPdf,
+        taxDeductibleOnly: _taxDeductibleOnly,
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -123,9 +144,18 @@ class _TaxExportScreenState extends State<TaxExportScreen> {
             _fyEndDate.day + 1,
           );
           final fyTxns = txns.where((t) {
-            return !t.isDeleted &&
-                !t.date.isBefore(_fyStartDate) &&
-                t.date.isBefore(endExclusive);
+            if (!SmartLedgerService.countsInAnalytics(t)) return false;
+            if (t.date.isBefore(_fyStartDate) ||
+                !t.date.isBefore(endExclusive)) {
+              return false;
+            }
+            if (_taxDeductibleOnly) {
+              return ExportService.isTaxDeductibleMatch(
+                t,
+                t.id != null ? (_tagsById[t.id!] ?? const []) : const [],
+              );
+            }
+            return true;
           }).toList();
           final totalIncome = fyTxns
               .where((t) => t.type == TransactionType.income)
@@ -156,6 +186,77 @@ class _TaxExportScreenState extends State<TaxExportScreen> {
                   ],
                 ),
               ),
+              const SizedBox(height: 10),
+              // Scope filter: All vs Tax-Deductible / GST
+              Container(
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  border: Border.all(color: borderColor, width: 1.0),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () {
+                          if (_taxDeductibleOnly) {
+                            setState(() => _taxDeductibleOnly = false);
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 9),
+                          color: !_taxDeductibleOnly
+                              ? heroGreen
+                              : Colors.transparent,
+                          alignment: Alignment.center,
+                          child: Text(
+                            'All FY Records',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: !_taxDeductibleOnly
+                                  ? FontWeight.w800
+                                  : FontWeight.w600,
+                              color: !_taxDeductibleOnly
+                                  ? Colors.white
+                                  : textMuted,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () async {
+                          if (!_taxDeductibleOnly) {
+                            setState(() => _taxDeductibleOnly = true);
+                            await _loadTags();
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 9),
+                          color: _taxDeductibleOnly
+                              ? heroGreen
+                              : Colors.transparent,
+                          alignment: Alignment.center,
+                          child: Text(
+                            'Tax / GST Tagged Only',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: _taxDeductibleOnly
+                                  ? FontWeight.w800
+                                  : FontWeight.w600,
+                              color: _taxDeductibleOnly
+                                  ? Colors.white
+                                  : textMuted,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 16),
 
               // Financial year summary
@@ -168,8 +269,11 @@ class _TaxExportScreenState extends State<TaxExportScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 6,
                       children: [
                         const Text(
                           'TOTAL RECORDED EXPENSES',

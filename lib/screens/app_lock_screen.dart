@@ -187,7 +187,8 @@ class _AppLockScreenState extends State<AppLockScreen> {
       } else {
         setState(() {
           _showError = true;
-          _errorMessage = 'Incorrect PIN. ${_maxAttempts - _failedAttempts} attempts left.';
+          _errorMessage =
+              'Incorrect PIN. ${_maxAttempts - _failedAttempts} attempts left.';
           _pin = '';
         });
       }
@@ -225,17 +226,16 @@ class _AppLockScreenState extends State<AppLockScreen> {
               const SizedBox(height: 40),
 
               // Brand Logo (Dark mode variant: orange "धन", white "Path", orange underline)
-              const DhanPathLogo(
-                fontSize: 38,
-                isDark: true,
-              ),
+              const DhanPathLogo(fontSize: 38, isDark: true),
 
               const SizedBox(height: 24),
 
               // Title / Subtitle
               Text(
                 widget.isSettingUp
-                    ? (_isConfirming ? 'Confirm your 4-digit PIN' : 'Set up your 4-digit PIN')
+                    ? (_isConfirming
+                          ? 'Confirm your 4-digit PIN'
+                          : 'Set up your 4-digit PIN')
                     : 'Enter your 4-digit PIN',
                 style: const TextStyle(
                   fontSize: 14.5,
@@ -306,7 +306,11 @@ class _AppLockScreenState extends State<AppLockScreen> {
                   child: const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.fingerprint_rounded, color: Colors.white, size: 22),
+                      Icon(
+                        Icons.fingerprint_rounded,
+                        color: Colors.white,
+                        size: 22,
+                      ),
                       SizedBox(width: 8),
                       Text(
                         'Use fingerprint',
@@ -347,7 +351,11 @@ class _AppLockScreenState extends State<AppLockScreen> {
                   border: Border.all(color: border, width: 1.0),
                 ),
                 child: const Center(
-                  child: Icon(Icons.backspace_outlined, color: Colors.white, size: 22),
+                  child: Icon(
+                    Icons.backspace_outlined,
+                    color: Colors.white,
+                    size: 22,
+                  ),
                 ),
               ),
             ),

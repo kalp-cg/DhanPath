@@ -87,13 +87,13 @@ class BottomNavBar extends StatelessWidget {
                 ),
               ),
 
-              // 3. Budgets
+              // 3. Plan
               _buildTab(
                 context,
                 index: 2,
                 icon: Icons.pie_chart_outline_rounded,
                 activeIcon: Icons.pie_chart_rounded,
-                label: 'Budgets',
+                label: 'Plan',
                 activeColor: activeColor,
                 inactiveColor: inactiveColor,
               ),
