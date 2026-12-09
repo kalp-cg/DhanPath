@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/transaction_model.dart';
 import '../core/di/service_locator.dart';
 import '../domain/usecases/get_all_transactions_usecase.dart';
@@ -519,6 +520,10 @@ class TransactionProvider extends ChangeNotifier {
     try {
       final db = await DatabaseHelper.instance.database;
       await db.delete('transactions');
+      // Let the next Sync read the whole inbox again, as the clear dialog
+      // promises; otherwise only SMS newer than the last scan would return.
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('last_sms_scan_timestamp');
       _transactions = [];
       _filteredTransactions = [];
       SplitBillService.notifyChanged();
