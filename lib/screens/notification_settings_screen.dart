@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:permission_handler/permission_handler.dart';
+import '../services/delivery_status.dart';
 import '../services/notification_service.dart';
 import '../services/smart_notification_engine.dart';
 import '../services/upi_push_notification_service.dart';
+import '../widgets/delivery_check_card.dart';
 
 /// Full-featured notification settings screen.
 /// Paper theme: #F5F2EB Canvas, #FBFAF6 Card, #14532D Forest Green, 0px sharp corners.
@@ -24,7 +27,8 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
   bool _largeExpense = true;
   bool _smartTips = true;
   bool _quietHours = true;
-  bool _batteryUnrestricted = true;
+  bool _bills = true;
+  DeliveryStatus? _delivery;
 
   int _reminderHour = 20;
   int _reminderMinute = 0;
@@ -56,25 +60,59 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _refreshBatteryStatus();
+      _refreshDelivery();
     }
   }
 
-  Future<void> _refreshBatteryStatus() async {
-    final ignored = await UpiPushNotificationService()
-        .isBatteryOptimizationIgnored();
-    if (mounted) {
-      setState(() => _batteryUnrestricted = ignored);
+  Future<void> _refreshDelivery() async {
+    final status = await UpiPushNotificationService().deliveryStatus();
+    if (mounted) setState(() => _delivery = status);
+  }
+
+  /// Asks in the app while Android still allows it, else opens its settings.
+  Future<void> _fixPermission(
+    Permission permission,
+    Future<void> Function() openSettings,
+  ) async {
+    final result = await permission.request();
+    if (!result.isGranted) await openSettings();
+    await _refreshDelivery();
+  }
+
+  Future<void> _sendTest() async {
+    await _refreshDelivery();
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (_delivery?.alertsBlocked ?? false) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: const Text('Android is blocking DhanPath notifications.'),
+          action: SnackBarAction(
+            label: 'FIX',
+            onPressed: UpiPushNotificationService().openNotificationSettings,
+          ),
+        ),
+      );
+      return;
     }
+    await NotificationService().showNotification(
+      id: 99999,
+      title: 'DhanPath test alert',
+      body: 'Notifications can reach you on this phone.',
+      payload: 'test',
+    );
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Sent. Check your notification shade.')),
+    );
   }
 
   Future<void> _loadPrefs() async {
     final prefs = await SharedPreferences.getInstance();
-    final batteryOk = await UpiPushNotificationService()
-        .isBatteryOptimizationIgnored();
+    final delivery = await UpiPushNotificationService().deliveryStatus();
     if (!mounted) return;
     setState(() {
-      _batteryUnrestricted = batteryOk;
+      _delivery = delivery;
+      _bills = prefs.getBool('notify_bills') ?? true;
       _masterEnabled = prefs.getBool('notifications_enabled') ?? true;
       _transactions = prefs.getBool('notify_transactions') ?? true;
       _budgetAlerts = prefs.getBool('notify_budget') ?? true;
@@ -95,16 +133,10 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(key, value);
 
-    if (key == 'notify_daily_reminder' || key == 'notify_weekly_summary') {
-      if (!value) {
-        if (key == 'notify_daily_reminder') {
-          await NotificationService().cancelDailyReminder();
-        } else {
-          await NotificationService().cancelWeeklySummary();
-        }
-      } else {
-        await SmartNotificationEngine().scheduleRecurringNotifications();
-      }
+    if (key == 'notify_daily_reminder' ||
+        key == 'notify_bills' ||
+        key == 'notify_weekly_summary') {
+      await SmartNotificationEngine().syncScheduledReminders();
     }
   }
 
@@ -142,11 +174,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
       await prefs.setInt('daily_reminder_hour', picked.hour);
       await prefs.setInt('daily_reminder_minute', picked.minute);
 
-      await NotificationService().cancelDailyReminder();
-      await NotificationService().scheduleDailyReminder(
-        hour: picked.hour,
-        minute: picked.minute,
-      );
+      await SmartNotificationEngine().syncScheduledReminders();
     }
   }
 
@@ -195,14 +223,13 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                 title: 'All Notifications',
                 subtitle: 'Master switch for notifications',
                 value: _masterEnabled,
-                onChanged: (val) {
+                onChanged: (val) async {
                   setState(() => _masterEnabled = val);
-                  _save('notifications_enabled', val);
-                  if (!val) {
-                    NotificationService().cancelAllNotifications();
-                  } else {
-                    SmartNotificationEngine().scheduleRecurringNotifications();
-                  }
+                  await _save('notifications_enabled', val);
+                  val
+                      ? await SmartNotificationEngine()
+                            .syncScheduledReminders(force: true)
+                      : await NotificationService().cancelAllNotifications();
                 },
               ),
             ],
@@ -211,6 +238,26 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
           if (_masterEnabled) ...[
             const SizedBox(height: 18),
 
+            if (_delivery case final delivery?) ...[
+              _buildSectionLabel('DELIVERY CHECK'),
+              DeliveryCheckCard(
+                status: delivery,
+                onFixNotifications: () => _fixPermission(
+                  Permission.notification,
+                  UpiPushNotificationService().openNotificationSettings,
+                ),
+                onFixSms: () =>
+                    _fixPermission(Permission.sms, openAppSettings),
+                onFixListener: UpiPushNotificationService().requestPermission,
+                onFixBattery: UpiPushNotificationService().openBatterySettings,
+                onOpenAutostart:
+                    UpiPushNotificationService().openAutostartSettings,
+              ),
+              const SizedBox(height: 12),
+              _buildTestButton(),
+              const SizedBox(height: 18),
+            ],
+
             // ── Transaction Alerts ──
             _buildSectionLabel('TRANSACTION ALERTS'),
             _buildCard(
@@ -218,7 +265,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                 _buildToggle(
                   icon: Icons.receipt_long_rounded,
                   title: 'New Transaction',
-                  subtitle: 'Alert when SMS transaction is detected',
+                  subtitle: 'When a bank SMS or UPI payment is recorded',
                   value: _transactions,
                   onChanged: (val) {
                     setState(() => _transactions = val);
@@ -296,13 +343,13 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
             const SizedBox(height: 18),
 
             // ── Reminders ──
-            _buildSectionLabel('REMINDERS & WRAP-UP'),
+            _buildSectionLabel('REMINDERS'),
             _buildCard(
               children: [
                 _buildToggle(
                   icon: Icons.edit_calendar_rounded,
-                  title: 'Daily Boss Wrap-Up Reminder',
-                  subtitle: '9 PM prompt to review cash & voice spends',
+                  title: 'Daily recap',
+                  subtitle: 'What you spent today, and a nudge to add cash',
                   value: _dailyReminder,
                   onChanged: (val) {
                     setState(() => _dailyReminder = val);
@@ -347,9 +394,20 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                 ],
                 const _Divider(),
                 _buildToggle(
+                  icon: Icons.event_outlined,
+                  title: 'Bills and EMIs',
+                  subtitle: '9 AM the day before each one is due',
+                  value: _bills,
+                  onChanged: (val) {
+                    setState(() => _bills = val);
+                    _save('notify_bills', val);
+                  },
+                ),
+                const _Divider(),
+                _buildToggle(
                   icon: Icons.bar_chart_rounded,
-                  title: 'Weekly Summary',
-                  subtitle: 'Sunday 10 AM weekly spending audit',
+                  title: 'Weekly summary',
+                  subtitle: 'Sunday at 10 AM',
                   value: _weeklySummary,
                   onChanged: (val) {
                     setState(() => _weeklySummary = val);
@@ -362,14 +420,14 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
             const SizedBox(height: 18),
 
             // ── Smart Insights ──
-            _buildSectionLabel('SMART INSIGHTS'),
+            _buildSectionLabel('INSIGHTS'),
             _buildCard(
               children: [
                 _buildToggle(
-                  icon: Icons.auto_awesome_rounded,
-                  title: 'Insights and reminders',
+                  icon: Icons.insights_rounded,
+                  title: 'Spending insights',
                   subtitle:
-                      'Spending spikes, upcoming bills and EMIs. At most ${NotificationService.maxInsightsPerDay} a day',
+                      'Unusual spending and subscription price rises. At most ${NotificationService.maxInsightsPerDay} a day',
                   value: _smartTips,
                   onChanged: (val) {
                     setState(() => _smartTips = val);
@@ -392,114 +450,29 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
 
             const SizedBox(height: 18),
 
-            // ── Background Reliability ──
-            _buildSectionLabel('BACKGROUND RELIABILITY'),
-            _buildCard(
-              children: [
-                InkWell(
-                  onTap: () =>
-                      UpiPushNotificationService().openBatterySettings(),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 14,
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          _batteryUnrestricted
-                              ? Icons.battery_charging_full_rounded
-                              : Icons.battery_alert_rounded,
-                          size: 20,
-                          color: _batteryUnrestricted
-                              ? heroGreen
-                              : const Color(0xFFD97706),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Background battery access',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  color: textDark,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                _batteryUnrestricted
-                                    ? 'Unrestricted — alerts work when closed'
-                                    : 'Restricted — set Battery to Unrestricted for instant SMS & UPI alerts',
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  color: textMuted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(
-                          Icons.chevron_right_rounded,
-                          color: textMuted,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 24),
-
-            // ── Test button ──
-            Center(
-              child: OutlinedButton.icon(
-                onPressed: () async {
-                  await NotificationService().showNotification(
-                    id: 99999,
-                    title: 'DhanPath Test Alert',
-                    body:
-                        'Offline notification system is active & functioning.',
-                    payload: 'test',
-                  );
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Test notification sent!')),
-                    );
-                  }
-                },
-                icon: const Icon(
-                  Icons.send_rounded,
-                  size: 16,
-                  color: heroGreen,
-                ),
-                label: const Text(
-                  'SEND TEST NOTIFICATION',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 12,
-                    color: heroGreen,
-                  ),
-                ),
-                style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: borderColor),
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: BorderRadius.zero,
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                ),
-              ),
-            ),
-
             const SizedBox(height: 32),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildTestButton() {
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        onPressed: _sendTest,
+        icon: const Icon(Icons.send_rounded, size: 16),
+        label: const Text(
+          'SEND A TEST ALERT',
+          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+        ),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: heroGreen,
+          side: const BorderSide(color: heroGreen),
+          shape: const RoundedRectangleBorder(),
+          padding: const EdgeInsets.symmetric(vertical: 14),
+        ),
       ),
     );
   }

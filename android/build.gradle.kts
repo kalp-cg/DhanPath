@@ -18,10 +18,7 @@ subprojects {
     project.plugins.withId("com.android.library") {
         val android = project.extensions.findByType(com.android.build.api.dsl.LibraryExtension::class.java)
         if (android != null && android.namespace == null) {
-            android.namespace = when (project.name) {
-                "telephony" -> "com.shounakmulay.telephony"
-                else -> "com.dhanpath.plugin.${project.name.replace('-', '_')}"
-            }
+            android.namespace = "com.dhanpath.plugin.${project.name.replace('-', '_')}"
         }
         if (project.name != "app" && android != null) {
             project.extensions

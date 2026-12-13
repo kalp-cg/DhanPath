@@ -121,6 +121,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onResume() {
         super.onResume()
         isUiForeground = true
+        PushNotificationInterceptorService.rebindIfNeeded(applicationContext)
     }
 
     override fun onPause() {
@@ -262,6 +263,8 @@ class MainActivity : FlutterFragmentActivity() {
         }
 
         // ── 2. Push Notification Interceptor Channel ──
+        // A new engine: nothing claimed by an earlier one will be finished.
+        BackgroundIngest.release(BackgroundIngest.OWNER_UI)
         pushNotifChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PUSH_NOTIF_CHANNEL).apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -281,14 +284,43 @@ class MainActivity : FlutterFragmentActivity() {
                         result.success(items)
                     }
                     "drainPendingNotifications" -> {
-                        val items = PushNotificationInterceptorService.drainPendingNotifications(this@MainActivity)
-                        result.success(items)
+                        result.success(BackgroundIngest.claim(this@MainActivity, BackgroundIngest.OWNER_UI))
+                    }
+                    "ackPendingNotifications" -> {
+                        BackgroundIngest.ack(this@MainActivity, call.arguments<List<String>>() ?: emptyList())
+                        result.success(true)
+                    }
+                    "clearPendingNotifications" -> {
+                        BackgroundIngest.clear(this@MainActivity)
+                        result.success(true)
                     }
                     "getDiagnosticLogs" -> {
                         val logs = synchronized(PushNotificationInterceptorService.recentInterceptedNotifications) {
                             ArrayList(PushNotificationInterceptorService.recentInterceptedNotifications)
                         }
                         result.success(logs)
+                    }
+                    "readSmsInbox" -> {
+                        val since = call.argument<Number>("sinceMs")?.toLong() ?: 0L
+                        // Off the main thread: an inbox can hold thousands of messages.
+                        Thread {
+                            val outcome = runCatching { SmsInbox.read(applicationContext, since) }
+                            runOnUiThread {
+                                outcome.fold(
+                                    { result.success(it) },
+                                    { result.error("SMS_READ_FAILED", it.message, null) }
+                                )
+                            }
+                        }.start()
+                    }
+                    "getDeliveryStatus" -> result.success(DeliveryStatus.read(this@MainActivity))
+                    "openNotificationSettings" -> {
+                        DeliveryStatus.openNotificationSettings(this@MainActivity)
+                        result.success(true)
+                    }
+                    "openAutostartSettings" -> {
+                        DeliveryStatus.openAutostartSettings(this@MainActivity)
+                        result.success(true)
                     }
                     "isBatteryOptimizationIgnored" -> {
                         val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -316,15 +348,8 @@ class MainActivity : FlutterFragmentActivity() {
         val notifFilter = IntentFilter(PushNotificationInterceptorService.ACTION_NOTIFICATION_RECEIVED)
         pushNotifReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
-                if (intent == null) return
-                val data = mapOf(
-                    "package" to (intent.getStringExtra("package") ?: ""),
-                    "title" to (intent.getStringExtra("title") ?: ""),
-                    "text" to (intent.getStringExtra("text") ?: ""),
-                    "subText" to (intent.getStringExtra("subText") ?: ""),
-                    "postTime" to intent.getLongExtra("postTime", System.currentTimeMillis())
-                )
-                pushNotifChannel?.invokeMethod("onNotificationReceived", data)
+                // The item itself waits in BackgroundIngest; Dart collects it.
+                pushNotifChannel?.invokeMethod("onNotificationReceived", null)
             }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

@@ -47,6 +47,7 @@ class _EmiTrackerScreenState extends State<EmiTrackerScreen> {
     final principalCtrl = TextEditingController();
     final emiCtrl = TextEditingController();
     final tenureCtrl = TextEditingController(text: '12');
+    final dueDayCtrl = TextEditingController();
     final paidCtrl = TextEditingController(text: '0');
     String type = 'No-Cost / Card EMI';
 
@@ -153,6 +154,16 @@ class _EmiTrackerScreenState extends State<EmiTrackerScreen> {
                   ),
                 ],
               ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: dueDayCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Due day of the month (1-31)',
+                  helperText: 'You are reminded the day before',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.zero),
+                ),
+              ),
             ],
           ),
         ),
@@ -174,12 +185,23 @@ class _EmiTrackerScreenState extends State<EmiTrackerScreen> {
               final emi = double.tryParse(emiCtrl.text.trim()) ?? 0;
               final tenure = int.tryParse(tenureCtrl.text.trim()) ?? 1;
               final paid = int.tryParse(paidCtrl.text.trim()) ?? 0;
-              if (lenderCtrl.text.trim().isEmpty || emi <= 0 || tenure <= 0) {
+              final dueDay = int.tryParse(dueDayCtrl.text.trim()) ?? 0;
+              if (lenderCtrl.text.trim().isEmpty ||
+                  emi <= 0 ||
+                  tenure <= 0 ||
+                  dueDay < 1 ||
+                  dueDay > 31) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Enter the lender, EMI, tenure and due day.'),
+                  ),
+                );
                 return;
               }
               final p = principal > 0 ? principal : emi * tenure;
               final outstanding = (p - (p / tenure) * paid).clamp(0.0, p);
-              final now = DateTime.now().toIso8601String();
+              final today = DateTime.now();
+              final now = today.toIso8601String();
               await DatabaseHelper.instance.insertEmi({
                 'lender_name': lenderCtrl.text.trim(),
                 'type': type,
@@ -188,7 +210,12 @@ class _EmiTrackerScreenState extends State<EmiTrackerScreen> {
                 'interest_rate': 0.0,
                 'tenure_months': tenure,
                 'paid_months': paid,
-                'start_date': now,
+                // Only the day of the month is used. January has all 31.
+                'start_date': DateTime(
+                  today.year,
+                  1,
+                  dueDay,
+                ).toIso8601String(),
                 'current_outstanding': outstanding,
                 'is_active': 1,
                 'created_at': now,
@@ -206,6 +233,7 @@ class _EmiTrackerScreenState extends State<EmiTrackerScreen> {
     emiCtrl.dispose();
     tenureCtrl.dispose();
     paidCtrl.dispose();
+    dueDayCtrl.dispose();
     if (ok == true) await _load();
   }
 

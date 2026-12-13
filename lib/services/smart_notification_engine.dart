@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
+import '../core/categories.dart';
+import '../models/recurring_bill.dart';
+import 'budget_service.dart';
 import 'notification_service.dart';
+import 'reminder_planner.dart';
 import 'database_helper.dart';
 import 'subscription_spotter_service.dart';
 
@@ -22,15 +26,14 @@ import 'subscription_spotter_service.dart';
 ///     → If a single expense > user-configured threshold (default ₹5000).
 ///
 ///  3. BUDGET THRESHOLD ALERT
-///     → When spending in a category crosses 80 % or 100 % of budget.
-///     → De-duplicated: max 1 alert per category per day.
+///     → After an expense takes a category past 80 % or 100 % of its budget.
+///     → Each level is announced once per category per month.
 ///
-///  4. DAILY REMINDER
-///     → Scheduled at 8 PM (configurable): "Log your expenses today".
-///     → Only fires if user hasn't opened the app that day.
+///  4. DAILY RECAP (scheduled, 8 PM by default)
+///     → Today's recorded total, or a prompt to add cash spends.
 ///
-///  5. WEEKLY SUMMARY
-///     → Every Sunday 10 AM: "Tap to see your weekly insights".
+///  5. WEEKLY SUMMARY (scheduled)
+///     → Every Sunday 10 AM.
 ///
 ///  6. SPENDING STREAK
 ///     → 3 / 7 / 14 / 30 consecutive days of logging → congratulations.
@@ -40,6 +43,7 @@ import 'subscription_spotter_service.dart';
 ///
 ///  8. RECURRING PAYMENT REMINDER
 ///     → If a known recurring merchant is due in the next 2 days.
+///     → Bills and EMIs the user added are scheduled: 9 AM the day before.
 ///
 ///  9. NO-SPEND DAY CELEBRATION
 ///     → If the user had zero expenses yesterday → positive reinforcement.
@@ -56,16 +60,12 @@ class SmartNotificationEngine {
     try {
       // Sequential, most important first: insights share a small daily cap,
       // and parallel checks would race on it.
-      await _checkUpcomingBills();
-      await _checkEMI();
       await _checkUnusualSpending();
       await _checkRecurringReminder();
       await _checkSubscriptionPriceHikes();
       await _checkUnsettledSplitBills();
       await _checkStreak();
       await _checkNoSpendDay();
-      // Reset the 3-day inactivity nudge every time they interact with the app
-      await _notif.scheduleInactivityNudge();
     } catch (e) {
       debugPrint('SmartNotificationEngine error: $e');
     }
@@ -101,8 +101,23 @@ class SmartNotificationEngine {
       );
     }
 
+    if (type == 'expense') {
+      try {
+        await BudgetService().checkBudgetAlerts(
+          DateFormat('yyyy-MM').format(DateTime.now()),
+        );
+      } catch (e) {
+        debugPrint('Budget check error: $e');
+      }
+    }
+
     // Re-run smart checks after each new transaction
     await runAllChecks();
+    try {
+      await syncScheduledReminders();
+    } catch (e) {
+      debugPrint('Reminder scheduling error: $e');
+    }
   }
 
   // ── 7. UNUSUAL SPENDING (spike detection) ──
@@ -323,93 +338,6 @@ class SmartNotificationEngine {
     SubscriptionCadence.annual => 1,
   };
 
-  // ── 10. UPCOMING BILLS ──
-  Future<void> _checkUpcomingBills() async {
-    final prefs = await SharedPreferences.getInstance();
-    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
-    if (prefs.getString('_upcoming_bills_check_date') == today) return;
-
-    final db = await _db.database;
-    final now = DateTime.now();
-    // Check next 3 days
-    final limitDate = now.add(const Duration(days: 3)).toIso8601String();
-
-    final result = await db.rawQuery(
-      '''
-      SELECT * FROM bill_reminders
-      WHERE is_active = 1 AND status != 'paid' AND next_due_date <= ?
-    ''',
-      [limitDate],
-    );
-
-    for (var row in result) {
-      final billName = row['bill_name'] as String;
-      final amount = (row['amount'] as num).toDouble();
-
-      final key = '_bill_notified_${row['id']}_$today';
-      if (prefs.getBool(key) == true) continue;
-
-      final due = DateTime.tryParse(row['next_due_date']?.toString() ?? '');
-      final sent = await _notif.showActionableReminder(
-        title: '$billName due soon',
-        body: due == null
-            ? '₹${amount.toStringAsFixed(0)} due soon.'
-            : '₹${amount.toStringAsFixed(0)} due by ${DateFormat('d MMM').format(due)}.',
-        payload: 'bill_${row['id']}',
-      );
-      if (!sent) return;
-      await prefs.setBool(key, true);
-    }
-    await prefs.setString('_upcoming_bills_check_date', today);
-  }
-
-  // ── 11. EMI REMINDERS ──
-  Future<void> _checkEMI() async {
-    final prefs = await SharedPreferences.getInstance();
-    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
-    if (prefs.getString('_emi_check_date') == today) return;
-
-    final db = await _db.database;
-    final result = await db.rawQuery('''
-      SELECT * FROM emis
-      WHERE is_active = 1 AND paid_months < tenure_months
-    ''');
-
-    final currentDay = DateTime.now().day;
-    for (var row in result) {
-      final lenderName = row['lender_name'] as String;
-      final emiAmount = (row['emi_amount'] as num).toDouble();
-      final startDateStr = row['start_date'] as String;
-
-      try {
-        final startDate = DateTime.parse(startDateStr);
-        final emiDay = startDate.day;
-
-        // If EMI is due in next 3 days
-        if ((emiDay - currentDay >= 0 && emiDay - currentDay <= 3) ||
-            (currentDay > 25 && emiDay <= 3)) {
-          // End of month check
-
-          final key =
-              '_emi_notified_${row['id']}_${DateTime.now().month}_${DateTime.now().year}';
-          if (prefs.getBool(key) == true) continue;
-
-          final sent = await _notif.showActionableReminder(
-            title: '$lenderName EMI due soon',
-            body:
-                '₹${emiAmount.toStringAsFixed(0)} due around day $emiDay of the month.',
-            payload: 'emi_${row['id']}',
-          );
-          if (!sent) return;
-          await prefs.setBool(key, true);
-        }
-      } catch (e) {
-        continue;
-      }
-    }
-    await prefs.setString('_emi_check_date', today);
-  }
-
   // ── 12. UNSETTLED SPLIT BILLS ──
   Future<void> _checkUnsettledSplitBills() async {
     final prefs = await SharedPreferences.getInstance();
@@ -443,20 +371,56 @@ class SmartNotificationEngine {
     await prefs.setString('_split_bills_check_date', today);
   }
 
-  // ── Schedule all recurring notifications ──
-  Future<void> scheduleRecurringNotifications() async {
+  // ── Scheduled reminders ──
+
+  /// Brings Android's alarms in line with the ledger and the settings. Called
+  /// on app start, after each recorded payment and when the app is left.
+  Future<void> syncScheduledReminders({bool force = false}) async {
     final prefs = await SharedPreferences.getInstance();
+    if (!(prefs.getBool('notifications_enabled') ?? true)) return;
+    final now = DateTime.now();
 
-    // Daily reminder
-    if (prefs.getBool('notify_daily_reminder') ?? true) {
-      final hour = prefs.getInt('daily_reminder_hour') ?? 20;
-      final minute = prefs.getInt('daily_reminder_minute') ?? 0;
-      await _notif.scheduleDailyReminder(hour: hour, minute: minute);
+    final plan = <PlannedReminder>[
+      if (prefs.getBool('notify_daily_reminder') ?? true)
+        ...ReminderPlanner.daily(
+          now: now,
+          hour: prefs.getInt('daily_reminder_hour') ?? 20,
+          minute: prefs.getInt('daily_reminder_minute') ?? 0,
+          today: await _todayRecap(),
+        ),
+      if (prefs.getBool('notify_weekly_summary') ?? true)
+        ...ReminderPlanner.weekly(now),
+    ];
+    if (prefs.getBool('notify_bills') ?? true) {
+      final bills = await _db.getAllRecurringBills();
+      plan.addAll(
+        ReminderPlanner.bills(bills.map(RecurringBill.fromMap).toList(), now),
+      );
+      final db = await _db.database;
+      plan.addAll(ReminderPlanner.emis(await db.query('emis'), now));
     }
+    await _notif.syncReminders(plan, force: force);
+  }
 
-    // Weekly summary
-    if (prefs.getBool('notify_weekly_summary') ?? true) {
-      await _notif.scheduleWeeklySummary();
-    }
+  Future<DayRecap> _todayRecap() async {
+    final db = await _db.database;
+    // Same rows as "today" on Home (SmartLedgerService.countsInAnalytics).
+    final row = (await db.rawQuery(
+      """
+      SELECT COALESCE(SUM(amount), 0) AS spent, COUNT(*) AS payments,
+        COALESCE(SUM(CASE WHEN category = ? THEN 1 ELSE 0 END), 0) AS unsorted
+      FROM transactions
+      WHERE type = 'expense' AND is_deleted = 0
+        AND COALESCE(excluded_from_analytics, 0) = 0
+        AND transfer_pair_id IS NULL
+        AND date(date) = date('now', 'localtime')
+      """,
+      [Categories.uncategorized],
+    )).first;
+    return DayRecap(
+      spent: (row['spent'] as num).toDouble(),
+      payments: (row['payments'] as num).toInt(),
+      uncategorized: (row['unsorted'] as num).toInt(),
+    );
   }
 }

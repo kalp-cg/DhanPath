@@ -878,7 +878,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _buildSettingsTile(
               icon: Icons.notifications_none_rounded,
               title: 'Notification Settings',
-              subtitle: 'Daily budget alerts & 9 PM wrap-up',
+              subtitle: 'Payment alerts, reminders and delivery check',
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute(

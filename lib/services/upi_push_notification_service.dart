@@ -6,6 +6,8 @@ import '../providers/transaction_provider.dart';
 import 'smart_notification_engine.dart';
 import 'rule_service.dart';
 import 'duplicate_detector.dart';
+import 'delivery_status.dart';
+import 'sms_service.dart';
 import '../core/categories.dart';
 import '../core/promo_detector.dart';
 import '../core/trusted_payment_apps.dart';
@@ -30,11 +32,8 @@ class UpiPushNotificationService {
 
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'onNotificationReceived') {
-        try {
-          await _drainOrProcessFallback(call.arguments);
-        } catch (e) {
-          debugPrint('Error processing incoming push notification: $e');
-        }
+        // The item waits in the native queue; this is only a nudge.
+        await drainPendingNotifications();
       }
     });
 
@@ -42,15 +41,7 @@ class UpiPushNotificationService {
     drainPendingNotifications();
   }
 
-  Future<void> _drainOrProcessFallback(dynamic arguments) async {
-    final drained = await _drainPendingItems();
-    if (!drained && arguments is Map) {
-      final data = Map<String, dynamic>.from(arguments);
-      await processNotification(data);
-    }
-  }
-
-  /// Tells the headless Android PushNotificationInterceptorService engine it can shut down cleanly.
+  /// Tells the headless Android engine (BackgroundIngest) it can shut down.
   Future<void> finishBackgroundSync() async {
     try {
       await _channel.invokeMethod('finishBackgroundPushSync');
@@ -98,37 +89,61 @@ class UpiPushNotificationService {
     }
   }
 
-  /// Drain notifications that arrived while DhanPath was backgrounded/killed
+  /// Saves everything captured natively: payment-app alerts and bank SMS that
+  /// arrived while DhanPath was closed, in the background or just now.
+  /// Returns how many became transactions.
   Future<int> drainPendingNotifications() async {
-    var addedCount = 0;
-    await _drainPendingItems(onAdded: (added) {
-      if (added) addedCount++;
-    });
-    return addedCount;
+    final List<Map>? items;
+    try {
+      items = await _channel.invokeListMethod<Map>('drainPendingNotifications');
+    } catch (e) {
+      debugPrint('Error draining pending notifications: $e');
+      return 0;
+    }
+    if (items == null || items.isEmpty) return 0;
+
+    var added = 0;
+    for (final raw in items) {
+      final data = Map<String, dynamic>.from(raw);
+      try {
+        final saved = data['kind'] == 'sms'
+            ? await processIncomingSms(
+                sender: data['sender'] as String? ?? '',
+                body: data['body'] as String? ?? '',
+                receivedAtMs: data['postTime'] as int? ??
+                    DateTime.now().millisecondsSinceEpoch,
+              )
+            : await processNotification(data, reloadProvider: false);
+        if (saved) added++;
+        // Only now may the native queue forget it. One that threw stays
+        // queued and is tried again with the next message or app start.
+        await _channel.invokeMethod('ackPendingNotifications', [data['id']]);
+      } catch (e) {
+        debugPrint('Captured item kept for retry: $e');
+      }
+    }
+    if (added > 0) await _transactionProvider?.loadTransactions();
+    return added;
   }
 
-  Future<bool> _drainPendingItems({void Function(bool added)? onAdded}) async {
+  /// What on this phone could stop an alert. Null when Android does not answer.
+  Future<DeliveryStatus?> deliveryStatus() async {
     try {
-      final rawList = await _channel.invokeListMethod<Map>('drainPendingNotifications');
-      if (rawList == null || rawList.isEmpty) return false;
-
-      int addedCount = 0;
-      for (final raw in rawList) {
-        final data = Map<String, dynamic>.from(raw);
-        final added = await processNotification(data, reloadProvider: false);
-        onAdded?.call(added);
-        if (added) addedCount++;
-      }
-
-      if (addedCount > 0 && _transactionProvider != null) {
-        await _transactionProvider!.loadTransactions();
-      }
-      return true;
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'getDeliveryStatus',
+      );
+      return raw == null ? null : DeliveryStatus.fromMap(raw);
     } catch (e) {
-      debugPrint('Error draining pending push notifications: $e');
-      return false;
+      debugPrint('Delivery status unavailable: $e');
+      return null;
     }
   }
+
+  Future<void> openNotificationSettings() =>
+      _channel.invokeMethod('openNotificationSettings');
+
+  Future<void> openAutostartSettings() =>
+      _channel.invokeMethod('openAutostartSettings');
 
   /// Fetch in-memory diagnostic logs of recently intercepted notifications
   Future<List<Map<String, dynamic>>> getDiagnosticLogs() async {
@@ -226,9 +241,16 @@ class UpiPushNotificationService {
       return false;
     }
 
+    final body = await DuplicateDetector.storableBody(
+      db,
+      body: parsed.smsBody ?? '$title $text',
+      date: parsed.date,
+    );
+    if (body == null) return false;
+
     // Apply automation rules (including blocking rules) & save transaction
     final eval = await RuleService().evaluateTransaction(
-      parsed,
+      parsed.copyWith(smsBody: body),
       allowBlock: true,
       resolveCategory: true,
     );

@@ -68,8 +68,7 @@ class PrivacyService {
       await GeneralVoiceService().stopService();
     } catch (_) {}
     try {
-      // Draining empties the native queue; the items are discarded.
-      await _pushChannel.invokeMethod('drainPendingNotifications');
+      await _pushChannel.invokeMethod('clearPendingNotifications');
     } catch (_) {}
 
     await DatabaseHelper.instance.close();

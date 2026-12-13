@@ -582,7 +582,8 @@ class BudgetService {
     );
   }
 
-  /// Check all budgets and send alerts if spending exceeds threshold
+  /// Alerts when a category passes the warning level and again when it passes
+  /// the limit; each once per category per month.
   Future<void> checkBudgetAlerts(String month) async {
     final prefs = await SharedPreferences.getInstance();
     final notificationsEnabled = prefs.getBool('budget_notifications') ?? true;
@@ -590,26 +591,25 @@ class BudgetService {
 
     final alertThreshold = prefs.getDouble('budget_alert_threshold') ?? 0.8;
     final budgets = await getBudgetsForMonth(month);
-    final today = DateTime.now().toIso8601String().substring(0, 10);
 
     for (final budget in budgets) {
       final category = budget['category'] as String;
       final spent = (budget['spent'] as num).toDouble();
       final amount = (budget['effective_amount'] ?? budget['amount'] as num)
           .toDouble();
+      if (amount <= 0 || spent / amount < alertThreshold) continue;
 
-      if (amount > 0 && (spent / amount) >= alertThreshold) {
-        final lastAlertKey = 'budget_alert_${category}_date';
-        if (prefs.getString(lastAlertKey) == today) continue;
+      final level = spent >= amount ? 'limit' : 'warning';
+      final key = 'budget_alert_${category}_${month}_$level';
+      if (prefs.getBool(key) == true) continue;
 
-        await NotificationService().showBudgetAlert(
-          category: category,
-          spent: spent,
-          budget: amount,
-          thresholdPercent: alertThreshold * 100,
-        );
-        await prefs.setString(lastAlertKey, today);
-      }
+      final sent = await NotificationService().showBudgetAlert(
+        category: category,
+        spent: spent,
+        budget: amount,
+        thresholdPercent: alertThreshold * 100,
+      );
+      if (sent) await prefs.setBool(key, true);
     }
   }
 }

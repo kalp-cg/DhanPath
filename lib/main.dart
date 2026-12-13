@@ -5,11 +5,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'dart:ui' show DartPluginRegistrant;
-import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:timezone/data/latest_all.dart' as tz;
-import 'package:timezone/timezone.dart' as tz;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/utils/release_logging.dart';
 import 'theme/app_theme.dart';
@@ -26,6 +24,7 @@ import 'screens/onboarding_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/recurring_bills_screen.dart';
 import 'screens/awaaz_screen.dart';
+import 'screens/emi_tracker_screen.dart';
 import 'screens/daily_boss_wrap_up_screen.dart';
 import 'screens/split_bills_screen.dart';
 import 'screens/add_transaction_screen.dart';
@@ -35,6 +34,7 @@ import 'services/screen_privacy.dart';
 import 'services/secure_storage_service.dart';
 import 'services/notification_service.dart';
 import 'services/smart_notification_engine.dart';
+import 'services/sms_service.dart';
 import 'services/user_preferences_service.dart';
 import 'services/general_voice_service.dart';
 import 'services/upi_push_notification_service.dart';
@@ -42,17 +42,13 @@ import 'services/pro_purchase_service.dart';
 import 'widgets/voice_logger_sheet.dart';
 import 'widgets/bottom_nav_bar.dart';
 
-/// Background entrypoint launched by [PushNotificationInterceptorService] when a
-/// UPI/bank push notification arrives while DhanPath is closed or backgrounded.
+/// Background entrypoint launched by BackgroundIngest.kt when a bank SMS or a
+/// payment-app notification arrives while DhanPath is closed or backgrounded.
 @pragma('vm:entry-point')
 Future<void> backgroundPushEntrypoint() async {
   WidgetsFlutterBinding.ensureInitialized();
   DartPluginRegistrant.ensureInitialized();
   silenceLogsInRelease();
-  try {
-    tz.initializeTimeZones();
-    tz.setLocalLocation(tz.getLocation('Asia/Kolkata'));
-  } catch (_) {}
   try {
     await NotificationService().initialize();
     await UpiPushNotificationService().drainPendingNotifications();
@@ -123,7 +119,7 @@ void main() async {
         DeviceOrientation.portraitDown,
       ]);
 
-      // Heavy start-up work (timezone database, reminder scheduling, spending
+      // Heavy start-up work (reminder scheduling, spending
       // checks over every transaction) waits until the first screens are up,
       // so it never delays opening the app.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -150,15 +146,13 @@ void main() async {
 }
 
 Future<void> _deferredStartup() async {
+  final engine = SmartNotificationEngine();
   try {
-    tz.initializeTimeZones();
-    tz.setLocalLocation(tz.getLocation('Asia/Kolkata'));
+    await engine.syncScheduledReminders(force: true);
   } catch (e) {
-    debugPrint('Timezone init error: $e');
+    debugPrint('Reminder scheduling error: $e');
   }
   try {
-    final engine = SmartNotificationEngine();
-    await engine.scheduleRecurringNotifications();
     await engine.runAllChecks();
   } catch (e) {
     debugPrint('Deferred start-up error: $e');
@@ -458,13 +452,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         notifService.setProvider(txnProvider);
         notifService.initialize();
 
-        // Ensure system notification permissions are granted for shade alerts
-        try {
-          final notifStatus = await Permission.notification.status;
-          if (!notifStatus.isGranted) {
-            await Permission.notification.request();
-          }
-        } catch (_) {}
       }
     });
   }
@@ -473,11 +460,23 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _syncOnResume();
+    } else if (state == AppLifecycleState.paused) {
+      // Bills, cash entries and settings changed in this visit.
+      SmartNotificationEngine().syncScheduledReminders().catchError(
+        (Object e) => debugPrint('Reminder sync error: $e'),
+      );
     }
   }
 
   Future<void> _syncOnResume() async {
+    // The headless engine may have written settings and counters meanwhile.
+    await (await SharedPreferences.getInstance()).reload();
     await UpiPushNotificationService().drainPendingNotifications();
+    try {
+      await SmsService().catchUpMissed();
+    } catch (e) {
+      debugPrint('SMS catch-up error: $e');
+    }
     if (!mounted) return;
     await Provider.of<TransactionProvider>(
       context,
@@ -543,6 +542,16 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     int? tab;
     if (payload.startsWith('txn:')) {
       tab = 1;
+    } else if (payload.startsWith('recurring_')) {
+      tab = 0;
+      navigator?.push(
+        MaterialPageRoute(builder: (_) => const RecurringBillsScreen()),
+      );
+    } else if (payload.startsWith('emi_')) {
+      tab = 0;
+      navigator?.push(
+        MaterialPageRoute(builder: (_) => const EmiTrackerScreen()),
+      );
     } else {
       switch (payload) {
         case NotificationRoutes.transactions:

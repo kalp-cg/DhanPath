@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../models/recurring_bill.dart';
 import '../services/database_helper.dart';
+import '../services/sms_service.dart';
 
 class RecurringBillsProvider extends ChangeNotifier {
   List<RecurringBill> _bills = [];
@@ -11,6 +14,16 @@ class RecurringBillsProvider extends ChangeNotifier {
 
   RecurringBillsProvider() {
     loadBills();
+    // "Mark as paid" on a reminder writes straight to the database.
+    _paidElsewhere = SmsService.onTransactionUpdated.listen((_) => loadBills());
+  }
+
+  late final StreamSubscription<void> _paidElsewhere;
+
+  @override
+  void dispose() {
+    _paidElsewhere.cancel();
+    super.dispose();
   }
 
   Future<void> loadBills() async {

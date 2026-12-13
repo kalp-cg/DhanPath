@@ -151,8 +151,11 @@ class _VoiceLoggerSheetState extends State<VoiceLoggerSheet>
         .speechLocale;
     _allowOnlineSpeech = prefs.getBool('awaaz_allow_online_speech') ?? false;
     if (_speechAvailable) return true;
-    _speechAvailable = await _speech.initialize(
-      onError: (err) {
+    _speechAvailable = await _speech.initialize();
+    // The recognizer is shared by the whole app and initialize() ignores
+    // listeners after its first success; set them for this sheet every time.
+    _speech
+      ..errorListener = (err) {
         debugPrint('Speech error: ${err.errorMsg}');
         if (!_sessionActive || !mounted) return;
         const recoverable = {
@@ -175,13 +178,12 @@ class _VoiceLoggerSheetState extends State<VoiceLoggerSheet>
             ),
           ),
         );
-      },
-      onStatus: (status) {
+      }
+      ..statusListener = (status) {
         if ((status == 'done' || status == 'notListening') && _sessionActive) {
           _restartPass();
         }
-      },
-    );
+      };
     return _speechAvailable;
   }
 

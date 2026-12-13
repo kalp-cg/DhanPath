@@ -2,8 +2,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
-import 'notification_content.dart';
 import 'actionable_notification_handler.dart';
+import 'reminder_planner.dart';
 
 /// Tap targets carried in notification payloads and routed by the main shell.
 class NotificationRoutes {
@@ -21,8 +21,9 @@ class NotificationRoutes {
 ///
 /// Delivery policy:
 ///  * Transactions and budget alerts are real-time, high importance.
-///  * Reminders are default importance.
-///  * Insights (tips, streaks, bill nudges) are low importance, never sent
+///  * Reminders are default importance and scheduled with Android ahead of
+///    time, so they arrive without the app being opened.
+///  * Insights (tips, streaks) are low importance, never sent
 ///    during quiet hours (22:00-08:00) and capped per day so the app never
 ///    becomes noise.
 ///  * Scheduling is inexact: SCHEDULE_EXACT_ALARM is denied by default on
@@ -44,11 +45,10 @@ class NotificationService {
   // ── Notification ID ranges ──
   static const int _idTransaction = 1000;
   static const int _idBudgetAlert = 2000;
-  static const int _idDailyReminder = 3000;
-  static const int _idWeeklySummary = 3001;
   static const int _idStreak = 4000;
   static const int _idSmartTip = 5000;
   static const int _idLargeExpense = 6000;
+  static const int _idSavedTransaction = 1000000; // + transaction id
 
   // ── Channel ids (importance is immutable once created, hence _v3) ──
   static const String channelTransaction = 'transaction_alerts_v3';
@@ -237,7 +237,9 @@ class NotificationService {
           ];
 
     await _notifications.show(
-      _idTransaction + DateTime.now().millisecondsSinceEpoch % 999,
+      transactionId != null
+          ? _idSavedTransaction + transactionId
+          : _idTransaction + DateTime.now().millisecondsSinceEpoch % 999,
       title,
       body,
       _platform(_details(channelTransaction, actions: actions)),
@@ -250,14 +252,14 @@ class NotificationService {
   // ────────────────────────────────────────────
   //  2. BUDGET ALERT (80% / 100%)
   // ────────────────────────────────────────────
-  Future<void> showBudgetAlert({
+  Future<bool> showBudgetAlert({
     required String category,
     required double spent,
     required double budget,
     required double thresholdPercent,
   }) async {
-    if (!await _isEnabled('notify_budget')) return;
-    if (budget <= 0) return;
+    if (!await _isEnabled('notify_budget')) return false;
+    if (budget <= 0) return false;
     await _ensureInit();
 
     final isOver = spent >= budget;
@@ -275,72 +277,75 @@ class NotificationService {
       _platform(_details(channelBudget)),
       payload: NotificationRoutes.budgets,
     );
+    return true;
   }
 
   // ────────────────────────────────────────────
-  //  3. DAILY REMINDER (scheduled, repeats daily)
+  //  3. REMINDERS (daily recap, weekly summary, bills, EMIs)
   // ────────────────────────────────────────────
-  Future<void> scheduleDailyReminder({int hour = 20, int minute = 0}) async {
-    if (!await _isEnabled('notify_daily_reminder')) return;
+
+  static const _prefReminderIds = '_scheduled_reminder_ids';
+  static const _prefReminderPlan = '_scheduled_reminder_plan';
+
+  /// Makes Android's alarms match [plan]: adds and updates every entry and
+  /// cancels what is no longer in it. Does nothing if [plan] is already
+  /// scheduled, unless [force] is set (app start: a force-stop or an update
+  /// clears alarms without telling the app).
+  Future<void> syncReminders(
+    List<PlannedReminder> plan, {
+    bool force = false,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final signature = plan.map((r) => r.signature).join('\n');
+    if (!force && prefs.getString(_prefReminderPlan) == signature) return;
     await _ensureInit();
 
-    final content = NotificationContent.getDailyReminder();
-    await _notifications.zonedSchedule(
-      _idDailyReminder,
-      content['title'],
-      content['body'],
-      _nextInstanceOfTime(hour, minute),
-      _platform(
-        _details(
-          channelReminder,
-          style: BigTextStyleInformation(content['body'] ?? ''),
+    final wanted = {for (final r in plan) r.id};
+    final known = (prefs.getStringList(_prefReminderIds) ?? const [])
+        .map(int.parse)
+        .followedBy(const [3000, 3001]); // repeating alarms of versions before 2.1
+    for (final id in known) {
+      if (!wanted.contains(id)) await _notifications.cancel(id);
+    }
+    // Saved before scheduling, so an interrupted run is still cleaned up.
+    await prefs.setStringList(_prefReminderIds, [
+      for (final id in wanted) '$id',
+    ]);
+
+    for (final r in plan) {
+      await _notifications.zonedSchedule(
+        r.id,
+        r.title,
+        r.body,
+        // An instant, so the phone's own time zone decided the hour already.
+        tz.TZDateTime.from(r.when, tz.UTC),
+        _platform(
+          _details(
+            channelReminder,
+            style: BigTextStyleInformation(r.body),
+            actions: r.canMarkPaid
+                ? const [
+                    AndroidNotificationAction(
+                      NotificationActionIds.markPaid,
+                      'Mark as paid',
+                      showsUserInterface: true,
+                      cancelNotification: true,
+                    ),
+                  ]
+                : null,
+          ),
         ),
-      ),
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
-      matchDateTimeComponents: DateTimeComponents.time,
-      payload: NotificationRoutes.voice,
-    );
-  }
-
-  Future<void> cancelDailyReminder() async {
-    await _notifications.cancel(_idDailyReminder);
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        payload: r.payload,
+      );
+    }
+    await prefs.setString(_prefReminderPlan, signature);
   }
 
   // ────────────────────────────────────────────
-  //  4. WEEKLY SUMMARY (scheduled, Sundays 10:00)
-  // ────────────────────────────────────────────
-  Future<void> scheduleWeeklySummary() async {
-    if (!await _isEnabled('notify_weekly_summary')) return;
-    await _ensureInit();
-
-    final content = NotificationContent.getWeeklySummary();
-    await _notifications.zonedSchedule(
-      _idWeeklySummary,
-      content['title'],
-      content['body'],
-      _nextInstanceOfWeekday(DateTime.sunday, 10, 0),
-      _platform(
-        _details(
-          channelReminder,
-          style: BigTextStyleInformation(content['body'] ?? ''),
-        ),
-      ),
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
-      matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
-      payload: NotificationRoutes.reports,
-    );
-  }
-
-  Future<void> cancelWeeklySummary() async {
-    await _notifications.cancel(_idWeeklySummary);
-  }
-
-  // ────────────────────────────────────────────
-  //  5. LARGE EXPENSE ALERT
+  //  4. LARGE EXPENSE ALERT
   // ────────────────────────────────────────────
   Future<void> showLargeExpenseAlert({
     required double amount,
@@ -360,7 +365,7 @@ class NotificationService {
   }
 
   // ────────────────────────────────────────────
-  //  6. INSIGHT (rate-limited, respects quiet hours)
+  //  5. INSIGHT (rate-limited, respects quiet hours)
   // ────────────────────────────────────────────
   Future<bool> showSmartTip({
     required String title,
@@ -382,7 +387,7 @@ class NotificationService {
   }
 
   // ────────────────────────────────────────────
-  //  7. STREAK MILESTONE
+  //  6. STREAK MILESTONE
   // ────────────────────────────────────────────
   Future<bool> showStreakNotification({required int days}) async {
     if (!await _isEnabled('notify_smart_tips')) return false;
@@ -400,7 +405,7 @@ class NotificationService {
   }
 
   // ────────────────────────────────────────────
-  //  8. GENERAL NOTIFICATION (settings "send test")
+  //  7. GENERAL NOTIFICATION (settings "send test")
   // ────────────────────────────────────────────
   Future<void> showNotification({
     required int id,
@@ -419,72 +424,11 @@ class NotificationService {
   }
 
   Future<void> cancelNotification(int id) async => _notifications.cancel(id);
-  Future<void> cancelAllNotifications() async => _notifications.cancelAll();
-
-  // ────────────────────────────────────────────
-  //  INACTIVITY NUDGE (3 days after last open)
-  // ────────────────────────────────────────────
-  Future<void> scheduleInactivityNudge() async {
-    if (!await _isEnabled('notify_daily_reminder')) return;
-    await _ensureInit();
-
-    var when = tz.TZDateTime.now(tz.local).add(const Duration(days: 3));
-    if (isQuietHour(when.hour)) {
-      when = tz.TZDateTime(tz.local, when.year, when.month, when.day, 19);
-    }
-    final content = NotificationContent.getInactivityNudge();
-
-    await _notifications.zonedSchedule(
-      _idDailyReminder + 1,
-      content['title'],
-      content['body'],
-      when,
-      _platform(
-        _details(
-          channelReminder,
-          style: BigTextStyleInformation(content['body'] ?? ''),
-        ),
-      ),
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
-      payload: NotificationRoutes.voice,
-    );
-  }
-
-  // ────────────────────────────────────────────
-  //  ACTIONABLE REMINDERS (EMI / Bills)
-  // ────────────────────────────────────────────
-  Future<bool> showActionableReminder({
-    required String title,
-    required String body,
-    required String payload,
-  }) async {
-    if (!await _isEnabled('notify_smart_tips')) return false;
-    if (!await _claimInsightSlot()) return false;
-    await _ensureInit();
-
-    await _notifications.show(
-      _idSmartTip + DateTime.now().millisecondsSinceEpoch % 999,
-      title,
-      body,
-      _platform(
-        _details(
-          channelInsights,
-          style: BigTextStyleInformation(body),
-          actions: const [
-            AndroidNotificationAction(
-              'action_mark_paid',
-              'Mark as paid',
-              showsUserInterface: true,
-              cancelNotification: true,
-            ),
-          ],
-        ),
-      ),
-      payload: payload,
-    );
-    return true;
+  Future<void> cancelAllNotifications() async {
+    await _notifications.cancelAll();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_prefReminderPlan);
+    await prefs.remove(_prefReminderIds);
   }
 
   // ────────────────────────────────────────────
@@ -528,30 +472,6 @@ class NotificationService {
     await prefs.setString('_insight_day', today);
     await prefs.setInt('_insight_count', lastDay == today ? sent + 1 : 1);
     return true;
-  }
-
-  tz.TZDateTime _nextInstanceOfTime(int hour, int minute) {
-    final now = tz.TZDateTime.now(tz.local);
-    var scheduled = tz.TZDateTime(
-      tz.local,
-      now.year,
-      now.month,
-      now.day,
-      hour,
-      minute,
-    );
-    if (scheduled.isBefore(now)) {
-      scheduled = scheduled.add(const Duration(days: 1));
-    }
-    return scheduled;
-  }
-
-  tz.TZDateTime _nextInstanceOfWeekday(int weekday, int hour, int minute) {
-    var scheduled = _nextInstanceOfTime(hour, minute);
-    while (scheduled.weekday != weekday) {
-      scheduled = scheduled.add(const Duration(days: 1));
-    }
-    return scheduled;
   }
 
   Future<bool> _isEnabled(String key) async {
