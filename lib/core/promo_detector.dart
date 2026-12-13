@@ -24,6 +24,7 @@ class PromoDetector {
       r'\bhurry\b',
       r'offer\s+valid',
       r'valid\s+till',
+      r'\byou\s+can\s+convert\b',
       r'apply\s+now',
       r'pre-?approved',
       r'click\s+here',
@@ -57,10 +58,14 @@ class PromoDetector {
   static final RegExp _notMoved = RegExp(
     [
       r'\b(?:failed|failure|declined|unsuccessful|rejected)\b',
+      r'\bcould\s+not\s+be\s+(?:processed|completed)\b',
       r'\b(?:pending|on\s+hold|in\s+progress)\b',
+      r'\bblocked\s+in\s+your\b',
+      r'\btransactions?\s+above\b',
+      r'\bmandate\b.*\breceived\b.*\bfor\s+processing\b',
       r'\b(?:has\s+requested|requested|requesting|collect\s+request|payment\s+request)\b',
       r'\brequests?\s+(?:₹|rs\.?|inr)',
-      r'\bwill\s+be\s+(?:debited|deducted|credited|charged)\b',
+      r'\bwill\s+be\s+(?:auto[\s-]*)?(?:debited|deducted|credited|charged)\b',
       r'\b(?:is|are|was)\s+due\b',
       r'\bdue\s+(?:on|by|today|tomorrow|date)\b',
       r'\b(?:upcoming|scheduled)\s+(?:payment|debit|autopay|mandate)\b',

@@ -60,7 +60,7 @@ class _FintechBankParser extends BankParser {
   TransactionType? extractTransactionType(String message) {
     final lower = message.toLowerCase();
     if (lower.contains('repayment') ||
-        lower.contains('bill payment') ||
+        (lower.contains('bill payment') && !_walletOrPrepaid) ||
         lower.contains('payment received') ||
         lower.contains('reloaded') ||
         lower.contains('cashback credited') ||
@@ -148,7 +148,7 @@ class JupiterParser extends _FintechBankParser {
   JupiterParser()
     : super(
         bankName: 'Jupiter',
-        senderTokens: ['JUPITR', 'JUPITER', 'JUPBNK'],
+        senderTokens: ['JUPITR', 'JUPITER', 'JUPBNK', 'JTEDGE'],
       );
 }
 
@@ -156,7 +156,7 @@ class SliceParser extends _FintechBankParser {
   SliceParser()
     : super(
         bankName: 'Slice',
-        senderTokens: ['SLICE', 'SLICEIT', 'SLICEPAY', 'SLICEBNK', 'SLICEC'],
+        senderTokens: ['SLICE', 'SLICEIT', 'SLICEPAY', 'SLICEBNK', 'SLICEC', 'SLCEIT', 'SLCBNK'],
         cardOnly: true,
       );
 
@@ -202,7 +202,7 @@ class AmazonPayParser extends _FintechBankParser {
   AmazonPayParser()
     : super(
         bankName: 'Amazon Pay',
-        senderTokens: ['AMAZON', 'AMZPAY', 'AMZIND', 'APAY'],
+        senderTokens: ['AMAZON', 'AMZPAY', 'AMZIND', 'APAY', 'JUSPAY'],
         walletOrPrepaid: true,
       );
 
@@ -249,7 +249,7 @@ class PhonePeWalletParser extends _FintechBankParser {
   PhonePeWalletParser()
     : super(
         bankName: 'PhonePe Wallet',
-        senderTokens: ['PHNEPE', 'PHONEPE', 'PPEWAL'],
+        senderTokens: ['PHNEPE', 'PHONEPE', 'PHONPE', 'PPEWAL'],
         walletOrPrepaid: true,
       );
 }
@@ -397,7 +397,7 @@ class KeralaBankParser extends _FintechBankParser {
   KeralaBankParser()
     : super(
         bankName: 'Kerala Bank',
-        senderTokens: ['KERBNK', 'KERALA'],
+        senderTokens: ['KERBNK', 'KERALA', 'KELBNK'],
       );
 }
 
@@ -413,7 +413,7 @@ class SaraswatBankParser extends _FintechBankParser {
   SaraswatBankParser()
     : super(
         bankName: 'Saraswat Bank',
-        senderTokens: ['SARASWAT', 'SRSWAT', 'SRCBNK', 'SRC'],
+        senderTokens: ['SARASWAT', 'SARBNK', 'SRSWAT', 'SRCBNK', 'SRC'],
       );
 }
 

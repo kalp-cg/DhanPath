@@ -248,6 +248,15 @@ class AxisBankParser extends BankParser {
       return 'ATM';
     }
 
+    // Pattern 3: the shop on its own line after the time, or "on SHOP 04-12-2026"
+    final placed = RegExp(
+      r'\d{2}:\d{2}:\d{2}(?:\s+IST)?\s*\n\s*([^\n]+)\n|\bon\s+([A-Z][^\n]*?)\s+\d{2}-\d{2}-\d{4}\s',
+    ).firstMatch(message);
+    if (placed != null) {
+      final name = cleanMerchantName(placed.group(1) ?? placed.group(2)!);
+      if (isValidMerchant(name)) return name;
+    }
+
     return super.extractMerchant(message, sender);
   }
 }
