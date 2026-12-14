@@ -1,0 +1,6 @@
+• Alerts fixed: daily recap, weekly summary and bill reminders now arrive, even after a restart.
+• More bank SMS recognised, including common SBI, Kotak, Union, Canara and Indian Bank formats.
+• Repeat payments to the same shop are no longer lost.
+• New Delivery Check in Notification Settings shows what is blocking alerts.
+• Awaaz voice entry is more reliable.
+• Fixed a crash when a permission was declined.

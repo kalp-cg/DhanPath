@@ -1,8 +1,4 @@
-import 'dart:math';
-
 class NotificationContent {
-  static final _random = Random();
-
   static const List<Map<String, String>> dailyReminders = [
     {
       'title': 'Any cash spends today?',
@@ -31,16 +27,4 @@ class NotificationContent {
       'body': 'Nothing has been recorded for a few days. Add cash spends to keep your totals accurate.',
     },
   ];
-
-  static Map<String, String> getDailyReminder() {
-    return dailyReminders[_random.nextInt(dailyReminders.length)];
-  }
-
-  static Map<String, String> getWeeklySummary() {
-    return weeklySummaries[_random.nextInt(weeklySummaries.length)];
-  }
-
-  static Map<String, String> getInactivityNudge() {
-    return inactivityNudges[_random.nextInt(inactivityNudges.length)];
-  }
 }

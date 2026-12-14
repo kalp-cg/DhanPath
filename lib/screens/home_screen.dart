@@ -36,6 +36,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final UpiPushNotificationService _pushService = UpiPushNotificationService();
   bool _isSyncing = false;
   bool _hasNotificationAccess = true;
+  bool _alertsBlocked = false;
   bool _notifBannerSnoozed = false;
   double _owedToMe = 0;
   double _iOwe = 0;
@@ -244,11 +245,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _checkNotificationAccess() async {
     final granted = await _pushService.isPermissionGranted();
+    final delivery = await _pushService.deliveryStatus();
     final prefs = await SharedPreferences.getInstance();
     final until = prefs.getInt(_notifBannerSnoozeKey) ?? 0;
     if (mounted) {
       setState(() {
         _hasNotificationAccess = granted;
+        _alertsBlocked = delivery?.alertsBlocked ?? false;
         _notifBannerSnoozed = DateTime.now().millisecondsSinceEpoch < until;
       });
     }
@@ -266,9 +269,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _initSmsService() async {
-    final hasPermission = await _smsService.requestPermissions();
-    if (hasPermission) {
-      await _smsService.init();
+    await _smsService.requestPermissions();
+    _checkNotificationAccess();
+    try {
+      final found = await _smsService.catchUpMissed();
+      if (found > 0 && mounted) {
+        await context.read<TransactionProvider>().loadTransactions();
+      }
+    } catch (e) {
+      debugPrint('SMS catch-up error: $e');
     }
   }
 
@@ -575,7 +584,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ),
 
                         // ─── NOTIFICATION ACCESS BANNER (For SBI & UPI micro-spends) ───
-                        if (!_hasNotificationAccess &&
+                        if ((_alertsBlocked || !_hasNotificationAccess) &&
                             !_notifBannerSnoozed) ...[
                           const SizedBox(height: 14),
                           Container(
@@ -595,11 +604,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   size: 18,
                                 ),
                                 const SizedBox(width: 10),
-                                const Expanded(
+                                Expanded(
                                   child: Text(
-                                    'Catch UPI spends that send no SMS',
+                                    _alertsBlocked
+                                        ? 'Payment alerts are turned off'
+                                        : 'Catch UPI spends that send no SMS',
                                     maxLines: 2,
-                                    style: TextStyle(
+                                    style: const TextStyle(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 13,
                                       color: textDark,
@@ -608,7 +619,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 ),
                                 TextButton(
                                   onPressed: () async {
-                                    await _pushService.requestPermission();
+                                    if (_alertsBlocked) {
+                                      await _pushService
+                                          .openNotificationSettings();
+                                    } else {
+                                      await _pushService.requestPermission();
+                                    }
                                     _checkNotificationAccess();
                                   },
                                   style: TextButton.styleFrom(
@@ -963,14 +979,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     const textDark = Color(0xFF1C1917);
 
     return Expanded(
-      child: Column(
-        children: [
-          GestureDetector(
-            onTap: () {
-              HapticFeedback.lightImpact();
-              onTap();
-            },
-            child: Container(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          HapticFeedback.lightImpact();
+          onTap();
+        },
+        child: Column(
+          children: [
+            Container(
               height: 56,
               decoration: BoxDecoration(
                 color: cardBg,
@@ -978,19 +995,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
               child: Center(child: Icon(icon, color: heroGreen, size: 24)),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: textDark,
+            const SizedBox(height: 6),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: textDark,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

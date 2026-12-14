@@ -768,6 +768,7 @@ class BandhanBankParser extends BankParser {
     final s = sender.toUpperCase();
     return s.contains('BANDHN') ||
         s.contains('BANDHAN') ||
+        s.contains('BDNSMS') ||
         s.contains('BANDBN');
   }
 
@@ -1115,7 +1116,9 @@ class CentralBankParser extends BankParser {
   @override
   bool canHandle(String sender) {
     final s = sender.toUpperCase();
-    return s.contains('CBIN') || s.contains('CENTRAL');
+    return s.contains('CBIN') ||
+        s.contains('CENTBK') ||
+        s.contains('CENTRAL');
   }
 
   @override
@@ -1895,6 +1898,7 @@ class KarnatakaBankParser extends BankParser {
   bool canHandle(String sender) {
     final s = sender.toUpperCase();
     return s.contains('KARBNK') ||
+        s.contains('KBLBNK') ||
         s.contains('KTKBNK') ||
         (s.contains('KARB') && !s.contains('AKARB'));
   }

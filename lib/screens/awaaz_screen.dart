@@ -83,6 +83,7 @@ class _AwaazScreenState extends State<AwaazScreen>
   String _said = '';
   Timer? _endTimer;
   Timer? _maxTimer;
+  bool _opening = false; // between the tap and the mic being open
   double? _safeToSpend;
   bool _safeConfigured = false;
   double _receivableLoans = 0;
@@ -174,22 +175,37 @@ class _AwaazScreenState extends State<AwaazScreen>
   // ── Speech in ──
 
   Future<bool> _ensureSpeech() async {
-    if (_speechReady) return true;
-    _speechReady = await _speech.initialize(
-      onError: _onSpeechError,
-      onStatus: (status) {
-        // The phone's recognizer stopped (3 s of silence): answer.
-        if ((status == 'done' || status == 'notListening') && _isListening) {
-          _finishSession();
-        }
-      },
-    );
+    if (!_speechReady) _speechReady = await _speech.initialize();
+    // The recognizer is shared by the whole app and initialize() ignores
+    // listeners after its first success, so a reopened screen would never
+    // hear about errors. Set them every time.
+    _speech.errorListener = _onSpeechError;
+    _speech.statusListener = _onSpeechStatus;
     return _speechReady;
+  }
+
+  void _onSpeechStatus(String status) {
+    if (!mounted || !_isListening) return;
+    if (status == 'done') {
+      _finishSession();
+    } else if (status == 'notListening') {
+      // The mic closed, but the recognizer's final wording comes after this.
+      _awaitFinal();
+    }
   }
 
   Future<void> _listen() async {
     final lang = _lang;
-    if (lang == null || _phase == _Phase.saving) return;
+    if (lang == null || _phase == _Phase.saving || _opening) return;
+    _opening = true;
+    try {
+      await _openMic(lang);
+    } finally {
+      _opening = false;
+    }
+  }
+
+  Future<void> _openMic(AwaazLanguage lang) async {
     if (_phase == _Phase.speaking) await GeneralVoiceService().stopSpeaking();
 
     final mic = await Permission.microphone.request();
@@ -201,6 +217,8 @@ class _AwaazScreenState extends State<AwaazScreen>
           'Please allow the microphone.',
         ),
       );
+      // Android will not ask again; only its settings can turn it on.
+      if (mic.isPermanentlyDenied) await openAppSettings();
       return;
     }
     if (!await _ensureSpeech()) {
@@ -223,7 +241,7 @@ class _AwaazScreenState extends State<AwaazScreen>
     });
     _pulse.repeat(reverse: true);
     _maxTimer?.cancel();
-    _maxTimer = Timer(_maxListen, _finishSession);
+    _maxTimer = Timer(_maxListen, _closeMic);
     _armEnd();
     try {
       await _speech.listen(
@@ -240,7 +258,7 @@ class _AwaazScreenState extends State<AwaazScreen>
       );
     } catch (e) {
       debugPrint('Awaaz listen failed: $e');
-      if (session == _session) await _finishSession();
+      if (session == _session) unawaited(_finishSession());
     }
   }
 
@@ -248,18 +266,39 @@ class _AwaazScreenState extends State<AwaazScreen>
   /// mic open longer.
   void _armEnd() {
     _endTimer?.cancel();
-    _endTimer = Timer(_silence, _finishSession);
+    _endTimer = Timer(_silence, _closeMic);
+  }
+
+  /// Closes the mic and lets the recognizer finish: its final wording is
+  /// better than the running guess, and for a short "haan" it is often the
+  /// only one.
+  void _closeMic() {
+    if (!mounted || !_isListening) return;
+    _awaitFinal();
+    _speech.stop();
+  }
+
+  /// Answers with whatever was heard if no final result comes.
+  void _awaitFinal() {
+    _maxTimer?.cancel();
+    _endTimer?.cancel();
+    _endTimer = Timer(const Duration(milliseconds: 1500), _finishSession);
   }
 
   void _onResult(SpeechRecognitionResult result, int session) {
     if (!mounted || session != _session || !_isListening) return;
     final words = result.recognizedWords.trim();
-    if (words.isEmpty) return;
-    setState(() {
-      _said = words;
-      _heard = words;
-    });
-    _armEnd(); // still talking: wait 3 s from the latest word
+    if (words.isNotEmpty) {
+      setState(() {
+        _said = words;
+        _heard = words;
+      });
+    }
+    if (result.finalResult) {
+      _finishSession();
+    } else if (words.isNotEmpty && _speech.isListening) {
+      _armEnd(); // still talking: wait 3 s from the latest word
+    }
   }
 
   /// Ends the session and answers whatever was said.
@@ -853,7 +892,7 @@ class _AwaazScreenState extends State<AwaazScreen>
           onTap: () {
             if (_phase == _Phase.saving) return;
             if (listening) {
-              _finishSession();
+              _closeMic();
             } else {
               _listen();
             }

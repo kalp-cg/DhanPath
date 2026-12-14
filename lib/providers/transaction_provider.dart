@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:intl/intl.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/transaction_model.dart';
@@ -9,11 +10,11 @@ import '../domain/usecases/add_transaction_usecase.dart';
 import '../domain/usecases/delete_transaction_usecase.dart';
 import '../domain/usecases/search_transactions_usecase.dart';
 import '../services/database_helper.dart';
-import '../services/budget_service.dart';
 import '../services/smart_ledger_service.dart';
 import '../services/user_preferences_service.dart';
 import '../core/parsers/bank_parser_factory.dart';
 import '../core/utils/result.dart';
+import '../services/budget_service.dart';
 import '../services/sms_service.dart';
 import '../services/split_bill_service.dart';
 
@@ -453,6 +454,14 @@ class TransactionProvider extends ChangeNotifier {
         _isSearchActive = false;
         await loadTransactions();
         debugPrint('Total transactions after add: ${_transactions.length}');
+        if (transaction.type == TransactionType.expense) {
+          // Saving never waits for this.
+          unawaited(
+            BudgetService()
+                .checkBudgetAlerts(DateFormat('yyyy-MM').format(DateTime.now()))
+                .catchError((Object e) => debugPrint('Budget check error: $e')),
+          );
+        }
         return true;
       },
     );

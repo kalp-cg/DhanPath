@@ -12,9 +12,6 @@
 -keep class org.sqlite.** { *; }
 -keep class org.sqlite.database.** { *; }
 
-# Keep telephony (SMS reading)
--keep class android.telephony.** { *; }
-
 # Keep biometric auth
 -keep class androidx.biometric.** { *; }
 
@@ -26,6 +23,17 @@
 
 # Keep notification classes
 -keep class androidx.core.app.NotificationCompat** { *; }
+
+# flutter_local_notifications stores scheduled notifications with Gson 2.8.9,
+# which ships no R8 rules. Without these, release builds throw "Missing type
+# parameter" on every schedule, cancel, reboot restore and scheduled delivery.
+-keep class com.dexterous.flutterlocalnotifications.** { *; }
+-keep class * extends com.google.gson.TypeAdapter
+-keep class * implements com.google.gson.TypeAdapterFactory
+-keep class * implements com.google.gson.JsonSerializer
+-keep class * implements com.google.gson.JsonDeserializer
+-keep,allowobfuscation,allowshrinking class com.google.gson.reflect.TypeToken
+-keep,allowobfuscation,allowshrinking class * extends com.google.gson.reflect.TypeToken
 
 # General Android
 -keep public class * extends android.app.Activity
@@ -42,6 +50,7 @@
 # Preserve annotations
 -keepattributes *Annotation*
 -keepattributes Signature
+-keepattributes InnerClasses,EnclosingMethod
 -keepattributes Exceptions
 
 # Optimization

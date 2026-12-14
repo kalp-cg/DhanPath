@@ -74,6 +74,17 @@ Future<bool> handleNotificationActionResponse({
         SmsService.notifyTransactionUpdated();
       } catch (_) {}
       return true;
+    } else if (type == 'recurring') {
+      final updated = await db.update(
+        'recurring_bills',
+        {'last_paid': timestamp},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      if (updated > 0) {
+        SmsService.notifyTransactionUpdated();
+        return true;
+      }
     } else if (type == 'bill') {
       final updated = await db.update(
         'bill_reminders',

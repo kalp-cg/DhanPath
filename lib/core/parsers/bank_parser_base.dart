@@ -96,7 +96,9 @@ abstract class BankParser {
   String getCurrency() => 'INR';
 
   /// Main parsing method - extracts transaction from SMS
-  ParsedTransaction? parse(String smsBody, String sender, int timestamp) {
+  ParsedTransaction? parse(String originalBody, String sender, int timestamp) {
+    final smsBody = _expandShorthand(originalBody);
+
     // Skip non-transaction messages
     if (!isTransactionMessage(smsBody)) {
       return null;
@@ -130,7 +132,7 @@ abstract class BankParser {
       accountLast4: extractAccountLast4(smsBody),
       balance: balance,
       creditLimit: availableLimit,
-      smsBody: smsBody,
+      smsBody: originalBody,
       sender: sender,
       timestamp: timestamp,
       bankName: getBankName(),
@@ -139,16 +141,68 @@ abstract class BankParser {
     );
   }
 
+  /// "Dr INR 50", "DEBIT:Rs.50", "CREDIT with amount Rs. 50". Not "Avl Credit".
+  static final _shortDebitCredit = RegExp(
+    r'(?<!\b(?:avl|avbl|avail|available|total)\.?\s*)\b(dr|debit|cr|credit)\b'
+    r'\s*[.:]?\s*(?:with\s+amount\s+)?(?=inr|rs|₹)',
+    caseSensitive: false,
+  );
+  static final _transferCredit = RegExp(
+    r'\b(neft|rtgs|imps|upi)\s+credit\s+of\b',
+    caseSensitive: false,
+  );
+
+  /// Banks abbreviate the same statement in many ways. Spelling it out once
+  /// lets every rule below be written for the long form only.
+  static String _expandShorthand(String message) => message
+      .replaceAllMapped(
+        _shortDebitCredit,
+        (m) => m[1]!.toLowerCase().startsWith('d') ? 'debited ' : 'credited ',
+      )
+      .replaceAllMapped(_transferCredit, (m) => '${m[1]} credited with');
+
+  /// Opens with money that has already moved: "INR 500 debited ...",
+  /// "Sent Rs.500 ...". A "due on" further along then names the bill it paid.
+  static final _opensSettled = RegExp(
+    r'^(?:update!?\s+)?(?:sent\s+(?:inr|rs|₹)|(?:inr|rs\.?|₹)\s*[\d,.]+\s+(?:debited|credited|deposited|withdrawn))',
+    caseSensitive: false,
+  );
+  static final _dueOn = RegExp(r'\bdue\s+on\b', caseSensitive: false);
+  static final _otp = RegExp(
+    r'\botp(?![a-z])|\bone[\s-]time\s+password\b|\bverification code\b',
+    caseSensitive: false,
+  );
+  /// An actual code, even if it ends with "Do not share OTP".
+  static final _otpIssued = RegExp(
+    r'\bis\s+(?:your\s+|the\s+)?otp\b|\botp\s+(?:is|for|to)\b',
+    caseSensitive: false,
+  );
+  static final _marketing = RegExp(
+    r'\b(?:offers?|discounts?|win)\b',
+    caseSensitive: false,
+  );
+
+  /// Receipts for money already recorded from the paying account's own alert:
+  /// a card bill that was paid, a transfer that reached the other person.
+  static final _receiptOnly = RegExp(
+    r'payment\b.*\b(?:received|credited)\b.*(?:credit\s*card|bobcard)\b'
+    r'|\breceived\b.*\bpayment\b.*\bcredit\s*card\b'
+    r'|\bcredited\s+to\s+(?:the\s+)?beneficiary\b'
+    r'|\binterest\b.*\bpaid\s+on\s+your\b.*\bdeposit\b',
+    caseSensitive: false,
+    dotAll: true,
+  );
+
   /// Checks if the message is a transaction (not OTP, promotional, etc.)
   bool isTransactionMessage(String message) {
     final lowerMessage = message.toLowerCase();
 
     // Skip OTP messages (but not "Never Share OTP" disclaimers in transaction SMS)
-    if ((lowerMessage.contains('otp') &&
-            !lowerMessage.contains('share otp') &&
-            !lowerMessage.contains('share your otp')) ||
-        lowerMessage.contains('one time password') ||
-        lowerMessage.contains('verification code')) {
+    // Whole words only: "otp" is also inside names such as "Hotplate".
+    if (_otpIssued.hasMatch(message)) return false;
+    if (_otp.hasMatch(message) &&
+        !lowerMessage.contains('share otp') &&
+        !lowerMessage.contains('share your otp')) {
       return false;
     }
 
@@ -158,17 +212,17 @@ abstract class BankParser {
     }
 
     // Skip promotional messages
-    if (lowerMessage.contains('offer') ||
-        lowerMessage.contains('discount') ||
-        lowerMessage.contains('cashback offer') ||
-        lowerMessage.contains('win ')) {
+    if (_marketing.hasMatch(message)) return false;
+
+    // Failed, declined, pending or upcoming: no money moved.
+    final statement = _opensSettled.hasMatch(message)
+        ? message.replaceAll(_dueOn, '')
+        : message;
+    if (PromoDetector.isNotMoved(statement)) {
       return false;
     }
 
-    // Failed, declined, pending or upcoming: no money moved.
-    if (PromoDetector.isNotMoved(message)) {
-      return false;
-    }
+    if (_receiptOnly.hasMatch(message)) return false;
 
     // Skip payment request messages
     if (lowerMessage.contains('has requested') ||
@@ -218,6 +272,9 @@ abstract class BankParser {
       'transaction',
       'payment',
       'sent',
+      'refunded',
+      'txn of',
+      'thank you for using',
     ];
 
     if (transactionKeywords.any((keyword) => lowerMessage.contains(keyword))) {
@@ -233,8 +290,23 @@ abstract class BankParser {
     return false;
   }
 
+  /// SBI and others leave the currency out: "debited by 60.0".
+  static final _bareAmount = RegExp(
+    r'\b(?:debited|credited)\s+(?:by|with)\s+([0-9][0-9,]*(?:\.[0-9]{1,2})?)(?![0-9])',
+    caseSensitive: false,
+  );
+  static final _balanceLabel = RegExp(
+    r'\b(?:bal|balance|limit|lmt|avlbl\s+amt)\b\s*(?:is|of)?\s*[:.\-]?\s*$',
+    caseSensitive: false,
+  );
+
   /// Extract transaction amount from SMS
   double? extractAmount(String message) {
+    final stated = _bareAmount.firstMatch(message);
+    if (stated != null) {
+      return double.tryParse(stated.group(1)!.replaceAll(',', ''));
+    }
+
     // Common patterns for amount extraction
     // rs[.:] handles both "Rs.207" and "Rs:207" (Union Bank uses colon)
     final patterns = [
@@ -253,8 +325,9 @@ abstract class BankParser {
     ];
 
     for (final pattern in patterns) {
-      final match = pattern.firstMatch(message);
-      if (match != null) {
+      for (final match in pattern.allMatches(message)) {
+        // What is left is not what was spent.
+        if (_balanceLabel.hasMatch(message.substring(0, match.start))) continue;
         final amountStr = match.group(1)!.replaceAll(',', '');
         final amount = double.tryParse(amountStr);
         if (amount != null && amount > 0) {
@@ -265,6 +338,19 @@ abstract class BankParser {
 
     return null;
   }
+
+  static final _yourAccountDebited = RegExp(
+    r'\b(?:your|ur)\s+(?:a/?c|acct|account)\b.{0,60}?\bdebited\b.*\bcredited\b',
+    caseSensitive: false,
+  );
+  static final _receivedFromYou = RegExp(
+    r'\breceived\s+(?:rs|inr|₹).*\bfrom\s+(?:your|ur)\b',
+    caseSensitive: false,
+  );
+  static final _sentOut = RegExp(
+    r'\b(?:sent|transferred)\b(?!\s+to\s+(?:your|ur)\b)',
+    caseSensitive: false,
+  );
 
   /// Extract transaction type (debit/credit/income)
   TransactionType? extractTransactionType(String message) {
@@ -299,6 +385,10 @@ abstract class BankParser {
       final creditIdx = normalizedMessage.indexOf('credited');
       // "credited to <name>" means money went TO someone else → expense
       // "credited to your" means money came TO you → income
+      // "Your a/c XX1 is debited ... credited to a/c XX2": theirs, not yours.
+      if (_yourAccountDebited.hasMatch(normalizedMessage)) {
+        return TransactionType.expense;
+      }
       final creditedToYour = RegExp(
         r'credited\s+to\s+(?:your|ur|a/?c|ac\b)',
         caseSensitive: false,
@@ -310,6 +400,11 @@ abstract class BankParser {
       return debitIdx < creditIdx
           ? TransactionType.expense
           : TransactionType.income;
+    }
+
+    // "<name> has received Rs 21 from your A/c"
+    if (_receivedFromYou.hasMatch(normalizedMessage)) {
+      return TransactionType.expense;
     }
 
     // Income keywords
@@ -328,7 +423,10 @@ abstract class BankParser {
         normalizedMessage.contains('paid') ||
         normalizedMessage.contains('purchase') ||
         normalizedMessage.contains('payment') ||
-        normalizedMessage.contains('transaction')) {
+        normalizedMessage.contains('transaction') ||
+        normalizedMessage.contains('txn of') ||
+        normalizedMessage.contains('thank you for using') ||
+        _sentOut.hasMatch(normalizedMessage)) {
       return TransactionType.expense;
     }
 
@@ -342,9 +440,14 @@ abstract class BankParser {
     final patterns = [
       // VPA pattern: "credited to VPA GSRTC111@icici" - highest priority
       RegExp(r'VPA\s+([^@\s]+)@', caseSensitive: false),
+      // UPI path: "UPI/DR/634900000007/Asha Foods Value 14-DEC-2026"
+      RegExp(
+        r'UPI/(?:DR|CR|P2M|P2A)/\w+/([^/\n]+?)(?:\s+Value\b|\s+on\s+\d|/|\.|$)',
+        caseSensitive: false,
+      ),
       // TO_PATTERN: to [MERCHANT] followed by (UPI, on, was, or end/dot)
       RegExp(
-        r'to\s+([^(\n]+?)(?:\s+\(UPI|\s+on\s+\d{2}|\s+was|[\.$])',
+        r'\bto[:\s]\s*([^(\n]+?)(?:\s+\(UPI|\s+on\s+\d{2}|\s+was|\s+Ref|[\.$])',
         caseSensitive: false,
       ),
       // FROM_PATTERN
@@ -436,10 +539,17 @@ abstract class BankParser {
     return cleanedName;
   }
 
+  static final _notAPayee = RegExp(
+    r'^(?:your\b|a/?c\b|(?:rs|inr)\b|\d{6,}\s)|\bto\s+report\b',
+    caseSensitive: false,
+  );
+
   /// Validates if extracted merchant name is useful
   bool isValidMerchant(String name) {
     if (name.length < 3) return false;
     if (RegExp(r'^\d+$').hasMatch(name)) return false;
+    // The user's own account, an amount or a helpline number is not a payee.
+    if (_notAPayee.hasMatch(name)) return false;
     if (name.contains('@')) return false;
     if (!RegExp(r'[a-zA-Z]').hasMatch(name)) return false;
 
@@ -503,12 +613,15 @@ abstract class BankParser {
   String cleanMerchantName(String merchant) {
     return merchant
         .replaceAll(
-          RegExp(r'\s+(?:on|at|via|using)\s+.*', caseSensitive: false),
+          RegExp(
+            r'\s+(?:on|at|via|using|thru|through)\s+.*|\s*/\s*UPI\b.*',
+            caseSensitive: false,
+          ),
           '',
         )
         .replaceAll(
           RegExp(
-            r'\s+(?:avbl|avl|available)\s+(?:bal|balance).*',
+            r'\s+(?:avbl|avl|available)\s+(?:bal|balance|limit|lmt).*',
             caseSensitive: false,
           ),
           '',
